@@ -1,0 +1,8 @@
+<?php
+
+// Read by ArchitectureTest as a migration: Schema is let through there, DB isn't.
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+Schema::create('x', fn () => null);
+DB::statement('select 1');

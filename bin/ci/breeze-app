@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Builds a fresh Laravel app with Breeze's Blade stack in <directory> (new or
+# empty; outside the repo) and installs Lanyard into it with the install block
+# of packages/laravel/README.md, run as written, so the README's steps are
+# what CI proves: bin/ci/breeze-tests runs the shared protocol suite in it,
+# bin/ci/conformance laravel the provider plans against it.
+#
+# Built from pins every time, never committed: laravel/laravel and
+# laravel/breeze at exact versions, and everything else from the built app's
+# own locks in bin/ci/breeze-app.d/ (Composer's without Lanyard's two
+# packages, which come from this checkout). A build that resolves anything
+# else fails. Refreshing the locks is a deliberate commit:
+# bin/ci/breeze-app --refresh-locks <directory> resolves afresh and writes them.
+#
+# What it adds beyond the README is bin/ci/breeze-app.d/overlay/, listed in
+# bin/ci/breeze-app.d/README.md. Needs php, composer, node and npm.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+locks=$repo/bin/ci/breeze-app.d
+usage='usage: bin/ci/breeze-app [--refresh-locks] <directory>'
+
+laravel=13.11.0
+breeze=2.4.2
+
+refresh=false
+if [[ ${1:-} == --refresh-locks ]]; then
+    refresh=true
+    shift
+fi
+dir=${1:?$usage}
+
+# A composer.lock's package versions by name, but Lanyard's own.
+composer_versions() {
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    php -r '
+        $lock = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+        $versions = array_column([...$lock["packages"], ...$lock["packages-dev"]], "version", "name");
+        ksort($versions);
+        echo json_encode(array_filter($versions, fn ($name) => ! str_starts_with($name, "lanyard/"), ARRAY_FILTER_USE_KEY));
+    ' "$1"
+}
+
+# A package-lock.json without its name, which npm takes from the directory.
+unnamed_npm_lock() {
+    node -e '
+        const { name, ...lock } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+        console.log(JSON.stringify(lock));
+    ' "$1"
+}
+
+# Writes the composer.lock to keep: Lanyard's packages, from this checkout
+# (and naming its path), left out.
+keep_composer_lock() {
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    php -r '
+        $lock = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+        $lock["packages"] = array_values(array_filter($lock["packages"], fn ($package) => ! str_starts_with($package["name"], "lanyard/")));
+        file_put_contents($argv[2], json_encode($lock, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE).PHP_EOL);
+    ' "$1" "$2"
+}
+
+ensure_same() {
+    local what=$1 built=$2 locked=$3
+    if [[ "$built" != "$locked" ]]; then
+        echo "$what resolved other versions than its lock in bin/ci/breeze-app.d: refresh the locks (bin/ci/breeze-app --refresh-locks <directory>) and commit them." >&2
+        exit 1
+    fi
+}
+
+mkdir -p "$dir"
+if [[ -n "$(ls -A "$dir")" ]]; then
+    echo "$dir isn't empty: bin/ci/breeze-app builds into a new or empty directory." >&2
+    exit 1
+fi
+cd "$dir"
+
+composer create-project "laravel/laravel:$laravel" . --no-install --no-scripts --no-interaction --quiet
+composer require --dev "laravel/breeze:$breeze" --no-update --no-interaction --quiet
+if $refresh; then
+    composer update --no-interaction --no-progress --quiet
+else
+    # The lock holds Lanyard's dependencies too, so the README's composer
+    # require finds them locked, which is why Composer warns that it isn't up
+    # to date with composer.json. They're libraries, with no service provider.
+    cp "$locks/composer.lock" "$locks/package-lock.json" .
+    composer install --no-interaction --no-progress --quiet
+fi
+
+# What composer create-project runs once it has installed.
+cp .env.example .env
+php artisan key:generate --no-interaction --quiet
+touch database/database.sqlite
+php artisan migrate --no-interaction --quiet
+
+php artisan breeze:install blade --no-interaction
+if ! $refresh; then
+    ensure_same npm "$(unnamed_npm_lock package-lock.json)" "$(unnamed_npm_lock "$locks/package-lock.json")"
+fi
+
+install_block=$(awk '
+    /<!-- bin\/ci\/breeze-app runs this block/ { found = 1; next }
+    found && /^```/ { if (open) exit; open = 1; next }
+    open
+' "$repo/packages/laravel/README.md")
+if [[ -z $install_block ]]; then
+    echo 'No install block in packages/laravel/README.md: the fenced block after its bin/ci/breeze-app comment.' >&2
+    exit 1
+fi
+LANYARD=$repo bash -euo pipefail -c "$install_block"
+
+if $refresh; then
+    keep_composer_lock composer.lock "$locks/composer.lock"
+    cp package-lock.json "$locks/package-lock.json"
+else
+    ensure_same Composer "$(composer_versions composer.lock)" "$(composer_versions "$locks/composer.lock")"
+fi
+
+cp -R "$locks/overlay/." .
+cp "$repo/conformance/accounts.json" database/seeders/conformance-accounts.json
+php -r 'require "vendor/autoload.php"; Illuminate\Support\ServiceProvider::addProviderToBootstrapFile(App\Providers\TestClockServiceProvider::class, "bootstrap/providers.php");'

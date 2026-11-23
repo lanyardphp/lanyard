@@ -1,0 +1,17 @@
+# The release gate: CI and the conformance suite, on a version tag or by hand.
+# Publishing (phase 6) goes in a job here that needs both.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  conformance:
+    uses: ./.github/workflows/conformance.yml

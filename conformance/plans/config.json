@@ -1,0 +1,7 @@
+{
+    "alias": "lanyard-config",
+    "description": "Lanyard: Config OP",
+    "server": {
+        "discoveryUrl": "{ISSUER}/.well-known/openid-configuration"
+    }
+}

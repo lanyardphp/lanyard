@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheDirectory="build/phpunit"
+>
+    <testsuites>
+        <testsuite name="Lanyard Directory">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:cGFja2FnZS10ZXN0cy1vbmx5LWFwcC1rZXktMzJieXQ="/>
+        <env name="APP_URL" value="https://idp.example"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="LANYARD_SECRETS" value="phpunit:cGhwdW5pdC1vbmx5LW9pZGMtc2VjcmV0LW5vdC1mb3ItcmVhbC11c2U="/>
+    </php>
+</phpunit>

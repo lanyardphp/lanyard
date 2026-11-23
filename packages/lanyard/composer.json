@@ -1,0 +1,83 @@
+{
+    "name": "lanyard/lanyard",
+    "description": "An OpenID Connect identity provider for Laravel, with its own OAuth stack.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "openid connect",
+        "oidc",
+        "identity provider",
+        "sso"
+    ],
+    "require": {
+        "php": "^8.5",
+        "ext-ctype": "*",
+        "ext-curl": "*",
+        "ext-filter": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "firebase/php-jwt": "^7.2",
+        "guzzlehttp/psr7": "^2.9|^3.0",
+        "illuminate/auth": "^13.9",
+        "illuminate/bus": "^13.9",
+        "illuminate/cache": "^13.9",
+        "illuminate/collections": "^13.9",
+        "illuminate/console": "^13.9",
+        "illuminate/contracts": "^13.9",
+        "illuminate/database": "^13.9",
+        "illuminate/encryption": "^13.9",
+        "illuminate/http": "^13.9",
+        "illuminate/queue": "^13.9",
+        "illuminate/routing": "^13.9",
+        "illuminate/session": "^13.9",
+        "illuminate/support": "^13.9",
+        "illuminate/testing": "^13.9",
+        "illuminate/validation": "^13.9",
+        "lcobucci/jwt": "^5.6",
+        "league/oauth2-server": "^9.4",
+        "nesbot/carbon": "^3.8.4",
+        "psr/clock": "^1.0",
+        "psr/http-message": "^2.0",
+        "psr/log": "^3.0",
+        "spatie/laravel-package-tools": "^1.92",
+        "symfony/console": "^7.4|^8.0",
+        "symfony/http-foundation": "^7.4|^8.0",
+        "symfony/http-kernel": "^7.4|^8.0",
+        "symfony/polyfill-time": "^1.42",
+        "symfony/psr-http-message-bridge": "^7.1|^8.0"
+    },
+    "require-dev": {
+        "ext-tokenizer": "*",
+        "ext-zlib": "*",
+        "larastan/larastan": "^3.9",
+        "laravel/framework": "^13.9",
+        "laravel/passport": "^13.12",
+        "orchestra/testbench": "^11.0",
+        "orchestra/testbench-core": "^11.0",
+        "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0",
+        "symfony/finder": "^7.4|^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lanyard\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Lanyard\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Lanyard\\LanyardServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

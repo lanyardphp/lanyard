@@ -1,0 +1,29 @@
+[
+    {
+        "test-name": "oidcc-client-test-idtoken-sig-none",
+        "variant": {
+            "client_registration": "static_client",
+            "response_type": "code"
+        },
+        "configuration-filename": "*/rp/connector.json",
+        "comment": "Not applicable: Robert decided both connector profiles refuse alg none and HS256 for ID and logout tokens (asymmetric algorithms only, handoff phase 2), and the module skips when the relying party refuses the unsigned ID token. In Basic RP and Config RP."
+    },
+    {
+        "test-name": "oidcc-client-test-rp-init-logout-other-state",
+        "variant": {
+            "client_registration": "static_client",
+            "response_type": "code"
+        },
+        "configuration-filename": "*/rp/connector.json",
+        "comment": "Not applicable: the connector sends no state to the end-session endpoint (optional, RP-Initiated Logout 1.0 section 2), and the module skips without one."
+    },
+    {
+        "test-name": "oidcc-client-test-rp-init-logout-no-state",
+        "variant": {
+            "client_registration": "static_client",
+            "response_type": "code"
+        },
+        "configuration-filename": "*/rp/connector.json",
+        "comment": "Not applicable: the connector sends no state to the end-session endpoint (optional, RP-Initiated Logout 1.0 section 2), and the module skips without one."
+    }
+]

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Lanyard's shared protocol suite in a fresh Breeze app: builds the app
+# (bin/ci/breeze-app) in a temporary directory, then runs its test suite,
+# Breeze's own tests and Lanyard's (tests/Feature/LanyardConformanceTest.php,
+# from bin/ci/breeze-app.d/overlay), on each database given: SQLite,
+# PostgreSQL or MySQL (bin/ci/with-database), SQLite when none is.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+with_database=$PWD/bin/ci/with-database
+databases=("${@:-sqlite}")
+
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+app=$build/lanyard-breeze
+
+bin/ci/breeze-app "$app"
+cd "$app"
+for database in "${databases[@]}"; do
+    printf '\n==> the Breeze app on %s\n' "$database"
+    "$with_database" "$database" vendor/bin/phpunit
+done

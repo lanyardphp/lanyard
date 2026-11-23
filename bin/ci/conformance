@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# The OpenID conformance suite in the docker compose environment, with the
+# suite on the same network (conformance/compose.yaml):
+#   op  the provider plans (Config OP, Basic OP, RP-initiated logout,
+#       back-channel logout) against the IdP, conformance/bridge.ts signing in
+#       for the suite;
+#   rp  the relying-party plans (Basic RP, Config RP, RP-initiated logout RP,
+#       back-channel logout RP) against the connector: the app at
+#       keyring-sso-rp.test, with the suite as its IdP, conformance/rp/bridge.ts
+#       signing in on it;
+#   laravel  the provider plans against a fresh Breeze app with Lanyard
+#       (bin/ci/breeze-app, conformance/laravel/compose.yaml), the bridge
+#       signing in through Breeze's own pages;
+#   ssf  the SSF transmitter plan (CAEP interop profile), push and poll,
+#       against the IdP (conformance/ssf/setup.sh), conformance/ssf/trigger.ts
+#       making the CAEP events its interop module asks for; and the receiver
+#       plan's SET-handling modules against the connector, push,
+#       conformance/ssf/receiver.ts making the stream for it.
+# Exits non-zero unless every plan matches its baseline: expected-failures.json
+# and expected-skips.json (run-test-plan.py's own) and expected-reviews.json
+# (conformance/results.py), in conformance/ for op, conformance/rp/ for rp,
+# conformance/laravel/ for laravel and conformance/ssf/ for ssf. The plans'
+# exported results end up in test-results/conformance/ (op),
+# test-results/conformance-rp/ (rp), test-results/conformance-laravel/
+# (laravel) or test-results/conformance-ssf/ (ssf), next to the bridge's log
+# (bridge.log; for ssf, the trigger's),
+# from which conformance/results.py shows whether the relying party signed
+# in for each rp module. Always tears everything down.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+idp=/src/keyring-sso-idp
+breeze=/src/lanyard-breeze
+compose_files=tests/e2e/compose/compose.yaml:conformance/compose.yaml
+case ${1:-} in
+    op) setup=conformance/setup.sh app=$idp plans=conformance/build/plans bridge=bridge baseline=conformance results=conformance ;;
+    rp) setup=conformance/rp/setup.sh app=$idp plans=conformance/build/rp/plans bridge=rp-bridge baseline=conformance/rp results=conformance-rp ;;
+    laravel)
+        setup=conformance/setup.sh app=$breeze plans=conformance/build/plans bridge=bridge baseline=conformance/laravel results=conformance-laravel
+        compose_files+=:conformance/laravel/compose.yaml
+        ;;
+    ssf) setup=conformance/ssf/setup.sh app=$idp plans=conformance/build/ssf/plans bridge=ssf-trigger baseline=conformance/ssf results=conformance-ssf ;;
+    *)
+        echo 'usage: bin/ci/conformance op|rp|laravel|ssf' >&2
+        exit 64
+        ;;
+esac
+
+CONFORMANCE_SUITE=$(bin/ci/conformance-suite)
+export CONFORMANCE_SUITE
+export CONFORMANCE_RESULTS=$PWD/test-results/$results
+export COMPOSE_FILE=$compose_files
+export COMPOSE_PROJECT_NAME=lanyard-ci-conformance-$1
+baseline=$idp/$baseline
+
+# As the invoking user, so a Linux host can delete the results it writes.
+runner() { docker compose run --rm --user "$(id -u):$(id -g)" runner "$@"; }
+save_bridge_log() { docker compose logs --no-color --no-log-prefix "$bridge" >"$CONFORMANCE_RESULTS/bridge.log" 2>&1 || true; }
+
+tear_down() {
+    local status=$?
+    if (( status != 0 )); then
+        docker compose logs --no-color --tail=50 >&2 || true
+        save_bridge_log
+        docker compose cp idp:$idp/storage/logs/laravel.log "$CONFORMANCE_RESULTS/idp.log" || true
+        docker compose cp app:/src/keyring-sso-app/storage/logs/laravel.log "$CONFORMANCE_RESULTS/app.log" || true
+        if [[ $app == "$breeze" ]]; then
+            docker compose cp breeze:$breeze/storage/logs/laravel.log "$CONFORMANCE_RESULTS/breeze.log" || true
+        fi
+    fi
+    docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1 || true
+    exit "$status"
+}
+
+docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1
+trap tear_down EXIT
+rm -rf "$CONFORMANCE_RESULTS"
+mkdir -p "$CONFORMANCE_RESULTS"
+
+tests/e2e/compose/up
+if [[ $app == "$breeze" ]]; then
+    docker compose run --rm php conformance/laravel/prepare
+fi
+docker compose run --rm --env CONFORMANCE_CA_BUNDLE=/ca/ca.crt --env CONFORMANCE_APP=$app php "$setup"
+docker compose up --detach "$bridge"
+read -ra plan_arguments <<<"$(docker compose run --rm -T php cat "$plans" | tr '\n' ' ')"
+
+# One run of all four plans, one module at a time (--no-parallel): the bridge
+# has one browser, and run-test-plan.py fails a run when a baseline entry
+# matches nothing it ran, so a run per plan would need a baseline per plan.
+status=0
+runner uv run --with httpx==0.28.1 --with pyparsing==3.3.3 \
+    scripts/run-test-plan.py --no-parallel --export-dir /results \
+    --expected-failures-file "$baseline/expected-failures.json" \
+    --expected-skips-file "$baseline/expected-skips.json" \
+    "${plan_arguments[@]}" || status=1
+save_bridge_log
+runner python -I $idp/conformance/results.py "$baseline/expected-reviews.json" /results || status=1
+(( status == 0 ))

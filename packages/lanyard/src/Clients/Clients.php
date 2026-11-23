@@ -1,0 +1,442 @@
+<?php
+
+namespace Lanyard\Clients;
+
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\ValidationException;
+use Lanyard\Access\AccessRequests;
+use Lanyard\Access\Assignments;
+use Lanyard\Access\ClientAccess;
+use Lanyard\Access\Events\AccessChanged;
+use Lanyard\Claims\MappedClaims;
+use Lanyard\Models\Client;
+use Lanyard\OAuth\Revocations;
+use Lanyard\Tables;
+use Psr\Clock\ClockInterface;
+use SensitiveParameter;
+
+/**
+ * The relying parties: found for every request that names one, and
+ * registered by an admin (lanyard:client, a seeder, a setup script). A
+ * client is confidential unless registered public.
+ */
+class Clients
+{
+    public function __construct(
+        private readonly DatabaseManager $db,
+        private readonly ClockInterface $clock,
+        private readonly Hasher $hasher,
+        private readonly Tables $tables,
+        private readonly ClientRegistrations $registrations,
+        private readonly Dispatcher $events,
+        private readonly MappedClaims $mappedClaims,
+        private readonly Assignments $assignments,
+        private readonly AccessRequests $accessRequests,
+        private readonly Revocations $revocations,
+        private readonly Resources $resources,
+        private readonly MetadataDocuments $metadataDocuments,
+    ) {}
+
+    /**
+     * The client with this ID, unless it's revoked: one an operator
+     * registered, or one known by its metadata document (fromMetadataDocument()).
+     */
+    public function find(string $id): ?Client
+    {
+        $client = Client::query()->whereKey($id)->first();
+
+        if ($client === null || $client->metadata_document) {
+            return $this->fromMetadataDocument($id, $client);
+        }
+
+        return $client->revoked ? null : $client;
+    }
+
+    /**
+     * Whether find() would fetch the client's metadata document now: an
+     * allowed URL that isn't stored, or whose document's lifetime has run
+     * out. What ThrottleMetadataDocumentFetches counts at the browser endpoints.
+     */
+    public function fetchesOnFind(string $id): bool
+    {
+        if (! $this->metadataDocuments->allows($id)) {
+            return false;
+        }
+
+        $stored = Client::query()->whereKey($id)->first();
+
+        return $stored === null || ($stored->metadata_document && $this->mayFetch($id, $stored) && ! $this->isKept($stored));
+    }
+
+    /**
+     * The client with this ID as stored, unless it's revoked, never fetched:
+     * what a request can tell before a rate limit applies. A metadata
+     * document's row is returned whether or not its lifetime has run out.
+     */
+    public function stored(string $id): ?Client
+    {
+        $client = Client::query()->whereKey($id)->first();
+
+        return $client === null || $client->revoked || $client->id !== $id ? null : $client;
+    }
+
+    /** Whether the secret proves the client is who it says, on the clock its previous secret's window was set on. */
+    public function authenticates(Client $client, #[SensitiveParameter] string $secret): bool
+    {
+        return $client->acceptsSecret($this->hasher, $this->clock, $secret);
+    }
+
+    /**
+     * Register a client, or update the one with its ID, secret included, once
+     * the registration holds up (ClientRegistrations::check()). Who may use
+     * it, whether others may ask to, its minimum level, its mapped claims and
+     * its initiate login URI stay as they were unless the registration says
+     * (access, requestable, minAcr, claimMap, initiateLoginUri), and a
+     * registered client's change through the calls that change each on its
+     * own, in the same transaction: closing it signs out whoever loses
+     * access, and each change says so (AccessChanged). A new client admits
+     * only those assigned to it, nobody may ask, and it has no minimum level,
+     * mapped claims or initiate login URI of its own. Its resources are
+     * replaced when the registration lists them (Resources::set()), and a
+     * new client has none otherwise. Its sector can't change once someone
+     * has signed in to it: everyone the client knows would become someone
+     * else to it.
+     *
+     * ponytail: checked, then saved; an admin changing the sector at the very
+     * moment of the client's first sign in isn't handled. A conditional
+     * update against the grants if admin tooling ever makes that likely.
+     *
+     * @throws ValidationException
+     */
+    public function register(ClientRegistration $registration): Client
+    {
+        $this->registrations->check($registration);
+
+        return $this->db->transaction(fn () => $this->store($registration));
+    }
+
+    /**
+     * The one way a client's row is written, in the caller's transaction:
+     * an operator's registration, checked (register()), or a metadata
+     * document's, which MetadataDocuments checked (fromMetadataDocument()),
+     * with the columns only such a client has.
+     *
+     * @param  array<string, mixed>  $document  a metadata document client's own columns
+     *
+     * @throws ValidationException
+     */
+    private function store(ClientRegistration $registration, array $document = []): Client
+    {
+        $client = Client::query()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
+        $registered = $client->exists;
+
+        if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
+            throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
+        }
+
+        $client->forceFill([
+            'name' => $registration->name,
+            ...$this->secrets($client, $registration),
+            'redirect_uris' => $registration->redirectUris,
+            'post_logout_redirect_uris' => $registration->postLogoutRedirectUris,
+            'backchannel_logout_uri' => $registration->backchannelLogoutUri,
+            'grant_types' => [...$registration->grantTypes(), ...($registered && $client->handlesGrant('refresh_token') ? ['refresh_token'] : [])],
+            'scopes' => $registration->scopes,
+            'sector' => $registration->sector,
+            'require_pkce' => ! $registration->pkceOptional,
+            'revoked' => false,
+            ...($registered ? [] : self::settingsOfANewClient($registration)),
+            ...$document,
+        ])->save();
+
+        if ($registered) {
+            $this->changeSettings($client, $registration);
+        }
+
+        if ($registration->resources !== null) {
+            $this->resources->set($client, $registration->resources);
+        }
+
+        return $client;
+    }
+
+    /**
+     * The least level anyone signs in to the client at, one the host
+     * declares, or null for none of its own. It applies from each person's
+     * next authorization there: nobody is signed out.
+     *
+     * @param  string|null  $actorId  who made the change: a person's ID, or null for an operator or the host's code
+     *
+     * @throws ValidationException when the host doesn't declare the level
+     */
+    public function setMinimumAcr(Client $client, ?string $acr, ?string $actorId): void
+    {
+        if ($acr !== null) {
+            $this->registrations->checkMinimumAcr($acr);
+        }
+
+        if ($client->min_acr === $acr) {
+            return;
+        }
+
+        $client->forceFill(['min_acr' => $acr])->save();
+        $this->events->dispatch(new AccessChanged(AccessChanged::CLIENT_MINIMUM_SET, null, $actorId, ['client_id' => $client->id, 'min_acr' => $acr]));
+    }
+
+    /**
+     * Map claims of the client's own to paths on the host's user model
+     * (MappedClaims), released with the profile scope from each person's
+     * next sign in or userinfo call, or unmap them with a null path. Its
+     * other mappings stay as they are.
+     *
+     * @param  array<string, string|null>  $paths  claim name => path, or null to unmap it
+     * @param  string|null  $actorId  who made the change: a person's ID, or null for an operator or the host's code
+     *
+     * @throws ValidationException when a name or a path is refused
+     */
+    public function mapClaims(Client $client, array $paths, ?string $actorId): void
+    {
+        $this->mappedClaims->check(array_filter($paths, fn (?string $path) => $path !== null));
+
+        $map = $client->claim_map ?? [];
+        $changed = array_filter($paths, fn (?string $path, string $name) => ($map[$name] ?? null) !== $path, ARRAY_FILTER_USE_BOTH);
+
+        if ($changed === []) {
+            return;
+        }
+
+        $client->forceFill(['claim_map' => array_filter([...$map, ...$changed], fn (?string $path) => $path !== null)])->save();
+
+        foreach ($changed as $name => $path) {
+            $this->events->dispatch(new AccessChanged(AccessChanged::CLIENT_CLAIM_MAPPED, null, $actorId, ['client_id' => $client->id, 'claim' => $name, 'path' => $path]));
+        }
+    }
+
+    /**
+     * Where the launcher sends someone to sign in to the client (OIDC Core
+     * 4), on the origin of one of its redirect URIs, or null for nowhere, so
+     * the launcher doesn't link to it.
+     *
+     * @throws ValidationException when the URI doesn't hold up (ClientRegistrations::checkInitiateLoginUri())
+     */
+    public function setInitiateLoginUri(Client $client, ?string $uri): void
+    {
+        if ($uri !== null) {
+            $this->registrations->checkInitiateLoginUri($uri, $client->redirect_uris);
+        }
+
+        $client->forceFill(['initiate_login_uri' => $uri])->save();
+    }
+
+    /**
+     * Whether the client gets a refresh token with each code it redeems
+     * (the refresh_token grant), which registering it again keeps. Turned
+     * off, the refresh tokens it holds are revoked, so none works again if
+     * it's turned back on. A metadata document's client gets them while
+     * its document lists the grant, which no operator changes.
+     *
+     * @throws ValidationException for a client known by its metadata document
+     */
+    public function setRefreshTokens(Client $client, bool $enabled): void
+    {
+        if ($client->metadata_document) {
+            throw ValidationException::withMessages(['refresh_tokens' => "\"{$client->name}\" is known by its metadata document, whose grant_types say whether it gets refresh tokens."]);
+        }
+
+        $this->grantRefreshTokens($client, $enabled);
+    }
+
+    /** setRefreshTokens(), for any client: a metadata document's as its document says (fromMetadataDocument()). */
+    private function grantRefreshTokens(Client $client, bool $enabled): void
+    {
+        $others = array_values(array_diff($client->grant_types, ['refresh_token']));
+
+        $client->forceFill(['grant_types' => $enabled ? [...$others, 'refresh_token'] : $others])->save();
+
+        if (! $enabled) {
+            $this->revocations->refreshTokensAt($client);
+        }
+    }
+
+    /**
+     * Whether people sign in to the client without being asked to consent
+     * (first party, as a new client is) or are asked before it gets
+     * anything (third party; Lanyard\Consent\Consents). A metadata
+     * document's client is always third party.
+     *
+     * @throws ValidationException for a client known by its metadata document
+     */
+    public function setFirstParty(Client $client, bool $firstParty): void
+    {
+        if ($client->metadata_document) {
+            throw ValidationException::withMessages(['first_party' => "\"{$client->name}\" is known by its metadata document, so it is always third party: each person is asked to consent."]);
+        }
+
+        $client->forceFill(['first_party' => $firstParty])->save();
+    }
+
+    /**
+     * A client whose ID is the URL of its metadata document (handoff 4,
+     * assumed choice 40), and the only caller that stores their rows, which
+     * nothing else changes but an operator's settings: its stored row while
+     * the document's lifetime lasts, else the document fetched again
+     * (MetadataDocuments), stored as an operator's public client is
+     * (store()), third party, open to everyone (at first: an operator may
+     * close it), in the sector of its own URL, with openid and the resource
+     * scopes (it has to name a resource at authorize), and with refresh
+     * tokens while its document lists the grant (grantRefreshTokens(), so
+     * dropping it revokes them; no operator sets either). Null while the
+     * feature is off or its host isn't allowed, once it is revoked, and when
+     * the fetch fails, which the next call tries again. An ID that matches a stored one only without
+     * regard to case (MySQL's collation) isn't that client.
+     */
+    private function fromMetadataDocument(string $id, ?Client $stored): ?Client
+    {
+        if (! $this->mayFetch($id, $stored)) {
+            return null;
+        }
+
+        if ($this->isKept($stored)) {
+            return $stored;
+        }
+
+        $document = $this->metadataDocuments->fetch($id);
+
+        if ($document === null) {
+            return null;
+        }
+
+        $registration = new ClientRegistration(
+            name: $document['name'],
+            redirectUris: $document['redirect_uris'],
+            postLogoutRedirectUris: [],
+            backchannelLogoutUri: null,
+            scopes: ['openid', ...array_keys(Resources::SCOPES)],
+            clientCredentials: false,
+            sector: null,
+            pkceOptional: false,
+            id: $id,
+            secret: null,
+            keepPreviousSecretFor: null,
+            access: $stored === null ? ClientAccess::Everyone : null,
+            requestable: null,
+            minAcr: null,
+            claimMap: null,
+            initiateLoginUri: null,
+            public: true,
+        );
+
+        try {
+            return $this->db->transaction(function () use ($registration, $document) {
+                $client = $this->store($registration, [
+                    'metadata_document' => true,
+                    'metadata_document_fetched_at' => $document['metadata_document_fetched_at'],
+                    'metadata_document_expires_at' => $document['metadata_document_expires_at'],
+                    'first_party' => false,
+                ]);
+                $this->grantRefreshTokens($client, in_array('refresh_token', $document['grant_types'], true));
+
+                return $client;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another request stored it first, from the same document.
+            return Client::query()->whereKey($id)->where('metadata_document', true)->first();
+        }
+    }
+
+    /** An allowed URL whose row, if any, isn't revoked and has this very ID (MySQL's collation ignores case). */
+    private function mayFetch(string $id, ?Client $stored): bool
+    {
+        return $this->metadataDocuments->allows($id) && $stored?->revoked !== true && ($stored === null || $stored->id === $id);
+    }
+
+    /** Whether the stored document is still within its lifetime. */
+    private function isKept(?Client $stored): bool
+    {
+        return $stored?->metadata_document_expires_at?->isAfter($this->clock->now()) === true;
+    }
+
+    /** @return array<string, mixed> the settings a new client starts with: the registration's, or the defaults */
+    private static function settingsOfANewClient(ClientRegistration $registration): array
+    {
+        return [
+            'access' => $registration->access ?? ClientAccess::Assigned,
+            'requestable' => $registration->requestable ?? false,
+            'min_acr' => $registration->minAcr,
+            'claim_map' => $registration->claimMap,
+            'initiate_login_uri' => $registration->initiateLoginUri,
+        ];
+    }
+
+    /**
+     * The settings the registration gives a registered client, each through
+     * its own call, as the commands change them; access last, so whoever it
+     * signs out is judged on everything else as it now is. The claim map is
+     * replaced: claims the registration leaves out are unmapped.
+     *
+     * @throws ValidationException
+     */
+    private function changeSettings(Client $client, ClientRegistration $registration): void
+    {
+        if ($registration->requestable !== null) {
+            $this->accessRequests->setRequestable($client, $registration->requestable, null);
+        }
+
+        if ($registration->minAcr !== null) {
+            $this->setMinimumAcr($client, $registration->minAcr, null);
+        }
+
+        if ($registration->claimMap !== null) {
+            $this->mapClaims($client, [...array_map(fn () => null, $client->claim_map ?? []), ...$registration->claimMap], null);
+        }
+
+        if ($registration->initiateLoginUri !== null) {
+            $this->setInitiateLoginUri($client, $registration->initiateLoginUri);
+        }
+
+        if ($registration->access !== null) {
+            $this->assignments->setAccess($client, $registration->access, null);
+        }
+    }
+
+    /**
+     * Forget the secrets clients replaced once they stop working.
+     *
+     * @return int how many
+     */
+    public function forgetExpiredPreviousSecrets(): int
+    {
+        return Client::query()->where('previous_secret_expires_at', '<=', $this->clock->now())
+            ->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
+    }
+
+    /**
+     * The client's secret, hashed. The one it replaces keeps working for as
+     * long as the registration asks, and no longer than that; registering
+     * the same secret again changes nothing. A public client has none, so
+     * any it had stop at once.
+     *
+     * @return array<string, mixed>
+     */
+    private function secrets(Client $client, ClientRegistration $registration): array
+    {
+        if ($registration->secret === null) {
+            return ['secret' => null, 'previous_secret' => null, 'previous_secret_expires_at' => null];
+        }
+
+        if ($client->secret !== null && $this->hasher->check($registration->secret, $client->secret)) {
+            return [];
+        }
+
+        $overlap = $client->secret === null ? null : $registration->keepPreviousSecretFor;
+
+        return [
+            'secret' => $this->hasher->make($registration->secret),
+            'previous_secret' => $overlap === null ? null : $client->secret,
+            'previous_secret_expires_at' => $overlap === null ? null : $this->clock->now()->add($overlap),
+        ];
+    }
+}

@@ -1,0 +1,241 @@
+# Each job only prepares the runner and calls a script in bin/ci/.
+# bin/ci/all runs the same jobs locally. The PHP suites run on every PHP we
+# support (8.5, the minimum, and 8.6), the Breeze app's included; lint, e2e
+# and conformance on 8.5.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Not github.workflow: called from the release workflow, that's the caller's
+  # name, and the conformance workflow it calls alongside would share it.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: keyring-sso-idp
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: keyring-sso-idp
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lanyardphp/keyring-sso-app
+          path: keyring-sso-app
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
+      - run: composer install --no-interaction --no-progress
+        working-directory: keyring-sso-app
+      - run: bin/ci/lint
+
+  php:
+    name: ${{ matrix.suite }} (${{ matrix.database }}, PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5', '8.6']
+        suite: [php-tests, rp-tests]
+        database: [sqlite, pgsql, mysql]
+    # The ports and throwaway credentials bin/ci/with-database expects.
+    services:
+      pgsql:
+        image: postgres:18
+        ports:
+          - 15432:5432
+        env:
+          POSTGRES_DB: lanyard_ci
+          POSTGRES_USER: lanyard_ci
+          POSTGRES_PASSWORD: lanyard_ci
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready --host=127.0.0.1 --username=lanyard_ci --dbname=lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+      mysql:
+        image: mysql:8.4
+        ports:
+          - 13306:3306
+        env:
+          MYSQL_DATABASE: lanyard_ci
+          MYSQL_USER: lanyard_ci
+          MYSQL_PASSWORD: lanyard_ci
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: keyring-sso-idp
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lanyardphp/keyring-sso-app
+          path: keyring-sso-app
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
+      - run: composer install --no-interaction --no-progress
+        working-directory: keyring-sso-app
+      # Without a .env, phpdotenv's failed read shows every test as a warning.
+      - run: touch .env ../keyring-sso-app/.env
+      - run: bin/ci/${{ matrix.suite }} ${{ matrix.database }}
+
+  packages:
+    name: ${{ matrix.package }} (${{ matrix.database }}${{ matrix.lowest && ', lowest' || '' }}, PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5', '8.6']
+        package: [lanyard, keyring, directory, connect, laravel]
+        database: [sqlite, pgsql, mysql]
+        lowest: ['', --prefer-lowest]
+        # The oldest versions don't depend on the database: SQLite only.
+        exclude:
+          - database: pgsql
+            lowest: --prefer-lowest
+          - database: mysql
+            lowest: --prefer-lowest
+    # The ports and throwaway credentials bin/ci/with-database expects.
+    services:
+      pgsql:
+        image: postgres:18
+        ports:
+          - 15432:5432
+        env:
+          POSTGRES_DB: lanyard_ci
+          POSTGRES_USER: lanyard_ci
+          POSTGRES_PASSWORD: lanyard_ci
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready --host=127.0.0.1 --username=lanyard_ci --dbname=lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+      mysql:
+        image: mysql:8.4
+        ports:
+          - 13306:3306
+        env:
+          MYSQL_DATABASE: lanyard_ci
+          MYSQL_USER: lanyard_ci
+          MYSQL_PASSWORD: lanyard_ci
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: keyring-sso-idp
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium
+          coverage: none
+          tools: composer:v2
+      - run: bin/ci/package-tests ${{ matrix.package }} ${{ matrix.database }} ${{ matrix.lowest }}
+
+  breeze:
+    name: Breeze app (${{ matrix.database }}, PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5', '8.6']
+        database: [sqlite, pgsql, mysql]
+    # The ports and throwaway credentials bin/ci/with-database expects.
+    services:
+      pgsql:
+        image: postgres:18
+        ports:
+          - 15432:5432
+        env:
+          POSTGRES_DB: lanyard_ci
+          POSTGRES_USER: lanyard_ci
+          POSTGRES_PASSWORD: lanyard_ci
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready --host=127.0.0.1 --username=lanyard_ci --dbname=lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+      mysql:
+        image: mysql:8.4
+        ports:
+          - 13306:3306
+        env:
+          MYSQL_DATABASE: lanyard_ci
+          MYSQL_USER: lanyard_ci
+          MYSQL_PASSWORD: lanyard_ci
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: keyring-sso-idp
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium
+          coverage: none
+          tools: composer:v2
+      # The Node of the compose environment's image (tests/e2e/compose/Dockerfile),
+      # for Breeze's asset build.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - run: bin/ci/breeze-tests ${{ matrix.database }}
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: keyring-sso-idp
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lanyardphp/keyring-sso-app
+          path: keyring-sso-app
+          persist-credentials: false
+      - run: bin/ci/e2e
+      - name: Traces of the failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-test-results
+          path: keyring-sso-idp/test-results
+          retention-days: 7

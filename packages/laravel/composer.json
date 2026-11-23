@@ -1,0 +1,77 @@
+{
+    "name": "lanyard/laravel",
+    "description": "The plain Laravel adapter for Lanyard: an OpenID provider on an app's own Laravel auth, with single logout from signing out, logging out other devices and deleting an account.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "openid connect",
+        "oidc",
+        "identity provider",
+        "sso"
+    ],
+    "require": {
+        "php": "^8.5",
+        "illuminate/auth": "^13.31",
+        "illuminate/contracts": "^13.31",
+        "illuminate/database": "^13.31",
+        "illuminate/http": "^13.31",
+        "illuminate/routing": "^13.31",
+        "illuminate/session": "^13.31",
+        "illuminate/support": "^13.31",
+        "lanyard/lanyard": "self.version",
+        "psr/clock": "^1.0",
+        "spatie/laravel-package-tools": "^1.92",
+        "symfony/http-foundation": "^7.4|^8.0"
+    },
+    "require-dev": {
+        "ext-tokenizer": "*",
+        "larastan/larastan": "^3.9",
+        "laravel/fortify": "^1.43",
+        "laravel/framework": "^13.31",
+        "lanyard/directory": "self.version",
+        "laravel/passkeys": "^0.3",
+        "lcobucci/jwt": "^5.6",
+        "orchestra/testbench": "^11.0",
+        "orchestra/testbench-core": "^11.0",
+        "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0",
+        "pragmarx/google2fa": "^9.0",
+        "symfony/finder": "^7.4|^8.0"
+    },
+    "suggest": {
+        "laravel/fortify": "Its two-factor sign in records a code (otp) for the session it starts (lanyard-laravel.hooks.fortify).",
+        "laravel/passkeys": "Its passkey sign in and confirmation record the passkey (hwk or swk) in the password's place (lanyard-laravel.hooks.passkeys)."
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../lanyard"
+        },
+        {
+            "type": "path",
+            "url": "../directory"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "Lanyard\\Laravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Lanyard\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Lanyard\\Laravel\\LaravelServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

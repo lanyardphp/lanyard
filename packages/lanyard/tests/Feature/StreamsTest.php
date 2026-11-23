@@ -1,0 +1,393 @@
+<?php
+
+namespace Lanyard\Tests\Feature;
+
+use Illuminate\Testing\TestResponse;
+use Lanyard\Access\ClientAccess;
+use Lanyard\Clients\ClientRegistrations;
+use Lanyard\Clients\Clients;
+use Lanyard\Models\AccessToken;
+use Lanyard\Models\Client;
+use Lanyard\Models\Stream;
+use Lanyard\Security\Secrets;
+use Lanyard\SecurityEvents\Streams;
+use Lanyard\Support\Base64Url;
+use Lanyard\Testing\FakeHost;
+use Lanyard\Tests\Fixtures\User;
+use Lanyard\Tests\PremadeSigningKeys;
+use Lanyard\Tests\TestCase;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * The SSF transmitter's configuration and its stream management API
+ * (handoff 4, assumed choice 36): each client manages its own stream only,
+ * with a client credentials token carrying ssf.read or ssf.manage, and
+ * another client's stream is as good as missing.
+ */
+final class StreamsTest extends TestCase
+{
+    private const string PUSH = 'https://receiver.example/ssf/events';
+
+    private const string VERIFIER = 'a-code-verifier-long-enough-for-rfc-7636-forty-three-at-least';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        PremadeSigningKeys::install();
+    }
+
+    public function test_the_configuration_names_the_management_api_the_id_token_keys_and_both_delivery_methods(): void
+    {
+        $this->getJson('/.well-known/ssf-configuration')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=3600, public')
+            ->assertExactJson([
+                'spec_version' => '1_0',
+                'issuer' => 'https://idp.example',
+                'jwks_uri' => 'https://idp.example/oidc/jwks',
+                'delivery_methods_supported' => ['urn:ietf:rfc:8935', 'urn:ietf:rfc:8936'],
+                'configuration_endpoint' => 'https://idp.example/oidc/ssf/stream',
+                'status_endpoint' => 'https://idp.example/oidc/ssf/status',
+                'verification_endpoint' => 'https://idp.example/oidc/ssf/verify',
+                'authorization_schemes' => [['spec_urn' => 'urn:ietf:rfc:6749']],
+                'default_subjects' => 'ALL',
+            ]);
+    }
+
+    public function test_a_client_creates_a_push_stream_and_gets_its_configuration_without_the_authorization_header(): void
+    {
+        $app = $this->registerReceiver('app');
+
+        $response = $this->create($app, [
+            'delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH, 'authorization_header' => 'Bearer for-the-receiver'],
+            'events_requested' => [Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE, Streams::SESSION_REVOKED],
+        ]);
+
+        $stream = $this->streamOf($app);
+        $response->assertCreated()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson([
+            'stream_id' => $stream->id,
+            'iss' => 'https://idp.example',
+            'aud' => $app->id,
+            'delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH],
+            'events_supported' => Streams::EVENTS,
+            'events_requested' => [Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE],
+            'events_delivered' => [Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE],
+        ]);
+        $this->assertSame([Stream::RECEIVER, Stream::COMPLEX, Stream::ENABLED], [$stream->created_by, $stream->subject_format, $stream->status]);
+        $this->assertNotSame('Bearer for-the-receiver', $stream->authorization_header);
+        $this->assertSame('Bearer for-the-receiver', app(Secrets::class)->decrypt(Secrets::STREAM_AUTHORIZATION, (string) $stream->authorization_header));
+    }
+
+    public function test_events_lanyard_doesnt_send_are_requested_but_not_delivered(): void
+    {
+        $app = $this->registerReceiver('app');
+        $risc = 'https://schemas.openid.net/secevent/risc/event-type/account-disabled';
+
+        $this->create($app, ['events_requested' => [$risc, Streams::CREDENTIAL_CHANGE]])
+            ->assertCreated()
+            ->assertJsonPath('events_requested', [$risc, Streams::CREDENTIAL_CHANGE])
+            ->assertJsonPath('events_delivered', [Streams::CREDENTIAL_CHANGE]);
+    }
+
+    public function test_without_a_delivery_method_the_stream_is_polled_and_without_events_requested_it_delivers_none(): void
+    {
+        $app = $this->registerReceiver('app');
+
+        $this->create($app, [])->assertCreated()
+            ->assertJsonPath('delivery.method', 'urn:ietf:rfc:8936')
+            ->assertJsonPath('events_requested', [])
+            ->assertJsonPath('events_delivered', []);
+
+        $this->assertSame([Stream::POLL, null, null], [$this->streamOf($app)->delivery_method, $this->streamOf($app)->endpoint_url, $this->streamOf($app)->authorization_header]);
+    }
+
+    public function test_a_poll_stream_keeps_no_endpoint_or_authorization_header_the_receiver_sends(): void
+    {
+        $app = $this->registerReceiver('app');
+
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8936', 'endpoint_url' => self::PUSH, 'authorization_header' => 'Bearer x']])->assertCreated();
+
+        $this->assertSame([Stream::POLL, null, null], [$this->streamOf($app)->delivery_method, $this->streamOf($app)->endpoint_url, $this->streamOf($app)->authorization_header]);
+    }
+
+    public function test_a_second_stream_is_refused_with_409_and_the_first_stays_as_it_was(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH]])->assertCreated();
+        $first = $this->streamOf($app)->toArray();
+
+        $this->create($app, [])->assertStatus(409)->assertJsonPath('error', 'conflict');
+
+        $this->assertSame($first, $this->streamOf($app)->toArray());
+        $this->assertSame(1, Stream::query()->count());
+    }
+
+    public function test_a_client_reads_its_own_stream_by_its_id_or_as_a_list_of_one(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->read($app)->assertOk()->assertExactJson([]);
+
+        $this->create($app, ['events_requested' => [Streams::SESSION_REVOKED]])->assertCreated();
+        $stream = $this->streamOf($app);
+        $configuration = [
+            'stream_id' => $stream->id,
+            'iss' => 'https://idp.example',
+            'aud' => $app->id,
+            'delivery' => ['method' => 'urn:ietf:rfc:8936', 'endpoint_url' => 'https://idp.example/oidc/ssf/poll'],
+            'events_supported' => Streams::EVENTS,
+            'events_requested' => [Streams::SESSION_REVOKED],
+            'events_delivered' => [Streams::SESSION_REVOKED],
+        ];
+
+        $this->read($app, $stream->id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson($configuration);
+        $this->read($app)->assertOk()->assertExactJson([$configuration]);
+        $this->read($app, 'not-a-stream')->assertNotFound()->assertJsonPath('error', 'not_found');
+    }
+
+    public function test_a_client_deletes_its_own_stream(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+
+        $this->withToken($this->tokenFor($app))->deleteJson(route('lanyard.ssf.stream.delete', ['stream_id' => $this->streamOf($app)->id]))->assertNoContent();
+
+        $this->assertNull(app(Streams::class)->of($app));
+        $this->read($app)->assertOk()->assertExactJson([]);
+    }
+
+    public function test_a_client_reads_its_own_streams_status_with_a_reason_when_it_has_one(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $stream = $this->streamOf($app);
+
+        $this->readStatus($app, $stream->id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['stream_id' => $stream->id, 'status' => 'enabled']);
+
+        $stream->forceFill(['status' => Stream::DISABLED, 'status_reason' => 'Its endpoint kept refusing SETs.'])->save();
+        $this->readStatus($app, $stream->id)->assertOk()->assertExactJson(['stream_id' => $stream->id, 'status' => 'disabled', 'reason' => 'Its endpoint kept refusing SETs.']);
+    }
+
+    public function test_a_client_asks_for_verification_on_its_own_stream(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $id = $this->streamOf($app)->id;
+
+        $this->verify($app, ['stream_id' => $id, 'state' => 'the-state'])->assertNoContent();
+        $this->verify($app, ['stream_id' => $id])->assertNoContent();
+        $this->verify($app, ['stream_id' => $id, 'state' => ['not' => 'a string']])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
+    }
+
+    public function test_another_clients_stream_is_answered_as_one_that_doesnt_exist_and_stays_as_it_is(): void
+    {
+        $app = $this->registerReceiver('app');
+        $other = $this->registerReceiver('other');
+        $this->create($other, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH]])->assertCreated();
+        $theirs = $this->streamOf($other);
+
+        $this->create($app, [])->assertCreated();
+
+        // One with a stream of its own, and one without.
+        foreach ([$app, $this->registerReceiver('third')] as $caller) {
+            $this->read($caller, $theirs->id)->assertNotFound()->assertJsonPath('error', 'not_found');
+            $this->readStatus($caller, $theirs->id)->assertNotFound();
+            $this->verify($caller, ['stream_id' => $theirs->id])->assertNotFound();
+            $this->withToken($this->tokenFor($caller))->deleteJson(route('lanyard.ssf.stream.delete', ['stream_id' => $theirs->id]))->assertNotFound();
+        }
+
+        $this->read($app)->assertOk()->assertJsonCount(1)->assertJsonPath('0.stream_id', $this->streamOf($app)->id);
+        $this->assertSame($theirs->toArray(), $this->streamOf($other)->toArray());
+    }
+
+    public function test_a_request_that_names_no_stream_is_refused_where_one_has_to_be_named(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+
+        $this->readStatus($app, null)->assertStatus(400)->assertJsonPath('error', 'invalid_request');
+        $this->verify($app, [])->assertStatus(400);
+        $this->withToken($this->tokenFor($app))->deleteJson(route('lanyard.ssf.stream.delete'))->assertStatus(400);
+        $this->assertNotNull(app(Streams::class)->of($app));
+    }
+
+    public function test_a_stream_lanyard_cant_deliver_or_a_malformed_request_is_refused_and_nothing_is_stored(): void
+    {
+        $app = $this->registerReceiver('app');
+
+        $push = fn (string $endpointUrl) => ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => $endpointUrl]];
+
+        foreach ([
+            'an unsupported delivery method' => [['delivery' => ['method' => 'urn:example:carrier-pigeon']], 'The delivery method (delivery_method) is urn:ietf:rfc:8935 (push) or urn:ietf:rfc:8936 (poll).'],
+            'push without an endpoint' => [['delivery' => ['method' => 'urn:ietf:rfc:8935']], 'The push endpoint (endpoint_url) field must have a value.'],
+            'a push endpoint that isn\'t a URL' => [$push('receiver.example/events'), 'The push endpoint (endpoint_url) field must be a valid URL.'],
+            'a push endpoint with credentials in it' => [$push('https://receiver.example@evil.example/events'), 'The push endpoint (endpoint_url) field must be a valid URL without a user name or password.'],
+            'a push endpoint with a fragment' => [$push(self::PUSH.'#top'), 'The push endpoint (endpoint_url) field format is invalid.'],
+            'a push endpoint longer than the column holds' => [$push(str_pad(self::PUSH.'?', 256, 'x')), 'The push endpoint (endpoint_url) field must not be greater than 255 characters.'],
+            'a delivery that isn\'t an object' => [['delivery' => 'push'], 'The delivery field must be an array.'],
+            'a delivery without a method' => [['delivery' => ['endpoint_url' => self::PUSH]], 'The delivery.method field is required when delivery is present.'],
+            'events that aren\'t a list' => [['events_requested' => Streams::SESSION_REVOKED], 'The events requested field must be an array.'],
+            'an empty authorization header' => [['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH, 'authorization_header' => '']], 'The delivery.authorization header field must have a value.'],
+        ] as $what => [$body, $description]) {
+            $this->create($app, $body)->assertStatus(400)->assertJsonPath('error', 'invalid_request')->assertJsonPath('error_description', $description);
+            $this->assertNull(app(Streams::class)->of($app), $what);
+        }
+
+        foreach (['not json', '["a list"]', '"a string"'] as $body) {
+            $this->call('POST', route('lanyard.ssf.stream.create'), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->tokenFor($app)], content: $body)
+                ->assertStatus(400)->assertJsonPath('error_description', 'The body is a JSON object.');
+            $this->assertNull(app(Streams::class)->of($app), $body);
+        }
+    }
+
+    public function test_outside_local_and_testing_a_push_endpoint_has_to_be_https_on_a_public_address(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->app?->detectEnvironment(fn () => 'production');
+
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => 'http://receiver.example/events']])
+            ->assertStatus(400)->assertJsonPath('error_description', 'The push endpoint (endpoint_url) field must be an https URL.');
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => 'https://127.0.0.1/events']])
+            ->assertStatus(400)->assertJsonPath('error_description', 'The push endpoint (endpoint_url) field must reach a public address, not a special-use one (loopback, private, link-local and the like).');
+        // A client isn't told where a name resolves inside the IdP's network.
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => 'https://localhost/events']])
+            ->assertStatus(400)->assertDontSee('127.0.0.1')->assertDontSee('::1');
+        $this->assertNull(app(Streams::class)->of($app));
+
+        $this->app?->detectEnvironment(fn () => 'local');
+        $this->create($app, ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => 'http://receiver.test/events']])->assertCreated();
+    }
+
+    public function test_reading_takes_ssf_read_and_changing_takes_ssf_manage(): void
+    {
+        $readOnly = $this->registerReceiver('reader', ['ssf.read']);
+        $manageOnly = $this->registerReceiver('manager', ['ssf.manage']);
+
+        foreach ([[$readOnly, 'ssf.manage'], [$manageOnly, 'ssf.read']] as [$client, $missing]) {
+            $token = $this->tokenFor($client, $client === $readOnly ? 'ssf.read' : 'ssf.manage');
+            $requests = $missing === 'ssf.manage'
+                ? ['POST' => route('lanyard.ssf.stream.create'), 'DELETE' => route('lanyard.ssf.stream.delete', ['stream_id' => 'x']), 'POST ' => route('lanyard.ssf.verify')]
+                : ['GET' => route('lanyard.ssf.stream.read'), 'GET ' => route('lanyard.ssf.status', ['stream_id' => 'x'])];
+
+            foreach ($requests as $method => $url) {
+                $this->withToken($token)->json(trim($method), $url, ['stream_id' => 'x'])
+                    ->assertForbidden()
+                    ->assertHeader('WWW-Authenticate', 'Bearer error="insufficient_scope", scope="'.$missing.'"');
+            }
+        }
+
+        $this->assertSame(0, Stream::query()->count());
+    }
+
+    public function test_a_request_without_a_clients_own_token_is_refused_as_bearer_tokens_are(): void
+    {
+        $app = $this->registerReceiver('app');
+        $userToken = $this->userTokenFor($app);
+
+        foreach (['GET' => route('lanyard.ssf.stream.read'), 'POST' => route('lanyard.ssf.stream.create'), 'DELETE' => route('lanyard.ssf.stream.delete'), 'GET ' => route('lanyard.ssf.status'), 'POST ' => route('lanyard.ssf.verify')] as $method => $url) {
+            $this->withoutToken()->json(trim($method), $url)->assertUnauthorized()->assertHeader('WWW-Authenticate', 'Bearer realm="https://idp.example"');
+            $this->withToken($userToken)->json(trim($method), $url)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        }
+
+        $this->assertSame(0, Stream::query()->count());
+    }
+
+    /**
+     * A confidential client with tokens of its own and the management API's scopes.
+     *
+     * @param  list<string>  $scopes
+     */
+    private function registerReceiver(string $name, array $scopes = ['ssf.read', 'ssf.manage']): Client
+    {
+        return app(Clients::class)->register(app(ClientRegistrations::class)->make(
+            name: $name,
+            redirectUris: ["https://{$name}.example/callback"],
+            scopes: ['openid', ...$scopes],
+            clientCredentials: true,
+            secret: $this->secretOf($name),
+            access: ClientAccess::Everyone,
+        ));
+    }
+
+    private function tokenFor(Client $client, string $scope = 'ssf.read ssf.manage'): string
+    {
+        $this->withoutToken();
+
+        return (string) $this->post(route('lanyard.token'), [
+            'grant_type' => 'client_credentials',
+            'client_id' => $client->id,
+            'client_secret' => $this->secretOf($client->name),
+            'scope' => $scope,
+        ])->assertOk()->json('access_token');
+    }
+
+    /** A person's access token at the client, with the management API's scopes. */
+    private function userTokenFor(Client $client): string
+    {
+        app(FakeHost::class)->signIn(User::fixture());
+
+        $location = (string) $this->get(route('lanyard.authorize', [
+            'response_type' => 'code',
+            'client_id' => $client->id,
+            'redirect_uri' => $client->redirect_uris[0],
+            'scope' => 'openid ssf.read ssf.manage',
+            'state' => 'the-state',
+            'code_challenge' => Base64Url::encode(hash('sha256', self::VERIFIER, true)),
+            'code_challenge_method' => 'S256',
+        ]))->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $tokens = $this->post(route('lanyard.token'), [
+            'grant_type' => 'authorization_code',
+            'code' => $query['code'] ?? '',
+            'redirect_uri' => $client->redirect_uris[0],
+            'client_id' => $client->id,
+            'client_secret' => $this->secretOf($client->name),
+            'code_verifier' => self::VERIFIER,
+        ])->assertOk();
+        $this->assertSame(['openid', 'ssf.read', 'ssf.manage'], AccessToken::query()->whereNotNull('user_id')->sole()->scopes);
+
+        return (string) $tokens->json('access_token');
+    }
+
+    private function secretOf(string $name): string
+    {
+        return str_pad("{$name}-secret", 48, '-');
+    }
+
+    private function streamOf(Client $client): Stream
+    {
+        return app(Streams::class)->of($client) ?? throw new RuntimeException("{$client->name} has no stream.");
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return TestResponse<Response>
+     */
+    private function create(Client $client, array $body): TestResponse
+    {
+        return $this->withToken($this->tokenFor($client))->postJson(route('lanyard.ssf.stream.create'), $body);
+    }
+
+    /** @return TestResponse<Response> */
+    private function read(Client $client, ?string $streamId = null): TestResponse
+    {
+        return $this->withToken($this->tokenFor($client))->getJson(route('lanyard.ssf.stream.read', array_filter(['stream_id' => $streamId])));
+    }
+
+    /** @return TestResponse<Response> */
+    private function readStatus(Client $client, ?string $streamId): TestResponse
+    {
+        return $this->withToken($this->tokenFor($client))->getJson(route('lanyard.ssf.status', array_filter(['stream_id' => $streamId])));
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return TestResponse<Response>
+     */
+    private function verify(Client $client, array $body): TestResponse
+    {
+        return $this->withToken($this->tokenFor($client))->postJson(route('lanyard.ssf.verify'), $body);
+    }
+}

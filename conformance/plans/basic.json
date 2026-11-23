@@ -1,0 +1,19 @@
+{
+    "alias": "lanyard-basic",
+    "description": "Lanyard: Basic OP",
+    "server": {
+        "discoveryUrl": "{ISSUER}/.well-known/openid-configuration"
+    },
+    "client": {
+        "client_id": "019a9a00-0000-7000-8000-0000000c0011",
+        "client_secret": "{CLIENT_SECRET}"
+    },
+    "client2": {
+        "client_id": "019a9a00-0000-7000-8000-0000000c0012",
+        "client_secret": "{CLIENT_SECRET}"
+    },
+    "client_secret_post": {
+        "client_id": "019a9a00-0000-7000-8000-0000000c0013",
+        "client_secret": "{CLIENT_SECRET}"
+    }
+}

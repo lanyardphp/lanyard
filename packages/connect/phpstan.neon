@@ -1,0 +1,19 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - config/
+        - database/
+        - src/
+        - tests/
+
+    excludePaths:
+        - tests/Fixtures/forbidden.php
+
+    level: 7
+
+    configDirectories:
+        - config
+
+    tmpDir: build/phpstan

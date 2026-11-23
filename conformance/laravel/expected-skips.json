@@ -1,0 +1,38 @@
+[
+    {
+        "test-name": "oidcc-scope-address",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable, as on the starter: Lanyard's default claims (lanyard/laravel takes the core's) have no postal address, so the address scope isn't offered."
+    },
+    {
+        "test-name": "oidcc-scope-phone",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable, as on the starter: Lanyard's default claims (lanyard/laravel takes the core's) have no phone number, so the phone scope isn't offered."
+    },
+    {
+        "test-name": "oidcc-scope-all",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable, as on the starter: needs the address and phone scopes, which the app doesn't offer."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable, as on the starter: request objects aren't supported (request_parameter_supported: false), which the module allows."
+    }
+]

@@ -1,0 +1,38 @@
+[
+    {
+        "test-name": "oidcc-scope-address",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable: the IdP keeps no postal address and doesn't offer the address scope."
+    },
+    {
+        "test-name": "oidcc-scope-phone",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable: the IdP keeps no phone number and doesn't offer the phone scope."
+    },
+    {
+        "test-name": "oidcc-scope-all",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable: needs the address and phone scopes, which the IdP doesn't offer."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "comment": "Not applicable: request objects aren't supported (request_parameter_supported: false), which the module allows."
+    }
+]

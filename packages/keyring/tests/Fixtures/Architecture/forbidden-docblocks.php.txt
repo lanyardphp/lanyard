@@ -1,0 +1,27 @@
+<?php
+
+// Read by ArchitectureTest: an app's class named only in a docblock's type,
+// which PHPStan misses for a class it can load (a require-dev package's).
+// Not PHP's to load (no .php extension), so neither Pint nor PHPStan touch it.
+
+namespace Lanyard\Keyring;
+
+/**
+ * @param  \App\Models\User  $user
+ * @param  \Illuminate\Support\Collection<int, App\Models\User>  $users
+ * @return \Inertia\Response
+ *
+ * @throws \Laravel\Passport\Exceptions\OAuthServerException
+ */
+function respond($user, $users) {}
+
+/** @var \Keyring\Sessions\RegisteredSession $session */
+
+/**
+ * @property \App\Models\User $owner
+ * @mixin \Laravel\Passport\Client
+ * @param  array{
+ *     user: \App\Models\User,
+ * }  $data
+ */
+function describe(array $data) {}

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# One package's own Testbench suite (packages/<package>), installed on its own
+# as a stranger would get it: libraries commit no lock, so this resolves its
+# constraints afresh every run, to the newest versions or, with
+# --prefer-lowest, the oldest ones they allow. On SQLite, PostgreSQL or MySQL.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+usage='usage: bin/ci/package-tests <package> [sqlite|pgsql|mysql] [--prefer-lowest]'
+package=${1:?$usage}
+database=${2:-sqlite}
+with_database=$PWD/bin/ci/with-database
+cd "packages/$package"
+
+# A package's path repositories to its siblings need a root version when
+# there's no .git to read one from (a copy, a Docker build); harmless in git.
+export COMPOSER_ROOT_VERSION=dev-main
+
+# Composer 2.9 and later won't install a version with a security advisory, so
+# the lowest it would resolve sits above the floors a composer.json declares;
+# COMPOSER_NO_BLOCKING lets --prefer-lowest reach them (a test install only).
+# On PHP 8.6 the floor is Laravel's own there: 13.32.0 is the first whose
+# session handlers have the create_sid() and validateId() 8.6 warns without.
+lowest=(--prefer-lowest --prefer-stable)
+if php -r 'exit(PHP_VERSION_ID >= 80600 ? 0 : 1);'; then
+    lowest+=(--with 'laravel/framework:^13.32')
+fi
+
+case ${3:-} in
+    '') composer update --no-interaction --no-progress --quiet ;;
+    --prefer-lowest) COMPOSER_NO_BLOCKING=1 composer update "${lowest[@]}" --no-interaction --no-progress --quiet ;;
+    *)
+        echo "$usage" >&2
+        exit 64
+        ;;
+esac
+
+exec "$with_database" "$database" vendor/bin/phpunit

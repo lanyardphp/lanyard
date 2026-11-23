@@ -1,0 +1,42 @@
+<?php
+
+// Read by ArchitectureTest: one of each lookup the connector may not make, as
+// the lines its test lists. Not PHP's to load (no .php extension), so neither
+// Pint nor PHPStan touch it.
+
+use function Illuminate\Support\defer;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\{Facades\DB};
+use Illuminate\Support\Facades as F;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Http\Kernel;
+use Lanyard\Connect\Tests\Fixtures\PackageFacade;
+use Illuminate\Queue\CallQueuedClosure;
+use Illuminate\Support\Facades\Config;
+
+config('lanyard-connect.home');
+\now();
+F\Cache::get('key');
+Facades\Lanyard\Connect\Providers::named();
+\DB::table('users');
+resolve('db');
+Container::getInstance();
+$this->app;
+'Illuminate\Support\Facades\Event';
+time();
+new \DateTimeImmutable();
+\Carbon\CarbonImmutable::now();
+\Illuminate\Support\Facades\Config::string('lanyard-connect.tables.sessions');
+\Config::set('lanyard-connect.tables', []);
+\Lanyard\Connect\Tests\Fixtures\PackageFacade::people();
+CallQueuedClosure::dispatch($job);
+redirect('/');
+route('oidc.callback');
+session('oidc.flows');
+\Illuminate\Support\Facades\Log::warning('x');
+date('Y');
+strtotime('+1 day');
+new \Carbon\CarbonImmutable();
+\Carbon\CarbonImmutable::parse('now');
+\Carbon\CarbonImmutable::parse('2026-01-01');
+\Carbon\FactoryImmutable::getDefaultInstance()->now();

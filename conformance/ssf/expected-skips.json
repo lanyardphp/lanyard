@@ -1,0 +1,10 @@
+[
+    {
+        "test-name": "openid-ssf-transmitter-poll-endpoint-url-unique-per-stream",
+        "variant": {
+            "ssf_profile": "caep_interop"
+        },
+        "configuration-filename": "*/ssf/transmitter-poll.json",
+        "comment": "Not applicable: it needs a second stream for the client, and a client has one stream (decision 36: 409 for a second); the module skips when the second create is refused."
+    }
+]

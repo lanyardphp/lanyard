@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The relying party's Pest suite on SQLite, PostgreSQL or MySQL. It lives next
+# to this repo (../keyring-sso-app), or at SSO_APP_PATH.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+database=${1:?usage: bin/ci/rp-tests sqlite|pgsql|mysql}
+with_database=$PWD/bin/ci/with-database
+cd "${SSO_APP_PATH:-../keyring-sso-app}"
+
+# A fresh key every run: CI has no .env, and a local run shouldn't depend on the demo's.
+app_key="base64:$(openssl rand -base64 32)"
+export APP_KEY=$app_key
+
+exec "$with_database" "$database" ./vendor/bin/pest

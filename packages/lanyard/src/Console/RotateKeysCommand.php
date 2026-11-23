@@ -1,0 +1,28 @@
+<?php
+
+namespace Lanyard\Console;
+
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Lanyard\Models\SigningKey;
+use Lanyard\Signing\SigningKeys;
+
+#[Signature('lanyard:keys:rotate')]
+#[Description('Rotate the signing keys: next becomes current, current is retired, a new next is made (the first run makes current and next)')]
+final class RotateKeysCommand extends Command
+{
+    public function handle(SigningKeys $keys): int
+    {
+        $keys->rotate();
+
+        $this->components->info('Signing keys rotated. The JWKS now publishes:');
+        $this->table(['kid', 'state', 'retired at'], $keys->published()->map(fn (SigningKey $key) => [
+            $key->kid,
+            $key->state->value,
+            $key->retired_at?->toIso8601String(),
+        ]));
+
+        return self::SUCCESS;
+    }
+}

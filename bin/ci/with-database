@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Runs a command with DB_* pointing at a throwaway database: SQLite in memory,
+# or PostgreSQL or MySQL in a Docker container of this run's own, on a free
+# port of 127.0.0.1 that Docker picks (never the default ports, where a
+# developer's own servers live), so runs can overlap: bin/ci/all runs the PHP
+# suites at the same time. The container is removed when the command ends (one
+# left behind by a killed run is named lanyard-ci-<database>-<pid>). Under
+# GitHub Actions the workflow's service containers already listen on
+# 127.0.0.1:15432 and :13306, with the same throwaway credentials.
+set -euo pipefail
+
+usage='usage: bin/ci/with-database sqlite|pgsql|mysql command [argument...]'
+if [[ $# -lt 2 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+database=$1
+shift
+
+case $database in
+    sqlite)
+        export DB_CONNECTION=sqlite DB_DATABASE=:memory:
+        exec "$@"
+        ;;
+    pgsql) github_port=15432 server_port=5432 ;;
+    mysql) github_port=13306 server_port=3306 ;;
+    *)
+        echo "$usage" >&2
+        exit 64
+        ;;
+esac
+
+export DB_CONNECTION=$database DB_HOST=127.0.0.1
+export DB_DATABASE=lanyard_ci DB_USERNAME=lanyard_ci DB_PASSWORD=lanyard_ci
+container=lanyard-ci-$database-$$
+
+start_pgsql() {
+    docker run --detach --name "$container" --publish "127.0.0.1::$server_port" --tmpfs /var/lib/postgresql \
+        --env POSTGRES_DB="$DB_DATABASE" --env POSTGRES_USER="$DB_USERNAME" --env POSTGRES_PASSWORD="$DB_PASSWORD" \
+        postgres:18 >/dev/null
+}
+
+start_mysql() {
+    docker run --detach --name "$container" --publish "127.0.0.1::$server_port" --tmpfs /var/lib/mysql \
+        --env MYSQL_DATABASE="$DB_DATABASE" --env MYSQL_USER="$DB_USERNAME" --env MYSQL_PASSWORD="$DB_PASSWORD" \
+        --env MYSQL_RANDOM_ROOT_PASSWORD=yes \
+        mysql:8.4 >/dev/null
+}
+
+# Over TCP, so the temporary server each image runs while it initialises
+# (socket only) doesn't count as ready.
+pgsql_accepts_connections() {
+    docker exec "$container" pg_isready --quiet --host=127.0.0.1 --username="$DB_USERNAME" --dbname="$DB_DATABASE"
+}
+
+mysql_accepts_connections() {
+    docker exec --env MYSQL_PWD="$DB_PASSWORD" "$container" \
+        mysql --host=127.0.0.1 --user="$DB_USERNAME" --execute='select 1' "$DB_DATABASE" >/dev/null 2>&1
+}
+
+wait_until_ready() {
+    local attempts=0
+    until "${database}_accepts_connections"; do
+        if (( ++attempts == 120 )); then
+            docker logs "$container" >&2
+            echo "$container didn't accept connections within two minutes." >&2
+            return 1
+        fi
+        sleep 1
+    done
+}
+
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    export DB_PORT=$github_port
+else
+    trap 'docker rm --force --volumes "$container" >/dev/null' EXIT
+    "start_$database"
+    DB_PORT=$(docker port "$container" "$server_port/tcp" | cut -d: -f2)
+    export DB_PORT
+    wait_until_ready
+fi
+
+"$@"

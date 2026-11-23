@@ -1,0 +1,10 @@
+<?php
+
+// Read by ArchitectureTest as if it were the Fortify hook: Fortify's names
+// pass there, nobody else's. Not PHP's to load (no .php extension).
+
+use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
+use Laravel\Passkeys\Events\PasskeyVerified;
+use Keyring\Facades\Keyring;
+
+/** @param  \App\Models\User  $user */

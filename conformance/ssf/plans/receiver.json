@@ -1,0 +1,22 @@
+{
+    "alias": "lanyard-ssf-rx",
+    "description": "Lanyard: the connector as SSF receiver",
+    "ssf": {
+        "stream": {
+            "audience": "lanyard-connector"
+        },
+        "subjects": {
+            "valid": [
+                { "format": "email", "email": "conformance-01@keyring.test" },
+                {
+                    "format": "iss_sub",
+                    "iss": "{SUITE}/test/a/lanyard-ssf-rx",
+                    "sub": "conformance-01"
+                }
+            ]
+        },
+        "transmitter": {
+            "access_token": "lanyard-ssf-rx-token"
+        }
+    }
+}

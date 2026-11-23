@@ -1,0 +1,9 @@
+<?php
+
+// Read by ArchitectureTest to prove it catches both kinds of reference. Not
+// PHP's to load (no .php extension), so neither Pint nor PHPStan touch it.
+
+use Keyring\Facades\Keyring;
+use Laravel\Fortify\Fortify;
+
+return app('Laravel\\Passkeys\\Passkeys');

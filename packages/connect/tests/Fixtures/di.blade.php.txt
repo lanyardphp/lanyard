@@ -1,0 +1,5 @@
+<p>{{ route('x') }}</p>
+<form method="post">
+    @csrf
+    <p>{{ $name }}</p>
+</form>

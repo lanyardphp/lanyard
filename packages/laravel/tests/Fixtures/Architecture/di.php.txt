@@ -1,0 +1,35 @@
+<?php
+
+// Read by ArchitectureTest: one of each lookup the adapter may not make, as the
+// lines its test lists. Not PHP's to load (no .php extension), so neither
+// Pint nor PHPStan touch it.
+
+use function Illuminate\Support\defer;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\{Facades\DB};
+use Illuminate\Support\Facades as F;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Http\Kernel;
+use Lanyard\Lanyard;
+
+config('lanyard.issuer');
+\now();
+F\Cache::get('key');
+Facades\Lanyard\Secrets::x();
+\DB::table('users');
+resolve('db');
+Container::getInstance();
+$this->app;
+'Illuminate\Support\Facades\Event';
+time();
+new \DateTimeImmutable();
+\Carbon\CarbonImmutable::now();
+Lanyard::table('clients');
+\Lanyard\Laravel\Tests\Fixtures\PackageFacade::people();
+\Illuminate\Queue\CallQueuedClosure::dispatch(fn () => null);
+date('Y');
+strtotime('+1 day');
+new \Carbon\CarbonImmutable();
+\Carbon\CarbonImmutable::parse('now');
+\Carbon\CarbonImmutable::parse('2026-01-01');
+\Carbon\FactoryImmutable::getDefaultInstance()->now();

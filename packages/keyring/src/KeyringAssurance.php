@@ -1,0 +1,155 @@
+<?php
+
+namespace Lanyard\Keyring;
+
+use DateTimeImmutable;
+use Illuminate\Http\Request;
+use Keyring\Enums\Assurance as Level;
+use Keyring\Factors\EmailCode;
+use Keyring\Factors\Password;
+use Keyring\Factors\RecoveryCodes;
+use Keyring\Factors\Totp;
+use Keyring\Login\Requirement;
+use Keyring\Login\StepUp;
+use Keyring\Login\Verification;
+use Keyring\Sessions\SessionAssurance;
+use Keyring\Sessions\Sessions;
+use Lanyard\Assurance\AssuranceRequirement;
+use Lanyard\Assurance\AuthenticationContext;
+use Lanyard\Contracts\Assurance;
+use LogicException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Keyring's assurance levels as acr values (aal1 to aal3, NIST SP 800-63B),
+ * the factors that count toward the session's level as amr (RFC 8176), and
+ * Keyring's own step-up (StepUp): its challenge or enrollment page, or for
+ * a silent request only the answer. Only readable during a browser request:
+ * the authorize request reads it, and the code carries it to the token
+ * endpoint.
+ */
+final readonly class KeyringAssurance implements Assurance
+{
+    public function __construct(
+        private SessionAssurance $assurance,
+        private Sessions $sessions,
+        private StepUp $keyringStepUp,
+    ) {}
+
+    /**
+     * The claims as Keyring's step-up docs say to read them ("Reading What
+     * Was Proved"): acr and amr from what was proved since the requirement's
+     * moment, so they describe the proof this authorization asked for, and
+     * auth_time the oldest of the verifications amr is built from, since the
+     * claims say every method in amr was proved at or after it.
+     */
+    public function context(Request $request, AssuranceRequirement $requirement): AuthenticationContext
+    {
+        $since = $requirement->verifiedSince ?? 0;
+        $level = $this->assurance->level($since);
+        $holding = $this->holding($level, $since);
+
+        return new AuthenticationContext(
+            acr: strtolower($level->name),
+            amr: self::amr($holding),
+            authTime: $this->authTime($request, $holding),
+        );
+    }
+
+    /**
+     * The oldest of the verifications amr is built from. With none (a
+     * session at no level, which no authorization gets a code for), the
+     * latest verification the session recorded, or else its sign in.
+     *
+     * @param  list<Verification>  $holding
+     */
+    private function authTime(Request $request, array $holding): int
+    {
+        if ($holding !== []) {
+            return min(array_column($holding, 'at'));
+        }
+
+        return max([0, ...array_column($this->assurance->all(), 'at')]) ?: $this->signedInAt($request);
+    }
+
+    /**
+     * The verifications made since the timestamp that the level stands on, as
+     * Keyring's step-up docs say to report them: none at None, and at AAL1
+     * only the newest that holds it, never a second factor that stopped
+     * counting when AAL2 lapsed.
+     *
+     * @return list<Verification>
+     */
+    private function holding(Level $level, int $since): array
+    {
+        if ($level === Level::None) {
+            return [];
+        }
+
+        $counting = $this->assurance->countingToward($level, $since);
+
+        if ($level !== Level::AAL1) {
+            return $counting;
+        }
+
+        usort($counting, fn (Verification $a, Verification $b) => $b->at <=> $a->at);
+        $newest = array_find($counting, fn (Verification $verification) => Requirement::aal1()->isMetBy([$verification]));
+
+        return $newest === null ? [] : [$newest];
+    }
+
+    /**
+     * Keyring's step-up, decided as its keyring and keyring.fresh middleware
+     * decide it, with one confirm when both a level and a max_age are asked:
+     * null when the session meets the requirement, otherwise Keyring's answer
+     * (the challenge page, which comes back to the authorize request when
+     * done, or the enrollment page when the account can't meet the level at
+     * all).
+     */
+    public function stepUp(Request $request, AssuranceRequirement $requirement): ?Response
+    {
+        return $this->keyringStepUp->unlessMet($request, Level::fromName($requirement->acr), $this->since($requirement));
+    }
+
+    /** stepUp()'s answer without starting one: no confirm attempt, no page to come back to, nothing to carry on to after enrolling. */
+    public function meets(Request $request, AssuranceRequirement $requirement): bool
+    {
+        return $this->keyringStepUp->meets($request, Level::fromName($requirement->acr), $this->since($requirement));
+    }
+
+    public function levels(): array
+    {
+        return ['aal1', 'aal2', 'aal3'];
+    }
+
+    /**
+     * @param  list<Verification>  $verifications
+     * @return list<string>
+     */
+    public static function amr(array $verifications): array
+    {
+        $amr = array_merge(...array_map(fn (Verification $verification): array => match (true) {
+            $verification->factor === Password::KEY => ['pwd'],
+            in_array($verification->factor, [Totp::KEY, EmailCode::KEY, RecoveryCodes::KEY], true) => ['otp'],
+            $verification->phishingResistant => [$verification->deviceBound ? 'hwk' : 'swk'],
+            default => [],
+        }, $verifications));
+
+        if (Requirement::factors(2)->isMetBy($verifications)) {
+            $amr[] = 'mfa';
+        }
+
+        return array_values(array_unique($amr));
+    }
+
+    /** The requirement's moment as Keyring's StepUp takes it: Lanyard counts it as Keyring's step-up docs say, so it stays put while the person confirms. */
+    private function since(AssuranceRequirement $requirement): ?DateTimeImmutable
+    {
+        return $requirement->verifiedSince === null ? null : DateTimeImmutable::createFromTimestamp($requirement->verifiedSince);
+    }
+
+    private function signedInAt(Request $request): int
+    {
+        return $this->sessions->current($request)->authenticatedAt ?? throw new LogicException('A Keyring user without a Keyring session.');
+    }
+}

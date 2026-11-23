@@ -1,0 +1,13 @@
+<?php
+
+// Read by ArchitectureTest: a namespace imported whole, group uses, and a
+// Blade expression in a view's markup. Not PHP's to load (no .php
+// extension), so neither Pint nor PHPStan touch it.
+
+use Laravel\Passport;
+use App\{Models\User};
+use Keyring\{Facades\Keyring};
+
+?>
+<p>{{ Passport\Passport::class }}: no Inertia here, nor X-Inertia-Location.</p>
+<p>{{ \App\Models\User::count() }} people</p>

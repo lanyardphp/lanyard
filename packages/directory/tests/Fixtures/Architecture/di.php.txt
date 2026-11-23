@@ -1,0 +1,41 @@
+<?php
+
+// Read by ArchitectureTest: one of each lookup the directory may not make, as
+// the lines its test lists. Not PHP's to load (no .php extension), so neither
+// Pint nor PHPStan touch it.
+
+use function Illuminate\Support\defer;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\{Facades\DB};
+use Illuminate\Support\Facades as F;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Http\Kernel;
+use Lanyard\Directory\Tests\Fixtures\PackageFacade;
+use Illuminate\Queue\CallQueuedClosure;
+use Lanyard\Lanyard;
+
+config('lanyard.issuer');
+\now();
+F\Cache::get('key');
+Facades\Lanyard\Secrets::x();
+\DB::table('users');
+resolve('db');
+Container::getInstance();
+$this->app;
+'Illuminate\Support\Facades\Event';
+time();
+new \DateTimeImmutable();
+\Carbon\CarbonImmutable::now();
+Lanyard::table('grants');
+\Lanyard\Directory\Tests\Fixtures\PackageFacade::invite();
+CallQueuedClosure::dispatch($job);
+abort(401);
+redirect('/');
+response()->json([]);
+\Illuminate\Support\Facades\RateLimiter::attempt('key', 5, fn () => true);
+date('Y');
+strtotime('+1 day');
+new \Carbon\CarbonImmutable();
+\Carbon\CarbonImmutable::parse('now');
+\Carbon\CarbonImmutable::parse('2026-01-01');
+\Carbon\FactoryImmutable::getDefaultInstance()->now();

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Runs in the compose environment's php service for bin/ci/conformance
+# laravel, once tests/e2e/compose/up has brought the demo up: builds the fresh
+# Breeze app with Lanyard (bin/ci/breeze-app) in its volume and gives its env
+# file the host it answers on and the sync queue, as tests/e2e/compose/prepare
+# does for the demo apps. conformance/setup.sh does the rest.
+set -euo pipefail
+app=/src/lanyard-breeze
+
+bin/ci/breeze-app "$app"
+perl -pi -e 's{^APP_URL=.*}{APP_URL=https://lanyard-breeze.test}; s{^QUEUE_CONNECTION=.*}{QUEUE_CONNECTION=sync}' "$app/.env"

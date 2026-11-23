@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Runs in the compose environment's php service once tests/e2e/compose/up has
+# copied both repos in: a CA for this run and one certificate for every host (the
+# three demo hosts, and the conformance suite's, its relying party's and the
+# Breeze app's when bin/ci/conformance layers the suite on), env files for the identity provider and both apps (as their
+# READMEs set them up for Valet), and the dependencies. bin/sso-demo does the
+# rest.
+set -euo pipefail
+idp=/src/keyring-sso-idp
+sp=/src/keyring-sso-app
+
+cd /ca
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+    -subj '/CN=Lanyard e2e throwaway CA' -keyout ca.key -out ca.crt 2>/dev/null
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+    -subj '/CN=keyring-sso-idp.test' -CA ca.crt -CAkey ca.key \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+    -addext 'subjectAltName=DNS:keyring-sso-idp.test,DNS:keyring-sso-app.test,DNS:keyring-sso-app-b.test,DNS:localhost.emobix.co.uk,DNS:keyring-sso-rp.test,DNS:lanyard-breeze.test' \
+    -keyout server.key -out server.crt 2>/dev/null
+rm ca.key
+
+app_key() { echo "base64:$(head -c 32 /dev/urandom | base64)"; }
+
+cat > "$idp/.env" <<ENV
+APP_NAME="Keyring SSO"
+APP_ENV=local
+APP_KEY=$(app_key)
+APP_DEBUG=true
+DB_CONNECTION=sqlite
+SESSION_DRIVER=database
+SESSION_COOKIE=keyring_sso_idp_session
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+MAIL_MAILER=log
+MAIL_FROM_ADDRESS="sso@keyring-sso-idp.test"
+ENV
+
+app_env() {
+    local app=$1 file=$2 name=$3 env=$4 color=$5
+    cat > "$sp/$file" <<ENV
+APP_NAME="$name"
+APP_ENV=$env
+APP_KEY=$(app_key)
+APP_DEBUG=true
+APP_COLOR="$color"
+DB_CONNECTION=sqlite
+DB_DATABASE=$sp/database/$app.sqlite
+SESSION_DRIVER=database
+SESSION_COOKIE=sso_app_${app}_session
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+ENV
+}
+app_env a .env 'App A' local '#2563eb'
+app_env b .env.b 'App B' local '#16a34a'
+touch "$idp/database/database.sqlite" "$sp/database/a.sqlite" "$sp/database/b.sqlite"
+
+composer install --no-interaction --no-progress --working-dir="$sp"
+composer install --no-interaction --no-progress --working-dir="$idp"
+cd "$idp"
+npm ci --no-audit --no-fund
+npm run build

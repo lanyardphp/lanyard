@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The OpenID conformance suite at its pinned release, cloned and built once
+# into a cache folder (CONFORMANCE_CACHE, default ~/.cache/lanyard-conformance)
+# and reused while the pin stays the same. Prints the checkout's path, which
+# holds the jar (target/fapi-test-suite.jar), the nginx config and the scripts.
+# No JDK needed: Maven runs in Docker, as the suite's builder-compose.yml does.
+set -euo pipefail
+
+tag=release-v5.3.4
+commit=23353b36957d6466010de767c812d2c91ed37638
+cache=${CONFORMANCE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-conformance}
+suite=$cache/$tag
+
+if [[ -f $suite/target/fapi-test-suite.jar && $(git -C "$suite" rev-parse HEAD) == "$commit" ]]; then
+    echo "$suite"
+    exit 0
+fi
+
+rm -rf "$suite"
+mkdir -p "$cache/maven"
+git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://gitlab.com/openid/conformance-suite.git "$suite" >&2
+if [[ $(git -C "$suite" rev-parse HEAD) != "$commit" ]]; then
+    echo "$tag is no longer commit $commit: check the release before trusting it." >&2
+    exit 1
+fi
+
+docker run --rm --volume "$suite:/usr/src/suite" --volume "$cache/maven:/root/.m2" --workdir /usr/src/suite \
+    mirror.gcr.io/library/maven:3.10.0-eclipse-temurin-21 mvn -B -q clean package -DskipTests=true >&2
+echo "$suite"

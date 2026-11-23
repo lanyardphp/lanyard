@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The IdP's PHPUnit suite on SQLite, PostgreSQL or MySQL.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+database=${1:?usage: bin/ci/php-tests sqlite|pgsql|mysql}
+
+# A fresh key every run: CI has no .env, and a local run shouldn't depend on
+# the demo's. LANYARD_SECRETS comes from phpunit.xml; Passport's key files are
+# never read (the tests make Lanyard's signing keys where they need them).
+app_key="base64:$(openssl rand -base64 32)"
+export APP_KEY=$app_key
+
+exec bin/ci/with-database "$database" php artisan test

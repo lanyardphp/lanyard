@@ -1,0 +1,38 @@
+[
+    {
+        "test-name": "oidcc-scope-profile",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "current-block": "",
+        "condition": "VerifyScopesReturnedInUserInfoClaims",
+        "expected-result": "warning",
+        "comment": "Not applicable, a difference of the host (flagged for Robert): a fresh Breeze app's users have a name and nothing else of the profile scope, so Lanyard's default claims give name and updated_at alone (OIDC Core 5.4 lets an OP leave out what it doesn't have); the starter adds the rest from its own ProfileClaims."
+    },
+    {
+        "test-name": "oidcc-scope-email",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "current-block": "",
+        "condition": "VerifyScopesReturnedInUserInfoClaims",
+        "expected-result": "warning",
+        "comment": "Not applicable, a difference of the host (flagged for Robert): a fresh Breeze app doesn't verify addresses (its User model leaves MustVerifyEmail off), so Lanyard's default claims leave email_verified out (OIDC Core 5.4 lets an OP leave out what it doesn't have); the starter's Keyring users always have it."
+    },
+    {
+        "test-name": "oidcc-alternate-happy-flow",
+        "variant": {
+            "server_metadata": "discovery",
+            "client_registration": "static_client"
+        },
+        "configuration-filename": "*/basic.json",
+        "current-block": "",
+        "condition": "VerifyScopesReturnedInUserInfoClaims",
+        "expected-result": "warning",
+        "comment": "Not applicable, a difference of the host (flagged for Robert): a fresh Breeze app doesn't verify addresses (its User model leaves MustVerifyEmail off), so Lanyard's default claims leave email_verified out (OIDC Core 5.4 lets an OP leave out what it doesn't have); the starter's Keyring users always have it."
+    }
+]

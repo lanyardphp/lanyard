@@ -1,0 +1,15 @@
+<?php
+
+// Read by ArchitectureTest: a namespace imported whole, group uses, and a
+// Blade expression in a view's markup. Not PHP's to load (no .php
+// extension), so neither Pint nor PHPStan touch it.
+
+use Laravel\Passport;
+use App\{Models\User};
+use Keyring\{Facades\Keyring};
+use Lanyard\{Http\BearerToken};
+use Lanyard\Connect\{OidcClient};
+
+?>
+<p>{{ Lanyard\Connect\OidcClient::BACKCHANNEL_LOGOUT_EVENT }}</p>
+<p>{{ \App\Models\User::count() }} people</p>

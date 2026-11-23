@@ -1,0 +1,296 @@
+<?php
+
+namespace Lanyard\Keyring\Tests\Feature;
+
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Http\Request;
+use Keyring\Enums\Assurance as Level;
+use Keyring\Enums\Category;
+use Keyring\Events\EveryoneSignedOut;
+use Keyring\Factors\Password;
+use Keyring\Factors\Totp;
+use Keyring\Login\Verification;
+use Keyring\Sessions\SessionAssurance;
+use Keyring\WebAuthn\Profile;
+use Lanyard\Assurance\AssuranceRequirement;
+use Lanyard\Contracts\Assurance;
+use Lanyard\Contracts\HostSessions;
+use Lanyard\Contracts\People;
+use Lanyard\Keyring\KeyringAssurance;
+use Lanyard\Keyring\KeyringPeople;
+use Lanyard\Keyring\KeyringSessions;
+use Lanyard\Keyring\Listeners\EndIdpSessions;
+use Lanyard\Keyring\Listeners\RecordInSecurityLog;
+use Lanyard\Keyring\Tests\Fixtures\User;
+use Lanyard\Keyring\Tests\TestCase;
+use Lanyard\LanyardServiceProvider;
+use Lanyard\Sessions\IdpSessions;
+use Lanyard\Testing\FakeHost;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
+
+/** Keyring behind Lanyard's contracts: its levels, its factors as amr, its way of finding people. */
+final class AdapterTest extends TestCase
+{
+    /**
+     * Nothing that ends IdP sessions is kept between events: the listener is
+     * made when the event comes, with IdpSessions from the container the
+     * events dispatcher was made with.
+     */
+    public function test_the_listener_that_ends_idp_sessions_is_made_when_each_event_comes(): void
+    {
+        $this->app->instance(IdpSessions::class, $idpSessions = $this->app->make(IdpSessions::class));
+        $made = [];
+        $this->app->afterResolving(EndIdpSessions::class, function (EndIdpSessions $listener) use (&$made) {
+            $made[] = $listener;
+        });
+
+        $this->app->make(Dispatcher::class)->dispatch(new EveryoneSignedOut(0));
+
+        $this->assertCount(1, $made);
+        $this->assertSame($idpSessions, (new ReflectionProperty($made[0], 'sessions'))->getValue($made[0]));
+    }
+
+    /**
+     * Under Octane each request runs in a copy of the app, but the events
+     * dispatcher, made at boot, keeps the boot container: the listener comes
+     * from that one, never the request's copy, and a new one for each event.
+     * What it holds (IdpSessions and down) keeps no request state.
+     */
+    public function test_under_octane_the_listener_is_made_from_the_boot_container_for_each_event(): void
+    {
+        $requestsCopy = clone $this->app;
+        $requestsCopy->instance(IdpSessions::class, $this->app->make(IdpSessions::class));
+        $this->app->instance(IdpSessions::class, $bootIdpSessions = $this->app->make(IdpSessions::class));
+        $made = [];
+        $this->app->afterResolving(EndIdpSessions::class, function (EndIdpSessions $listener) use (&$made) {
+            $made[] = $listener;
+        });
+
+        $events = $requestsCopy->make(Dispatcher::class);
+        $events->dispatch(new EveryoneSignedOut(0));
+        $events->dispatch(new EveryoneSignedOut(0));
+
+        $this->assertSame($this->app->make(Dispatcher::class), $events);
+        $this->assertCount(2, $made);
+        $this->assertNotSame($made[0], $made[1]);
+        $idpSessionsOf = fn (EndIdpSessions $listener) => (new ReflectionProperty($listener, 'sessions'))->getValue($listener);
+        $this->assertSame([$bootIdpSessions, $bootIdpSessions], array_map($idpSessionsOf, $made));
+    }
+
+    public function test_keyring_is_the_host_unless_the_app_names_classes_of_its_own(): void
+    {
+        $this->assertInstanceOf(KeyringSessions::class, app(HostSessions::class));
+        $this->assertInstanceOf(KeyringAssurance::class, app(Assurance::class));
+        $this->assertInstanceOf(KeyringPeople::class, app(People::class));
+    }
+
+    public function test_the_levels_are_keyrings_weakest_first(): void
+    {
+        $this->assertSame(['aal1', 'aal2', 'aal3'], app(Assurance::class)->levels());
+    }
+
+    public function test_amr_names_the_factors_that_count_as_rfc_8176_says(): void
+    {
+        $password = new Verification(Password::KEY, null, [Category::Knowledge]);
+        $code = new Verification(Totp::KEY, null, [Category::Possession]);
+        $key = new Verification('security-key', null, [Category::Possession], phishingResistant: true, deviceBound: true);
+        $passkey = new Verification('passkey', null, [Category::Possession], phishingResistant: true);
+
+        $this->assertSame(['pwd'], KeyringAssurance::amr([$password]));
+        $this->assertSame(['pwd', 'otp', 'mfa'], KeyringAssurance::amr([$password, $code]));
+        $this->assertSame(['pwd', 'hwk', 'mfa'], KeyringAssurance::amr([$password, $key]));
+        $this->assertSame(['swk'], KeyringAssurance::amr([$passkey]));
+    }
+
+    public function test_auth_time_is_the_oldest_verification_amr_lists(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 120),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 120], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    public function test_amr_names_only_the_factor_that_holds_aal1_once_aal2_lapsed(): void
+    {
+        $this->signedInWithPasswordAndCodeThenIdleFor(seconds: 3700); // past AAL2's hour, within the session's two
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame(['aal1', ['otp']], [$context->acr, $context->amr]);
+    }
+
+    public function test_amr_names_nothing_once_every_level_lapsed(): void
+    {
+        $this->signedInWithPasswordAndCodeThenIdleFor(seconds: 7300); // past the session's two hours, which AAL1 lapses on
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame(['none', []], [$context->acr, $context->amr]);
+    }
+
+    /**
+     * As Keyring's step-up docs say: claims for a max_age describe what was
+     * proved within it, not the security key from before (AAL3). auth_time
+     * is the oldest of what amr lists, the password.
+     */
+    public function test_with_max_age_acr_and_amr_count_only_what_was_proved_within_it(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Profile::SECURITY_KEY, null, [Category::Possession, Category::Inherence], phishingResistant: true, at: $now - 600, deviceBound: true, attested: true),
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 90),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 90], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    public function test_a_session_meets_what_it_has_proved(): void
+    {
+        $this->actingAs(User::fixture())->withAssurance(Level::AAL3);
+        $requirement = new AssuranceRequirement('aal3', verifiedSince: now()->getTimestamp() - 60);
+
+        $this->assertTrue(app(Assurance::class)->meets($this->navigation(), $requirement));
+        $this->assertNull(app(Assurance::class)->stepUp($this->navigation(), $requirement));
+    }
+
+    /** @return iterable<string, array{string, ?int, bool}> what a session at AAL1, verified ten minutes ago, falls short of (a level, and a verification within so many seconds), and whether the account is password only */
+    public static function requirementsTheSessionFallsShortOf(): iterable
+    {
+        yield 'a level to confirm' => ['aal3', null, false];
+        yield 'a level to add a key for first' => ['aal3', null, true];
+        yield 'a verification within max_age' => ['aal1', 60, false];
+    }
+
+    /** For a silent request: no confirm attempt, no page to come back to and no page to carry on to after enrolling. */
+    #[DataProvider('requirementsTheSessionFallsShortOf')]
+    public function test_asking_whether_the_session_meets_a_requirement_leaves_the_session_as_it_was(string $acr, ?int $withinSeconds, bool $passwordOnly): void
+    {
+        $requirement = new AssuranceRequirement($acr, $withinSeconds === null ? null : now()->getTimestamp() - $withinSeconds);
+        $this->actingAs($passwordOnly ? User::withPasswordOnly() : User::fixture())->withAssurance(Level::AAL1)->freshAt(now()->subMinutes(10));
+        $before = session()->all();
+
+        $this->assertFalse(app(Assurance::class)->meets($this->navigation(), $requirement));
+        $this->assertSame($before, session()->all());
+
+        // Keyring's step-up for the same request does change it.
+        $this->assertNotNull(app(Assurance::class)->stepUp($this->navigation(), $requirement));
+        $this->assertNotSame($before, session()->all());
+    }
+
+    public function test_a_login_finds_the_person_as_keyring_does_at_sign_in(): void
+    {
+        $user = User::fixture('Ada');
+
+        $this->assertSame($user->getKey(), app(People::class)->findByLogin("  {$user->email}  ")?->getAuthIdentifier());
+        $this->assertSame($user->getKey(), app(People::class)->findByLogin(strtoupper($user->email))?->getAuthIdentifier());
+        $this->assertNull(app(People::class)->findByLogin('nobody@example.test'));
+    }
+
+    public function test_the_apps_own_classes_in_config_win(): void
+    {
+        config(['lanyard.adapter.sessions' => FakeHost::class]);
+        new LanyardServiceProvider($this->app)->register();
+
+        $this->assertInstanceOf(FakeHost::class, app(HostSessions::class));
+    }
+
+    /** Keyring's sweep is off until an app sets it; the adapter turns it on, as Lanyard counts on it to hear of every ended session. */
+    public function test_keyrings_sweep_runs_every_minute(): void
+    {
+        $this->assertSame('*/1 * * * *', $this->scheduled('keyring:sweep')?->expression);
+    }
+
+    #[DefineEnvironment('sweepingEveryFiveMinutes')]
+    public function test_keyrings_sweep_runs_as_often_as_the_app_set(): void
+    {
+        $this->assertSame('*/5 * * * *', $this->scheduled('keyring:sweep')?->expression);
+    }
+
+    /** On the cache driver keyring:sweep has nothing to sweep, so the adapter doesn't schedule it there. */
+    #[DefineEnvironment('onTheCacheDriver')]
+    public function test_keyrings_sweep_is_left_off_on_the_cache_driver(): void
+    {
+        $this->assertNull($this->scheduled('keyring:sweep'));
+    }
+
+    #[DefineEnvironment('leavingKeyringsSweepAsTheAppHasIt')]
+    public function test_an_app_can_keep_keyrings_sweep_off(): void
+    {
+        $this->assertNull(config('keyring.sessions.sweep_every'));
+        $this->assertNull($this->scheduled('keyring:sweep'));
+    }
+
+    protected function sweepingEveryFiveMinutes(Application $app): void
+    {
+        $app->make(Repository::class)->set('keyring.sessions.sweep_every', '5m');
+    }
+
+    protected function onTheCacheDriver(Application $app): void
+    {
+        $app->make(Repository::class)->set('keyring.sessions.driver', 'cache');
+    }
+
+    protected function leavingKeyringsSweepAsTheAppHasIt(Application $app): void
+    {
+        $app->make(Repository::class)->set('lanyard-keyring.sweep', false);
+    }
+
+    /** A cached config already has them (config:cache boots the providers before it writes the file): each is there once. */
+    #[DefineEnvironment('keyringsListsHoldingLanyardsEntries')]
+    public function test_lanyards_entries_are_in_keyrings_lists_once(): void
+    {
+        $this->assertSame(['lanyard.authorize'], config('keyring.sessions.continue_as_guest'));
+        $this->assertSame(RecordInSecurityLog::TYPES, config('keyring.security_log.unlisted'));
+    }
+
+    protected function keyringsListsHoldingLanyardsEntries(Application $app): void
+    {
+        $app->make(Repository::class)->set([
+            'keyring.sessions.continue_as_guest' => ['lanyard.authorize'],
+            'keyring.security_log.unlisted' => RecordInSecurityLog::TYPES,
+        ]);
+    }
+
+    private function scheduled(string $command): ?Event
+    {
+        return collect(app(Schedule::class)->events())->first(fn (Event $event) => str_contains((string) $event->command, $command));
+    }
+
+    /** A browser's top-level visit to a silent authorize request, with this test's session: the kind Keyring would save as a page to come back to. */
+    private function navigation(): Request
+    {
+        $request = Request::create('/oidc/authorize?prompt=none', server: ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document']);
+        $request->setLaravelSession(app(Session::class));
+
+        return $request;
+    }
+
+    /** A password, then a code (AAL2), then nothing until now: this request finds whichever levels lapsed meanwhile. */
+    private function signedInWithPasswordAndCodeThenIdleFor(int $seconds): void
+    {
+        $now = now()->getTimestamp();
+        $assurance = app(SessionAssurance::class);
+        $assurance->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - $seconds - 20),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - $seconds - 10),
+        ]);
+        session([SessionAssurance::ACTIVE => $now - $seconds]);
+
+        $assurance->touch();
+    }
+}

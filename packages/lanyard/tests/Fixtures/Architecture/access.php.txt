@@ -1,0 +1,25 @@
+<?php
+
+namespace Lanyard\Http\Controllers;
+
+use Lanyard\Access\Access;
+use Lanyard\Access\Models\Group;
+use Lanyard\Access\{Models\GroupMember};
+use Lanyard\Access\Models as AccessModels;
+use Lanyard\Models\Client;
+
+/** @return list<\Lanyard\Access\Models\ClientAssignment> */
+function named(object $tables, string $prefix): array
+{
+    $tables->name('group_members');
+    \Lanyard\Lanyard::table('groups');
+    $tables->name("access_requests");
+    $prefix.'client_assignments';
+    'client_assignments'.$prefix;
+    "{$prefix}group_members";
+    \Lanyard\Access\Models\AccessRequest::query();
+    AccessModels\AccessRequest::query();
+    'Lanyard\\Access\\Models\\Group';
+
+    return ['groups' => ['groups'], $tables->name('grants'), new Access, Client::class, Group::class];
+}

@@ -1,0 +1,82 @@
+[
+    {
+        "email": "conformance-01@keyring.test",
+        "totpSecret": "HMEKYKX2ASVUI2OGFWCVIL4WVPLRVU3X"
+    },
+    {
+        "email": "conformance-02@keyring.test",
+        "totpSecret": "67WKDCG37OISPCFWETDGUV3JJE642ZOU"
+    },
+    {
+        "email": "conformance-03@keyring.test",
+        "totpSecret": "E7ADA6ZGS27PLGDWC3F6AXKFYR4NYSLW"
+    },
+    {
+        "email": "conformance-04@keyring.test",
+        "totpSecret": "FPVDKB676ULERV44YDE3RGC2BVS3LAXT"
+    },
+    {
+        "email": "conformance-05@keyring.test",
+        "totpSecret": "XFJI2GP5CXZBHLEVLF5BLUHKI3XWDJ42"
+    },
+    {
+        "email": "conformance-06@keyring.test",
+        "totpSecret": "VFUASAL2LSPBLN4YIYCPGXCRNRKKSJV4"
+    },
+    {
+        "email": "conformance-07@keyring.test",
+        "totpSecret": "NVPVIAHXIPEHEI27R2DMH73EFUTF2ORZ"
+    },
+    {
+        "email": "conformance-08@keyring.test",
+        "totpSecret": "GF4TELD5SBGLVA6SLTCQUFGFUG66QYYJ"
+    },
+    {
+        "email": "conformance-09@keyring.test",
+        "totpSecret": "PCX77YYI37AS4AZ5HKAR2XR3AEQZSDBM"
+    },
+    {
+        "email": "conformance-10@keyring.test",
+        "totpSecret": "6R26AINVJBMXJ4RBLT7X7TNOUZ63JP7P"
+    },
+    {
+        "email": "conformance-11@keyring.test",
+        "totpSecret": "SWUVEZCDW2T32Q2SMH3YHDGSRHKWFDTR"
+    },
+    {
+        "email": "conformance-12@keyring.test",
+        "totpSecret": "3S2U2K2IUJZIKXVVXDAPMQBPT4UIJFVL"
+    },
+    {
+        "email": "conformance-13@keyring.test",
+        "totpSecret": "BIUDAJQ4PRMMNGJRV2DV3PUYGV3WE3FO"
+    },
+    {
+        "email": "conformance-14@keyring.test",
+        "totpSecret": "KUJ5V5UPBYRNRYHWV7SOL345CZBZJ2PI"
+    },
+    {
+        "email": "conformance-15@keyring.test",
+        "totpSecret": "P56MUNDTLDWCOPOY2JP2OBGM66Q5ME5J"
+    },
+    {
+        "email": "conformance-16@keyring.test",
+        "totpSecret": "ZTJPDQZF64HCNELXVCQTYTLBJS5FNOJ2"
+    },
+    {
+        "email": "conformance-17@keyring.test",
+        "totpSecret": "SYJR2KHRZHM2GV2S737YVH5DLAVKYYRR"
+    },
+    {
+        "email": "conformance-18@keyring.test",
+        "totpSecret": "JOGQHRMD45ITCYODHEE2HZJZMJ32IXUM"
+    },
+    {
+        "email": "conformance-19@keyring.test",
+        "totpSecret": "SZ7TUZ6QLZJTL5NXHZM7R7MN7F35T7CP"
+    },
+    {
+        "email": "conformance-20@keyring.test",
+        "totpSecret": "ROSLI4J3HB4ZRORS6DN3S7G6SMHFDJCQ"
+    }
+]

@@ -1,0 +1,12 @@
+{
+    "keys": [
+        {
+            "kty": "RSA",
+            "kid": "demo-sender-1",
+            "use": "sig",
+            "alg": "RS256",
+            "n": "rxL9eqA0h9eDV1TJciuK9BDznyCTOAe9MtvJNqmOIx6pJ3P2yQ3APfAhrB_tN106HxdCTkUi1Qrl20igY0V8WCdWyQWY0nlgiJdlB0lHwdJJSLlZScL7Fmr3Wz9pBOVXNFfDzNzR0MK-BEDwQtIWpZ28atm3wR3nZAjGLpLH1Gf5DNzyVTRP6SYWDb6N7mK2dem27OHuhW1YMaBVrd7fBIqzj47sc3FPzErhjPyTKxPaDjAn119LaAlUWFTUYOIhmbVuF5PVWp_WlCBk6a37NVkq6MMYi2TSNkYEu-Xhv5zaRM_4IxFgQt9YN2MCBqQGfP8fh95bwyIy76pUZhef4Q",
+            "e": "AQAB"
+        }
+    ]
+}

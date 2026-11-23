@@ -1,0 +1,18 @@
+{
+    "alias": "lanyard-ssf-push",
+    "description": "Lanyard: SSF transmitter (CAEP interop), push",
+    "server": {
+        "discoveryUrl": "{ISSUER}/.well-known/openid-configuration"
+    },
+    "client": {
+        "client_id": "019a9a00-0000-7000-8000-0000000c0041",
+        "client_secret": "{CLIENT_SECRET}",
+        "scope": "ssf.read ssf.manage"
+    },
+    "ssf": {
+        "transmitter": {
+            "issuer": "{ORIGIN}",
+            "metadata_suffix": "{ISSUER_PATH}"
+        }
+    }
+}

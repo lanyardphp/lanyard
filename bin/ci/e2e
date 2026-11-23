@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The SSO browser suite (tests/e2e/sso-*.spec.ts) in docker compose
+# (tests/e2e/compose) instead of Valet: brings the demo up
+# (tests/e2e/compose/up), runs Playwright in its own container, and always
+# tears it all down. After a failure, test-results/ holds the failed tests'
+# traces and both apps' Laravel logs.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export COMPOSE_FILE=tests/e2e/compose/compose.yaml
+
+tear_down() {
+    local status=$?
+    if (( status != 0 )); then
+        docker compose logs --no-color --tail=50 >&2 || true
+        docker compose cp idp:/src/keyring-sso-idp/storage/logs/laravel.log test-results/idp.log || true
+        docker compose cp app:/src/keyring-sso-app/storage/logs/laravel.log test-results/app.log || true
+    fi
+    docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1 || true
+    exit "$status"
+}
+
+docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1
+trap tear_down EXIT
+# Made here, not by the Playwright service's bind mount: on Linux, Docker would
+# create it owned by root, and copying the logs into it after a failure fails.
+mkdir -p test-results
+
+tests/e2e/compose/up
+docker compose run --rm playwright npx playwright test -c playwright.sso.config.ts --output=/results

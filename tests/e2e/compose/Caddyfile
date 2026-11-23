@@ -1,0 +1,43 @@
+# TLS for the three hosts with the run's certificate (prepare), and PHP over
+# FastCGI as Valet's nginx does it, so the apps see HTTPS=on and the real Host
+# without trusting any forwarded headers. Plain http redirects to https, which
+# is how bin/sso-demo tells which scheme a host is served with.
+{
+	admin off
+}
+
+keyring-sso-idp.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/keyring-sso-idp/public
+	php_fastcgi idp:9000
+	file_server
+}
+
+keyring-sso-app.test, keyring-sso-app-b.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/keyring-sso-app/public
+	php_fastcgi app:9000
+	file_server
+}
+
+# The relying party the conformance suite's RP plans test (bin/ci/conformance
+# rp): the same app with its own env file, .env.conformance, which Laravel
+# reads when APP_ENV says so (conformance/rp/setup.sh writes it).
+keyring-sso-rp.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/keyring-sso-app/public
+	php_fastcgi app:9000 {
+		env APP_ENV conformance
+	}
+	file_server
+}
+
+# The fresh Breeze app the provider plans also run against (bin/ci/conformance
+# laravel), built by bin/ci/breeze-app; its php-fpm service is in
+# conformance/laravel/compose.yaml.
+lanyard-breeze.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/lanyard-breeze/public
+	php_fastcgi breeze:9000
+	file_server
+}

@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Sets up, or starts over, the SSO demo: this app (the identity provider) and
+# the relying party next to it (../keyring-sso-app, served by Valet as app A
+# and app B). Makes LANYARD_SECRETS on first run, drops the IdP's old OIDC_*
+# lines, puts all three back on the real clock, rebuilds all three databases
+# from scratch, makes the IdP's signing keys, and registers both apps under
+# their fixed IDs with a fresh secret each, written into each app's env file,
+# each for a group of the demo's people, with a security event stream each
+# and app A's MCP server as a resource; the demo agent (its client ID
+# metadata document served by the relying party) and a demo signal sender.
+# Demo only: seeding refuses to run outside local development (DatabaseSeeder::ENVIRONMENTS).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sp="${SSO_APP_PATH:-$(dirname "$PWD")/keyring-sso-app}"
+
+for file in .env "$sp/.env" "$sp/.env.b"; do
+    [[ -f "$file" ]] || { echo "Missing $file (see README.md, Setup)." >&2; exit 1; }
+done
+
+get_env() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- || true; }
+set_env() {
+    if grep -qE "^$1=" "$3"; then
+        KEY="$1" VALUE="$2" perl -pi -e 's/^\Q$ENV{KEY}\E=.*/$ENV{KEY}=$ENV{VALUE}/' "$3"
+    else
+        printf '%s=%s\n' "$1" "$2" >> "$3"
+    fi
+}
+
+[[ -n "$(get_env LANYARD_SECRETS .env)" ]] || set_env LANYARD_SECRETS "1:$(openssl rand -base64 32)" .env
+# The IdP reads LANYARD_*: every OIDC_* line is a leftover from before but the
+# two config/registration.php reads.
+perl -ni -e 'print unless /^OIDC_(?!REGISTRATION(?:_DOMAINS)?=)/' .env
+
+# Each host as Valet serves it: http, or https once someone ran `valet secure`
+# for it (which needs sudo). Server-to-server calls then trust Valet's CA, or
+# the CA in SSO_CA_BUNDLE (the compose environment's, tests/e2e/compose).
+url_of() {
+    if [[ "$(curl -s -o /dev/null -w '%{redirect_url}' "http://$1/up")" == https://* ]]; then
+        echo "https://$1"
+    else
+        echo "http://$1"
+    fi
+}
+idp_url="$(url_of keyring-sso-idp.test)"
+a_url="$(url_of keyring-sso-app.test)"
+b_url="$(url_of keyring-sso-app-b.test)"
+ca=""
+if [[ "$idp_url$a_url$b_url" == *https://* ]]; then
+    ca="${SSO_CA_BUNDLE:-$HOME/.config/valet/CA/LaravelValetCASelfSigned.pem}"
+fi
+
+set_env APP_URL "$idp_url" .env
+set_env LANYARD_CA_BUNDLE "$ca" .env
+# Agents known by their client ID metadata document, from app A's host only:
+# the relying party serves the demo agent's (public/demo-agent.json).
+set_env LANYARD_CLIENT_METADATA_DOCUMENTS true .env
+set_env LANYARD_CLIENT_METADATA_DOCUMENT_HOSTS "${a_url#*://}" .env
+for pair in ".env $a_url" ".env.b $b_url"; do
+    # shellcheck disable=SC2086 # split into the env file and its URL
+    set -- $pair
+    set_env APP_URL "$2" "$sp/$1"
+    set_env OIDC_ISSUER "$idp_url" "$sp/$1"
+    set_env OIDC_CA_BUNDLE "$ca" "$sp/$1"
+done
+# App A's MCP server (its routes/ai.php), the resource registered below.
+set_env OIDC_MCP_RESOURCE "$a_url/mcp" "$sp/.env"
+
+# Back on the real clock, which the browser tests move forward (tests/e2e/sso.ts).
+php artisan test-clock 0 >/dev/null
+(cd "$sp" && php artisan test-clock 0 >/dev/null)
+
+php artisan migrate:fresh --seed --force --no-interaction
+php artisan lanyard:keys:rotate --no-interaction
+
+# App A and app B, each a sector of its own (the demo shows the two knowing a
+# person by different subjects), with the directory for team member names
+# and invitations, and each for one of the groups DatabaseSeeder made: Staff
+# may use app A, Engineering app B, and anyone else may ask to use app B
+# (any further options go to lanyard:client). The IdP's dashboard opens each
+# at its third-party-initiated login route (lanyard/connect's
+# auth/initiate-login). Each gets security events pushed to lanyard/connect's
+# receiver (SSF), beside back-channel logout. The secret goes on the command
+# line, never printed.
+register_app() {
+    local name="$1" id="$2" url="$3" env_file="$4" access="$5" secret
+    shift 5
+    secret="$(openssl rand -hex 32)"
+    php artisan lanyard:client "$name" --id="$id" --secret="$secret" --no-interaction \
+        --redirect-uri="$url/auth/callback" --post-logout-redirect-uri="$url" \
+        --backchannel-logout-uri="$url/api/oidc/backchannel-logout" \
+        --scope=openid --scope=email --scope=profile --scope=directory.read --scope=directory.invite \
+        --client-credentials --access="$access" "$@"
+    php artisan lanyard:client-settings "$id" --ssf-push="$url/api/ssf/events" --no-interaction
+    set_env OIDC_CLIENT_ID "$id" "$sp/$env_file"
+    set_env OIDC_CLIENT_SECRET "$secret" "$sp/$env_file"
+}
+register_app 'App A' 019a9a00-0000-7000-8000-00000000000a "$a_url" .env staff \
+    --initiate-login-uri="$a_url/auth/initiate-login" --resource="$a_url/mcp"
+register_app 'App B' 019a9a00-0000-7000-8000-00000000000b "$b_url" .env.b engineering --requestable \
+    --initiate-login-uri="$b_url/auth/initiate-login"
+
+# A security vendor that may sign people out everywhere, naming them by
+# email address, with the public half of a test-only key pair: the browser
+# tests sign its SETs with tests/e2e/fixtures/signal-sender.key.
+php artisan lanyard:signal-sender add https://demo-sender.example --no-interaction \
+    --jwks="$(cat tests/e2e/fixtures/signal-sender.jwks.json)" --email-subjects \
+    --event=https://schemas.openid.net/secevent/caep/event-type/session-revoked \
+    --event=https://schemas.openid.net/secevent/risc/event-type/credential-compromise
+
+(cd "$sp" && php artisan migrate:fresh --seed --force --no-interaction \
+    && php artisan migrate:fresh --seed --force --no-interaction --env=b)
+
+echo "Ready: $a_url (app A), $b_url (app B), $idp_url (identity provider)"
+if [[ "$(get_env QUEUE_CONNECTION .env)" != sync ]]; then
+    echo "QUEUE_CONNECTION isn't sync: start a worker (php artisan queue:work), or logout tokens and invitations wait in the queue."
+fi

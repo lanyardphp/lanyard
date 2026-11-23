@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# The full local CI run: every job the workflows run. Exits non-zero when any
+# job fails, after running the rest.
+#
+# The PHP suites run at the same time, as GitHub runs them on runners of their
+# own, in lanes whose jobs run one after another: a lane per database for the
+# IdP's and the relying party's suites, a lane per package, whose runs share
+# its vendor/, and one for the Breeze app, built once for its three databases.
+# bin/ci/with-database gives every run its own container and port. Each job's
+# output is printed whole once the last lane is done.
+#
+# Every job but e2e and conformance (containers on PHP 8.5) runs on the php
+# first on PATH, the Breeze app's build included:
+# PATH=/opt/homebrew/opt/php/bin:$PATH bin/ci/all runs them on Homebrew's php
+# instead. Lint refuses 8.6 and fails there: CI runs it on 8.5 only, and
+# composer-require-checker must run on the minimum (bin/ci/lint).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+php -r 'echo "==> PHP ", PHP_VERSION, " (", PHP_BINARY, ")", PHP_EOL;'
+
+lanes=(
+    'bin/ci/php-tests sqlite;bin/ci/rp-tests sqlite'
+    'bin/ci/php-tests pgsql;bin/ci/rp-tests pgsql'
+    'bin/ci/php-tests mysql;bin/ci/rp-tests mysql'
+)
+for package in lanyard keyring directory connect laravel; do
+    lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
+done
+lanes+=('bin/ci/breeze-tests sqlite pgsql mysql')
+
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+# Background lanes ignore Ctrl-C, so take them down with the script.
+trap 'trap - TERM; kill 0' INT TERM
+
+log_of() {
+    printf '%s/%s' "$logs" "$(tr -c '[:alnum:]' _ <<<"$1")"
+}
+
+# Runs one job and writes "outcome  duration  job" to its log's .result file.
+run() {
+    local job=$1 started=$SECONDS outcome=passed
+    read -ra command <<<"$job"
+    "${command[@]}" || outcome=FAILED
+    printf '%s  %ss  %s\n' "$outcome" "$(( SECONDS - started ))" "$job" >"$(log_of "$job").result"
+}
+
+run_live() {
+    printf '\n==> %s\n' "$1"
+    run "$1"
+}
+
+run_lane() {
+    local job lane_jobs
+    IFS=';' read -ra lane_jobs <<<"$1"
+    for job in "${lane_jobs[@]}"; do
+        run "$job" >"$(log_of "$job")" 2>&1
+        cat "$(log_of "$job").result"
+    done
+}
+
+jobs_in_order=('bin/ci/lint')
+run_live 'bin/ci/lint'
+
+printf '\n==> the PHP suites, at the same time\n'
+for lane in "${lanes[@]}"; do
+    run_lane "$lane" &
+done
+wait
+for lane in "${lanes[@]}"; do
+    IFS=';' read -ra lane_jobs <<<"$lane"
+    for job in "${lane_jobs[@]}"; do
+        jobs_in_order+=("$job")
+        printf '\n==> %s\n' "$job"
+        cat "$(log_of "$job")"
+    done
+done
+
+for job in 'bin/ci/e2e' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf'; do
+    jobs_in_order+=("$job")
+    run_live "$job"
+done
+
+printf '\n'
+status=0
+for job in "${jobs_in_order[@]}"; do
+    cat "$(log_of "$job").result"
+    if grep -q '^FAILED' "$(log_of "$job").result"; then
+        status=1
+    fi
+done
+exit "$status"

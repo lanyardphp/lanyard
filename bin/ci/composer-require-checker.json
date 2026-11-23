@@ -1,0 +1,4 @@
+{
+    "scan-files": ["bootstrap/*.php", "config/*.php", "database/migrations/*.php", "routes/*.php"],
+    "symbol-whitelist": ["Pdo\\Mysql", "Lanyard\\Directory\\Events\\DirectoryCalled", "Laravel\\Fortify\\Events\\TwoFactorAuthenticationChallenged", "Laravel\\Fortify\\Events\\ValidTwoFactorAuthenticationCodeProvided", "Laravel\\Passkeys\\Events\\PasskeyVerified", "Laravel\\Fortify\\Events\\PasswordUpdatedViaController", "Laravel\\Fortify\\Events\\TwoFactorAuthenticationConfirmed", "Laravel\\Fortify\\Events\\TwoFactorAuthenticationDisabled", "Laravel\\Fortify\\Events\\TwoFactorAuthenticationEnabled", "Laravel\\Fortify\\Fortify", "Laravel\\Passkeys\\Events\\PasskeyDeleted", "Laravel\\Passkeys\\Events\\PasskeyRegistered"]
+}

@@ -1,0 +1,97 @@
+# The OpenID conformance suite next to the SSO demo, layered on
+# tests/e2e/compose/compose.yaml by bin/ci/conformance. Relative paths here
+# resolve from tests/e2e/compose, the first compose file. The suite's nginx
+# answers as localhost.emobix.co.uk, the suite's own base URL, with the run's
+# certificate (tests/e2e/compose/prepare), so the browser, the bridge and the
+# IdP's back-channel logout all reach it with TLS verified against the run's
+# CA. CONFORMANCE_SUITE is the built checkout (bin/ci/conformance-suite).
+
+services:
+    mongodb:
+        image: mirror.gcr.io/library/mongo:6.0.13
+        tmpfs: /data/db
+
+    server:
+        image: mirror.gcr.io/library/eclipse-temurin:21.0.13_9-jre
+        volumes:
+            - ${CONFORMANCE_SUITE:?}/target:/server:ro
+        command: >-
+            java -jar /server/fapi-test-suite.jar
+            -Djdk.tls.maxHandshakeMessageSize=65536
+            --fintechlabs.base_url=https://localhost.emobix.co.uk:8443
+            --fintechlabs.base_mtls_url=https://localhost.emobix.co.uk:8444
+            --fintechlabs.devmode=true
+        depends_on: [mongodb]
+
+    nginx:
+        image: mirror.gcr.io/library/nginx:1.27.3
+        # The suite's nginx.conf reads its certificate from these two paths.
+        command:
+            - sh
+            - -c
+            - >-
+                cp /ca/server.crt /etc/ssl/certs/nginx-selfsigned.crt
+                && cp /ca/server.key /etc/ssl/private/nginx-selfsigned.key
+                && exec nginx -g 'daemon off;'
+        volumes:
+            - ${CONFORMANCE_SUITE:?}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+            - ca:/ca:ro
+        networks:
+            default:
+                aliases:
+                    - localhost.emobix.co.uk
+        depends_on: [server]
+        healthcheck:
+            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://localhost.emobix.co.uk:8443/api/runner/running
+            interval: 2s
+            timeout: 5s
+            retries: 90
+
+    # conformance/bridge.ts: signs in at the IdP for the suite's tests.
+    bridge:
+        extends:
+            file: compose.yaml
+            service: playwright
+        environment:
+            NODE_EXTRA_CA_CERTS: /ca/ca.crt
+        volumes:
+            - ca:/ca:ro
+        command: npx jiti conformance/bridge.ts
+
+    # conformance/rp/bridge.ts: signs in on the relying party for the suite's RP tests.
+    rp-bridge:
+        extends:
+            file: compose.yaml
+            service: playwright
+        environment:
+            NODE_EXTRA_CA_CERTS: /ca/ca.crt
+            CONFORMANCE_RP_URL: https://keyring-sso-rp.test
+        volumes:
+            - ca:/ca:ro
+        command: npx jiti conformance/rp/bridge.ts
+
+    # conformance/ssf/trigger.ts: makes CAEP events at the IdP for the SSF transmitter plan,
+    # and the connector's streams for the receiver plan (receiver.ts).
+    ssf-trigger:
+        extends:
+            file: compose.yaml
+            service: playwright
+        environment:
+            NODE_EXTRA_CA_CERTS: /ca/ca.crt
+        volumes:
+            - ca:/ca:ro
+        command: npx jiti conformance/ssf/trigger.ts
+
+    # The suite's scripts/run-test-plan.py, and conformance/results.py.
+    runner:
+        image: ghcr.io/astral-sh/uv:0.11.29-python3.13-trixie-slim
+        profiles: [tools]
+        working_dir: /suite
+        environment:
+            CONFORMANCE_SERVER: https://localhost.emobix.co.uk:8443/
+            CONFORMANCE_DEV_MODE: '1'
+            HOME: /tmp
+        volumes:
+            - ${CONFORMANCE_SUITE:?}/scripts:/suite/scripts:ro
+            - idp:/src/keyring-sso-idp:ro
+            - ${CONFORMANCE_RESULTS:?}:/results

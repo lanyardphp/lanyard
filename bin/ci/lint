@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# First the names packages/keyring/WHAT-KEYRING-ADDS.md cites: each row proves
+# what it says with a test or a conformance module, so every test_… it names
+# is a test method, each Class::test_… is one in a file of that class, and
+# every oidcc-… module is in a conformance baseline. A miss prints the name.
+#
+# Then Pint over the IdP (its packages included), then PHPStan in the IdP, in
+# each package (installed on its own first, as bin/ci/package-tests does) and
+# in the relying party (../keyring-sso-app, or SSO_APP_PATH), and Pint there.
+# One at a time: PHPStan runs in parallel share caches and fail spuriously.
+#
+# Then composer-require-checker in each package and both apps: code using a
+# class, function or constant of a package or PHP extension that its
+# composer.json doesn't require fails, even when another requirement brings
+# it in. It reads the autoloaded code and bin/ci/composer-require-checker.json's
+# scan-files. That file lets twelve symbols through, for every package and app:
+#   - Pdo\Mysql, which Laravel's database config uses only when pdo_mysql is
+#     loaded, so an app on SQLite or PostgreSQL mustn't require ext-pdo_mysql;
+#   - Lanyard\Directory\Events\DirectoryCalled: lanyard/keyring's security-log
+#     listener names the event of the directory it only suggests, and only an
+#     installed directory fires it. Anything else of the directory still fails;
+#   - Laravel\Fortify\Events\TwoFactorAuthenticationChallenged,
+#     ValidTwoFactorAuthenticationCodeProvided, PasswordUpdatedViaController,
+#     TwoFactorAuthenticationEnabled, TwoFactorAuthenticationConfirmed and
+#     TwoFactorAuthenticationDisabled, Laravel\Fortify\Fortify (whether it
+#     confirms two-factor), and Laravel\Passkeys\Events\PasskeyVerified,
+#     PasskeyRegistered and PasskeyDeleted: lanyard/laravel's hooks name
+#     the events of the optional peers it only suggests, and a hook listens
+#     only while its package is installed. Anything else of theirs still
+#     fails, and PHPStan, which runs first, fails on these too anywhere the
+#     package isn't installed (only lanyard/laravel's require-dev has them).
+# The checker finds a requirement's code in vendor/ by its name and can't see
+# through "replace". So each package is checked on a copy of its files with
+# require-dev taken out before installing: there, Testbench brings
+# laravel/framework, which replaces every illuminate/* package a package
+# requires, and --no-dev alone still resolves it. A package that doesn't
+# require laravel/framework itself has its copy replace it too, since a
+# requirement can bring it back the same way (keyring/keyring requires it).
+#
+# Then the test code (Robert's answer 9): each package and app again, on a
+# composer.json beside its files that counts autoload-dev as autoload and
+# require-dev as require, against the vendor/ its tests run with. There
+# laravel/framework replaces illuminate/* again, and the tests use it
+# (Illuminate\Foundation's testing classes), so a package's require-dev
+# declares it; the first check already holds the shipped code to illuminate/*.
+#
+# The checker misses a name used only in a nullable type (?Response): 4.24.0
+# reports Symfony's Response as a return type, not as ?Response.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# The checker must run on the minimum PHP: on 8.6 it counts Time\Duration and
+# clamp() as PHP's own, so a package needing their polyfill on 8.5 would pass.
+if ! php -r 'exit(PHP_VERSION_ID < 80600 ? 0 : 1);'; then
+    echo "bin/ci/lint runs on PHP 8.5, the minimum: on $(php -r 'echo PHP_VERSION;') composer-require-checker takes the polyfilled Time\\Duration and clamp() for PHP's own." >&2
+    exit 1
+fi
+
+app=${SSO_APP_PATH:-../keyring-sso-app}
+
+# A PHAR, not a dev dependency: 4.24.0 requires PHP ~8.4.0 || ~8.5.0, so in
+# require-dev it would stop every install on 8.6, and its own requirements
+# would join each package's resolution, --prefer-lowest included.
+require_checker_version=4.24.0
+require_checker_sha256=35d1dfdd7aa94a750f4b4c9b0b22dd5e76b5e9e35fb910c8901f3dafd2ad2ab9
+require_checker=${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-ci/composer-require-checker-$require_checker_version.phar
+
+check_comparison_names() { # <page>
+    local page=$1 missing=0 name pair class defined_in
+    local tests=(packages/*/tests packages/lanyard/src/Testing tests bin/ci/breeze-app.d)
+    printf 'the tests and modules %s names\n' "$page"
+    while IFS= read -r name; do
+        grep -rqE --include='*.php' "function $name\(" "${tests[@]}" && continue
+        echo "$page names $name, which no test defines" >&2
+        missing=1
+    done < <(grep -oE '\btest_[a-z0-9_]+' "$page" | sort -u)
+    while IFS= read -r name; do
+        grep -rqF --include='*.json' "\"$name\"" conformance && continue
+        echo "$page names $name, which no conformance baseline holds" >&2
+        missing=1
+    done < <(grep -oE '\boidcc-[a-z0-9-]+' "$page" | sort -u)
+    while IFS= read -r pair; do
+        class=${pair%%::*} name=${pair##*::}
+        defined_in=$(find "${tests[@]}" -name "$class.php" -exec grep -lE "function $name\(" {} + || true)
+        [[ -n $defined_in ]] && continue
+        echo "$page names $pair, which no $class.php defines" >&2
+        missing=1
+    done < <(grep -oE '\b[A-Z][A-Za-z]+::test_[a-z0-9_]+' "$page" | sort -u)
+    return "$missing"
+}
+
+check_comparison_names packages/keyring/WHAT-KEYRING-ADDS.md
+
+vendor/bin/pint --test
+vendor/bin/phpstan --no-progress
+
+for package in packages/*/; do
+    (cd "$package" && COMPOSER_ROOT_VERSION=dev-main composer update --no-interaction --no-progress --quiet && vendor/bin/phpstan --no-progress)
+done
+
+(cd "$app" && vendor/bin/pint --test && vendor/bin/phpstan --no-progress)
+
+if [[ ! -f $require_checker ]]; then
+    mkdir -p "${require_checker%/*}"
+    curl -fsSL -o "$require_checker.part" "https://github.com/maglnet/ComposerRequireChecker/releases/download/$require_checker_version/composer-require-checker.phar"
+    shasum -a 256 --check --quiet <<<"$require_checker_sha256  $require_checker.part"
+    mv "$require_checker.part" "$require_checker"
+fi
+
+check_requirements() { # <composer.json> [what it checks]
+    printf 'composer-require-checker %s\n' "${2:-$1}"
+    php "$require_checker" check --no-interaction --output=text --config-file=bin/ci/composer-require-checker.json "$1"
+}
+
+check_test_requirements() { # <a package's or app's directory, its dev requirements installed>
+    local directory tests entry
+    directory=$(cd "$1" && pwd)
+    tests=$(mktemp -d "$copies/tests.XXXXXX")
+    for entry in "$directory"/*; do
+        [[ ${entry##*/} == composer.json ]] || ln -s "$entry" "$tests/"
+    done
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    php -r '$c = json_decode(file_get_contents($argv[1]), true);
+        $c["require"] += $c["require-dev"] ?? [];
+        $c["autoload"] = array_merge_recursive($c["autoload"], $c["autoload-dev"] ?? []);
+        unset($c["require-dev"], $c["autoload-dev"]);
+        echo json_encode($c);' "$directory/composer.json" >"$tests/composer.json"
+    check_requirements "$tests/composer.json" "$1, its tests included"
+}
+
+# The working tree's files (untracked ones too, not ignored ones), side by
+# side as in the repo, so the path repositories between packages resolve.
+copies=$(mktemp -d)
+trap 'rm -rf "$copies"' EXIT
+git ls-files -z --cached --others --exclude-standard -- packages | tar --null -T - -cf - | tar -xf - -C "$copies"
+
+# Each copy's composer.json is put back once it's checked: a later package
+# whose path repository reaches it would otherwise find two packages that
+# replace laravel/framework, which Composer won't install together.
+for package in packages/*/; do
+    (
+        cd "$copies/$package"
+        export COMPOSER_ROOT_VERSION=dev-main
+        cp composer.json composer.json.as-shipped
+        composer config --unset require-dev
+        # shellcheck disable=SC2016 # PHP's variables, not the shell's
+        php -r '$c = json_decode(file_get_contents("composer.json"), true); isset($c["require"]["laravel/framework"]) || file_put_contents("composer.json", json_encode([...$c, "replace" => ["laravel/framework" => "^13.0"]]));'
+        composer update --no-dev --no-interaction --no-progress --quiet
+    )
+    check_requirements "$copies/${package}composer.json"
+    mv "$copies/${package}composer.json.as-shipped" "$copies/${package}composer.json"
+done
+
+check_requirements composer.json
+check_requirements "$app/composer.json"
+
+for directory in packages/*/ . "$app"; do
+    check_test_requirements "$directory"
+done

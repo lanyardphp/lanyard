@@ -1,0 +1,30 @@
+# A fresh Breeze app with Lanyard (bin/ci/breeze-app) as one more host next
+# to the SSO demo, for the provider plans: layered on
+# tests/e2e/compose/compose.yaml and conformance/compose.yaml by
+# bin/ci/conformance laravel. It answers as lanyard-breeze.test, through the
+# proxy (tests/e2e/compose/Caddyfile), and conformance/laravel/prepare builds
+# it in its volume once the demo is up.
+
+services:
+    php:
+        volumes:
+            - breeze:/src/lanyard-breeze
+
+    breeze:
+        image: lanyard-ci-e2e-php
+        volumes:
+            - breeze:/src/lanyard-breeze
+            - ca:/ca:ro
+
+    proxy:
+        volumes:
+            - breeze:/src/lanyard-breeze:ro
+
+    # conformance/bridge.ts signing in on the Breeze app instead of the starter.
+    bridge:
+        environment:
+            E2E_IDP_URL: https://lanyard-breeze.test
+            CONFORMANCE_HOST: breeze
+
+volumes:
+    breeze:

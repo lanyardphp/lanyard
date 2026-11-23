@@ -1,0 +1,10 @@
+<?php
+
+// Read by ArchitectureTest as a migration: Schema and Config are let through there, DB and config() aren't.
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Config;
+
+Schema::create(Config::string('lanyard-connect.tables.sessions'), fn () => null);
+DB::statement('select 1');
+Schema::dropIfExists(config('lanyard-connect.tables.identities'));

@@ -1,0 +1,46 @@
+[
+    {
+        "test-name": "openid-ssf-transmitter-stream-caep-interop",
+        "variant": {
+            "ssf_profile": "caep_interop"
+        },
+        "configuration-filename": "*/ssf/transmitter-push.json",
+        "current-block": "Validate CAEP event: session-revoked",
+        "condition": "OIDSSFWarnCaepInteropEventUsesComplexSubject",
+        "expected-result": "warning",
+        "comment": "Decision 36 (assumed, Robert to confirm): a stream names people by complex subjects unless set to iss_sub (lanyard:client-settings --ssf-subjects), so session-revoked can carry the session; the CAEP interop profile draft-01 (2.5) lists only email and iss_sub, and the suite warns until it permits complex subjects (openid/sharedsignals#351)."
+    },
+    {
+        "test-name": "openid-ssf-transmitter-stream-caep-interop",
+        "variant": {
+            "ssf_profile": "caep_interop"
+        },
+        "configuration-filename": "*/ssf/transmitter-push.json",
+        "current-block": "Validate CAEP event: credential-change",
+        "condition": "OIDSSFWarnCaepInteropEventUsesComplexSubject",
+        "expected-result": "warning",
+        "comment": "Decision 36 (assumed, Robert to confirm): a stream names people by complex subjects unless set to iss_sub (lanyard:client-settings --ssf-subjects), so session-revoked can carry the session; the CAEP interop profile draft-01 (2.5) lists only email and iss_sub, and the suite warns until it permits complex subjects (openid/sharedsignals#351)."
+    },
+    {
+        "test-name": "openid-ssf-transmitter-stream-caep-interop",
+        "variant": {
+            "ssf_profile": "caep_interop"
+        },
+        "configuration-filename": "*/ssf/transmitter-poll.json",
+        "current-block": "Validate CAEP event: session-revoked",
+        "condition": "OIDSSFWarnCaepInteropEventUsesComplexSubject",
+        "expected-result": "warning",
+        "comment": "Decision 36 (assumed, Robert to confirm): a stream names people by complex subjects unless set to iss_sub (lanyard:client-settings --ssf-subjects), so session-revoked can carry the session; the CAEP interop profile draft-01 (2.5) lists only email and iss_sub, and the suite warns until it permits complex subjects (openid/sharedsignals#351)."
+    },
+    {
+        "test-name": "openid-ssf-transmitter-stream-caep-interop",
+        "variant": {
+            "ssf_profile": "caep_interop"
+        },
+        "configuration-filename": "*/ssf/transmitter-poll.json",
+        "current-block": "Validate CAEP event: credential-change",
+        "condition": "OIDSSFWarnCaepInteropEventUsesComplexSubject",
+        "expected-result": "warning",
+        "comment": "Decision 36 (assumed, Robert to confirm): a stream names people by complex subjects unless set to iss_sub (lanyard:client-settings --ssf-subjects), so session-revoked can carry the session; the CAEP interop profile draft-01 (2.5) lists only email and iss_sub, and the suite warns until it permits complex subjects (openid/sharedsignals#351)."
+    }
+]

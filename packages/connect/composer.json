@@ -1,0 +1,60 @@
+{
+    "name": "lanyard/connect",
+    "description": "The app side of OpenID Connect for Laravel: sign in through any provider, back-channel logout, step-up, and Lanyard's directory.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["laravel", "openid-connect", "oidc", "sso", "back-channel-logout"],
+    "require": {
+        "php": "^8.5",
+        "ext-session": "*",
+        "firebase/php-jwt": "^7.2",
+        "illuminate/cache": "^13.0",
+        "illuminate/collections": "^13.0",
+        "illuminate/console": "^13.0",
+        "illuminate/contracts": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/http": "^13.0",
+        "illuminate/routing": "^13.0",
+        "illuminate/session": "^13.0",
+        "illuminate/support": "^13.0",
+        "nesbot/carbon": "^3.8.4",
+        "psr/clock": "^1.0",
+        "psr/log": "^3.0",
+        "spatie/laravel-package-tools": "^1.92",
+        "symfony/http-foundation": "^7.4|^8.0"
+    },
+    "require-dev": {
+        "ext-openssl": "*",
+        "ext-tokenizer": "*",
+        "larastan/larastan": "^3.9",
+        "laravel/framework": "^13.0",
+        "orchestra/testbench": "^11.0",
+        "orchestra/testbench-core": "^11.0",
+        "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lanyard\\Connect\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Lanyard\\Connect\\Tests\\": "tests/"
+        },
+        "exclude-from-classmap": [
+            "tests/Fixtures/forbidden.php"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Lanyard\\Connect\\ConnectServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
