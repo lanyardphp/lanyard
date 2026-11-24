@@ -186,8 +186,9 @@ final readonly class SenderKeys
 
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
-                // curl stops reading once the body announces or reaches more than the limit (Guzzle aborts when this answers true).
-                ->withOptions(['progress' => function (int $expected, int $received) use (&$tooBig): bool {
+                // curl stops reading once the body announces or reaches more than the limit (Guzzle aborts when this answers true),
+                // as sent: it never inflates the answer, so a small compressed one can't grow past it (it then isn't JSON, and is refused).
+                ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
                     return $tooBig = $expected > self::MAX_BYTES || $received > self::MAX_BYTES;
                 }])
                 ->withOptions($connection->options())

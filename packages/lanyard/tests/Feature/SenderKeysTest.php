@@ -10,6 +10,7 @@ use Lanyard\Signals\SenderKeys;
 use Lanyard\Signals\Senders;
 use Lanyard\Signals\UnusableJwks;
 use Lanyard\Support\Base64Url;
+use Lanyard\Tests\AnswersOverTheWire;
 use Lanyard\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -22,6 +23,8 @@ use RuntimeException;
  */
 final class SenderKeysTest extends TestCase
 {
+    use AnswersOverTheWire;
+
     private const string URI = 'https://vendor.example/jwks';
 
     /** @var array<string, array{0: string, 1: array<string, string>}> by name: a private key in PEM and its public JWK */
@@ -114,6 +117,28 @@ final class SenderKeysTest extends TestCase
         $this->assertNotFalse($connection, 'curl never connected');
         stream_set_timeout($connection, 1);
         $this->assertSame('', stream_get_contents($connection), 'The request was sent');
+    }
+
+    public function test_on_a_real_connection_a_compressed_jwks_is_never_inflated_past_32_kb(): void
+    {
+        // About a kilobyte as sent, a mebibyte inflated: curl isn't asked to inflate it, so it stays a kilobyte, which isn't JSON.
+        $inflated = (string) gzencode(str_repeat(' ', 1 << 20), 9);
+        [$server, $port] = $this->answeringOnce(self::rawAnswer('200 OK', $inflated, "Content-Encoding: gzip\r\n"));
+        $sizes = [];
+        $this->recordBufferedSizes($sizes);
+        $sender = $this->atUri();
+        $sender->forceFill(['jwks_uri' => "http://127.0.0.1:{$port}/jwks"])->save();
+
+        try {
+            app(SenderKeys::class)->find($sender, 'any');
+            $this->fail('A compressed JWKS was used');
+        } catch (UnusableJwks) {
+            // Refused, as it isn't JSON as sent.
+        } finally {
+            proc_close($server);
+        }
+
+        $this->assertSame([strlen($inflated)], $sizes, 'The answer was inflated');
     }
 
     public function test_a_redirect_is_refused_and_not_followed(): void

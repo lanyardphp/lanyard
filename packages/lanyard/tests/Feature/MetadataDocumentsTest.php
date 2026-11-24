@@ -15,6 +15,7 @@ use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
 use Lanyard\Signing\Tokens;
 use Lanyard\Support\Base64Url;
+use Lanyard\Tests\AnswersOverTheWire;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\SignsIn;
@@ -29,6 +30,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class MetadataDocumentsTest extends TestCase
 {
+    use AnswersOverTheWire;
     use RunsCommands;
     use SignsIn;
 
@@ -169,6 +171,26 @@ final class MetadataDocumentsTest extends TestCase
         }
 
         $log->shouldHaveReceived('warning')->with("Lanyard refused the client metadata document at http://127.0.0.1:{$port}/client.json: it answered 404, not 200 (redirects aren't followed).");
+    }
+
+    public function test_on_a_real_connection_a_compressed_document_is_never_inflated_past_5_kb(): void
+    {
+        // About a kilobyte as sent, a mebibyte inflated: curl isn't asked to inflate it, so it stays a kilobyte, which isn't JSON.
+        $inflated = (string) gzencode(str_repeat(' ', 1 << 20), 9);
+        $this->assertLessThan(MetadataDocuments::MAX_BYTES, strlen($inflated));
+        [$server, $port] = $this->answeringOnce(self::rawAnswer('200 OK', $inflated, "Content-Encoding: gzip\r\n"));
+        $sizes = [];
+        $this->recordBufferedSizes($sizes);
+        $log = Log::spy();
+
+        try {
+            $this->assertNull(app(MetadataDocuments::class)->fetch("http://127.0.0.1:{$port}/client.json"));
+        } finally {
+            proc_close($server);
+        }
+
+        $this->assertSame([strlen($inflated)], $sizes, 'The answer was inflated');
+        $log->shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'it isn\'t a JSON object of at most 5120 bytes'));
     }
 
     public function test_a_redirect_is_refused_never_followed(): void

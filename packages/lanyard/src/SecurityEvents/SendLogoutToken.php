@@ -18,6 +18,7 @@ use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Lanyard\Signing\Tokens;
 use Psr\Clock\ClockInterface;
+use Psr\Http\Message\ResponseInterface;
 use stdClass;
 use Throwable;
 
@@ -31,7 +32,9 @@ use Throwable;
  * that's longer, unless the client's circuit breaker holds its deliveries
  * back (ThrottlePerClient); anything else (a redirect, any other 4xx, a
  * connection that reached a special-use address outside local and testing)
- * is a refusal, recorded without another try.
+ * is a refusal, recorded without another try. At most MAX_ANSWER_BYTES of
+ * an answer is read, as sent (never inflated): one over that counts by its
+ * status and headers alone.
  */
 class SendLogoutToken implements ShouldQueue
 {
@@ -39,6 +42,9 @@ class SendLogoutToken implements ShouldQueue
 
     /** Attempts at one delivery in all, the sweep's included. */
     public const int ATTEMPTS = 5;
+
+    /** The most of a client's answer read, as sent (never inflated): only its status and headers are acted on. */
+    public const int MAX_ANSWER_BYTES = 4096;
 
     /** An HTTP date as RFC 9110 5.6.7 has senders write it (IMF-fixdate). */
     private const string HTTP_DATE = 'D, d M Y H:i:s \G\M\T';
@@ -90,17 +96,21 @@ class SendLogoutToken implements ShouldQueue
         }
 
         $connection = new PublicConnection($https->applies());
+        $tooBig = false;
+        $answered = null;
 
         try {
-            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection);
-        } catch (ConnectionException $exception) {
-            if ($connection->wasRefused()) {
+            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $tooBig, $answered);
+        } catch (ConnectionException|RequestException $exception) {
+            if ($tooBig && $answered !== null) {
+                $response = new Response($answered);
+            } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, $connection->refusal());
 
                 return;
+            } else {
+                $this->tryAgain($deliveries, $delivery, $exception, $clock);
             }
-
-            $this->tryAgain($deliveries, $delivery, $exception, $clock);
         }
 
         if ($response->successful()) {
@@ -170,9 +180,26 @@ class SendLogoutToken implements ShouldQueue
         return $date->getTimestamp() - $clock->now()->getTimestamp();
     }
 
-    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection): Response
+    /**
+     * @param  bool  $tooBig  set when curl stopped reading an answer over MAX_ANSWER_BYTES
+     * @param  ResponseInterface|null  $answered  the answer's status and headers, once they came
+     */
+    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, bool &$tooBig, ?ResponseInterface &$answered): Response
     {
-        return $http->asForm()->timeout(5)->withoutRedirecting()->withOptions($connection->options())
+        return $http->asForm()->timeout(5)->withoutRedirecting()
+            // curl stops reading an answer that announces or reaches more than MAX_ANSWER_BYTES as sent
+            // (Guzzle aborts when progress answers true), and never inflates one, so a small compressed
+            // body can't grow either; such an answer counts by its status and headers alone (as PushSecurityEvent).
+            ->withOptions([
+                'decode_content' => false,
+                'on_headers' => function (ResponseInterface $answer) use (&$answered): void {
+                    $answered = $answer;
+                },
+                'progress' => function (int $expected, int $received) use (&$tooBig): bool {
+                    return $tooBig = $expected > self::MAX_ANSWER_BYTES || $received > self::MAX_ANSWER_BYTES;
+                },
+            ])
+            ->withOptions($connection->options())
             ->when($config->get('lanyard.ca_bundle'), fn ($request, string $ca) => $request->withOptions(['verify' => $ca]))
             ->post($uri, ['logout_token' => $logoutToken]);
     }

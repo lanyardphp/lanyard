@@ -99,8 +99,10 @@ final readonly class MetadataDocuments
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
                 // curl stops reading past the limit, whether or not the size
-                // was announced (as SenderKeys: Guzzle refuses CURLOPT_MAXFILESIZE).
-                ->withOptions(['progress' => function (int $expected, int $received) use (&$tooBig): bool {
+                // was announced (as SenderKeys: Guzzle refuses CURLOPT_MAXFILESIZE),
+                // and never inflates the answer, so a small compressed one can't
+                // grow past it either (it then isn't JSON, and is refused).
+                ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
                     return $tooBig = $expected > self::MAX_BYTES || $received > self::MAX_BYTES;
                 }])
                 ->withOptions($connection->options())
