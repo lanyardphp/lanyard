@@ -13,7 +13,8 @@ use Lanyard\Signing\Tokens;
  * configuration (SSF 1.0 section 7.1), as the CAEP interoperability
  * profile asks for it. SETs are signed with the ID tokens' keys, and the
  * management API takes client credentials tokens (RFC 6749). Every person
- * with a grant at a client is a subject of its stream (default_subjects ALL).
+ * with a grant at a client, while they may use it, is a subject of its
+ * stream (default_subjects ALL).
  */
 final readonly class SsfConfigurationController
 {

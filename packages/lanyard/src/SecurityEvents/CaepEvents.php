@@ -6,6 +6,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Lanyard\Access\Access;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
 use Lanyard\Signing\Tokens;
@@ -20,8 +21,8 @@ use stdClass;
  *
  * - session.ended: session-revoked, with the client's sid in that session;
  * - access.removed, minimum.raised and consent.withdrawn: session-revoked, person-wide at that client;
- * - signal.received that signs the person out: session-revoked, person-wide, to every client they have a grant at and no live session;
- * - credential.changed: credential-change, to every client the person has a grant at;
+ * - signal.received that signs the person out: session-revoked, person-wide, to every client they have a grant at, may still use and have no live session at;
+ * - credential.changed: credential-change, to every client the person has a grant at and may still use;
  * - assurance.changed: assurance-level-change, to each other client in the session.
  */
 final readonly class CaepEvents
@@ -41,6 +42,7 @@ final readonly class CaepEvents
         private SsfDeliveries $ssf,
         private Assurance $assurance,
         private Tokens $tokens,
+        private Access $access,
     ) {}
 
     /**
@@ -71,8 +73,8 @@ final readonly class CaepEvents
 
     /**
      * A received signal signs the person out everywhere: session-revoked,
-     * naming them and no session, to every client they have a grant at and
-     * no live session row. A client in a live session of theirs is told by
+     * naming them and no session, to every client they have a grant at, may
+     * still use (Access) and have no live session row at. A client in a live session of theirs is told by
      * that session's end (sessionsEnded()), as the sign-out ends it.
      *
      * ponytail: a person an app knows only through an agent (no grant) isn't
@@ -83,7 +85,7 @@ final readonly class CaepEvents
         $grants = $this->tables->name('grants');
         $sessionClients = $this->tables->name('session_clients');
 
-        $this->ssf->enqueue($eventId, Streams::SESSION_REVOKED, $this->grants()->where('user_id', $userId)
+        $this->ssf->enqueue($eventId, Streams::SESSION_REVOKED, $this->grantsAtClientsUsableBy($userId)
             ->whereNotExists(fn (Builder $live) => $live->from($sessionClients)
                 ->whereColumn("{$sessionClients}.client_id", "{$grants}.client_id")
                 ->whereColumn("{$sessionClients}.sub", "{$grants}.sub")
@@ -105,10 +107,10 @@ final readonly class CaepEvents
         }
     }
 
-    /** One of the person's credentials changed: credential-change to every client they have a grant at. */
+    /** One of the person's credentials changed: credential-change to every client they have a grant at and may still use (Access). */
     public function credentialChanged(string $eventId, string $userId, string $credentialType, string $changeType): void
     {
-        $this->ssf->enqueue($eventId, Streams::CREDENTIAL_CHANGE, $this->grants()->where('user_id', $userId)->get(['client_id', 'sub'])
+        $this->ssf->enqueue($eventId, Streams::CREDENTIAL_CHANGE, $this->grantsAtClientsUsableBy($userId)->get(['client_id', 'sub'])
             ->map(fn (stdClass $grant) => ['client_id' => $grant->client_id, 'sub' => $grant->sub]), [
                 'credential_type' => $credentialType,
                 'change_type' => $changeType,
@@ -157,6 +159,13 @@ final readonly class CaepEvents
             'previous_level' => $nist ? self::NIST_AAL[$previous] : $previous,
             'change_direction' => $this->rises($previous, $current) ? 'increase' : 'decrease',
         ];
+    }
+
+    /** The person's grants at the clients they may use now (Access::clientsUsableBy()): a removal or an expiry leaves the grant behind. */
+    private function grantsAtClientsUsableBy(string $userId): Builder
+    {
+        return $this->grants()->where('user_id', $userId)
+            ->whereIn('client_id', $this->access->clientsUsableBy($userId)->select('id')->toBase());
     }
 
     private function grants(): Builder

@@ -138,8 +138,9 @@ final readonly class SecurityEvents
      * One of the person's credentials changed, in CAEP's words (section 3.3):
      * a credential_type such as password, fido2-platform, fido2-roaming or
      * app, and a change_type of create, revoke, update or delete. Every
-     * client with a stream where they have a grant is sent credential-change;
-     * what it does about it is its own business. Reported by the adapters'
+     * client with a stream where they have a grant, and that they may still
+     * use (Access), is sent credential-change; what it does about it is its
+     * own business. Reported by the adapters'
      * hooks, or by the host for any change they don't hear of.
      *
      * @throws InvalidArgumentException for a type CAEP doesn't define
@@ -208,7 +209,8 @@ final readonly class SecurityEvents
      * it names (null for nobody, or for a type that names no one) and the
      * sending app's client (null for a vendor). One that signs the person out
      * everywhere also sends session-revoked, naming them alone, to each app
-     * with a stream where they have a grant and no live session; an app they
+     * with a stream where they have a grant, may still use (Access) and have
+     * no live session; an app they
      * are signed in to is told as the sign-out ends that session, with its
      * sid. So each app gets one SET: call this before the sign-out.
      */

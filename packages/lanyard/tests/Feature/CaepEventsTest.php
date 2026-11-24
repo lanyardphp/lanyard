@@ -7,6 +7,8 @@ use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use Lanyard\Access\Assignments;
+use Lanyard\Access\ClientAccess;
 use Lanyard\Agents\YourAgents;
 use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Assurance\AuthenticationContext;
@@ -175,6 +177,51 @@ final class CaepEventsTest extends TestCase
             ->where('type', SecurityEvents::CREDENTIAL_CHANGED)->sole(['target_type', 'user_id'])));
     }
 
+    public function test_an_app_the_person_was_removed_from_hears_nothing_more_about_them_until_they_may_use_it_again(): void
+    {
+        [$removed, $kept] = [$this->appWithStream('removed'), $this->appWithStream('kept')];
+        app(Assignments::class)->setAccess($removed, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        $userId = (string) $user->getAuthIdentifier();
+        app(Assignments::class)->assignPerson($removed, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($removed);
+        $this->signInTo($kept);
+
+        $this->assertTrue(app(Assignments::class)->unassignPerson($removed, $user->email, null));
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($removed), 'The removal itself is told once.');
+
+        app(SecurityEvents::class)->credentialChanged($userId, 'password', 'update');
+        DB::transaction(fn () => app(SecurityEvents::class)->signalReceived($userId, null, true));
+
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($removed));
+        $this->assertSame([Streams::CREDENTIAL_CHANGE], array_values(array_diff($this->typesSentTo($kept), [Streams::SESSION_REVOKED])));
+
+        app(Assignments::class)->assignPerson($removed, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($removed);
+        app(SecurityEvents::class)->credentialChanged($userId, 'password', 'update');
+
+        $sets = $this->setsTo($removed);
+        $this->assertSame([Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE], $this->typesSentTo($removed));
+        $this->assertSame(['format' => 'complex', 'user' => $this->person($removed)], $sets[1]['sub_id']);
+    }
+
+    public function test_an_assignment_that_expired_before_the_sweep_ended_it_stops_the_person_wide_events_at_once(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        app(Assignments::class)->assignPerson($app, $user->email, now()->addHour(), null);
+        $this->host()->signIn($user);
+        $this->signInTo($app);
+
+        $this->travel(2)->hours();
+        app(SecurityEvents::class)->credentialChanged((string) $user->getAuthIdentifier(), 'password', 'update');
+
+        $this->assertSame([], $this->typesSentTo($app));
+    }
+
     #[DataProvider('refusedCredentialChanges')]
     public function test_a_credential_change_caep_doesnt_define_is_refused_and_records_nothing(string $credentialType, string $changeType, string $named): void
     {
@@ -319,6 +366,12 @@ final class CaepEventsTest extends TestCase
                 return $token->claims()->all();
             })
             ->all());
+    }
+
+    /** @return list<string> the event type of every SET pushed to the app, in order */
+    private function typesSentTo(Client $app): array
+    {
+        return array_map(fn (array $set) => (string) array_key_first($set['events']), $this->setsTo($app));
     }
 
     /** @return list<array<string, mixed>> the assurance-level-change events pushed to the app */
