@@ -135,6 +135,46 @@ final class ResourcesTest extends TestCase
         $this->assertSame('invalid_target', $this->errorOf($first), 'No page to approve either.');
     }
 
+    /** Read the same raw and parsed, a lone resource PHP renames is the one the page names and the code is for. */
+    public function test_a_lone_space_prefixed_resource_is_the_one_asked_and_bound(): void
+    {
+        app(Resources::class)->set($this->registerApp('other'), [self::OTHER_RESOURCE]);
+        app(Clients::class)->setFirstParty($this->agent, false);
+
+        $page = $this->get($this->authorizeUrl(['resource' => null]).'&+resource='.urlencode(self::OTHER_RESOURCE))->assertOk();
+
+        $this->approveToCode($page, self::OTHER_RESOURCE);
+    }
+
+    /** A POST bounced to the GET goes on with PHP's reading, which the GET then reads the same both ways. */
+    public function test_a_post_with_a_space_prefixed_resource_goes_on_as_one_resource(): void
+    {
+        app(Resources::class)->set($this->registerApp('other'), [self::OTHER_RESOURCE]);
+        app(Clients::class)->setFirstParty($this->agent, false);
+
+        $query = (string) parse_url($this->authorizeUrl(['resource' => null]), PHP_URL_QUERY).'&resource='.urlencode(self::RESOURCE).'&+resource='.urlencode(self::OTHER_RESOURCE);
+        parse_str($query, $parameters);
+        $sentOn = (string) $this->call('POST', '/oidc/authorize', $parameters, server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: $query)
+            ->assertStatus(303)->headers->get('Location');
+        parse_str((string) parse_url($sentOn, PHP_URL_QUERY), $sent);
+        $this->assertSame(self::OTHER_RESOURCE, $sent['resource']);
+
+        $this->approveToCode($this->get($sentOn)->assertOk(), self::OTHER_RESOURCE);
+        $this->assertSame([], $this->remembered(self::RESOURCE));
+    }
+
+    /** A GET's JSON body never stands in for its query: the page carries the resource the code is for. */
+    public function test_a_json_body_on_the_authorize_get_is_ignored(): void
+    {
+        app(Resources::class)->set($this->registerApp('other'), [self::OTHER_RESOURCE]);
+        app(Clients::class)->setFirstParty($this->agent, false);
+
+        $page = $this->call('GET', $this->authorizeUrl(), server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode(['resource' => self::OTHER_RESOURCE]))->assertOk();
+
+        $this->approveToCode($page, self::RESOURCE);
+        $this->assertSame([], $this->remembered(self::OTHER_RESOURCE));
+    }
+
     public function test_a_scope_from_another_resource_is_an_invalid_target(): void
     {
         foreach (['mcp:use email', 'openid profile mcp:use', 'mcp:use groups'] as $scope) {
@@ -440,6 +480,25 @@ final class ResourcesTest extends TestCase
         $this->assertMatchesRegularExpression('#^https://[a-z]+\.example/callback\?#', (string) $response->headers->get('Location'), 'Sent to the client, not shown here.');
 
         return $query['error'] ?? null;
+    }
+
+    /**
+     * The consent page names the resource's app and carries the resource;
+     * approving it remembers the consent and issues the code for it alone.
+     *
+     * @param  TestResponse<Response>  $page
+     */
+    private function approveToCode(TestResponse $page, string $resource): void
+    {
+        $owner = (string) app(Resources::class)->owner($resource)?->name;
+        $page->assertViewIs('lanyard::consent')->assertSeeText("agent wants to use {$owner} for you.");
+        $form = $page->viewData('parameters');
+        $this->assertSame($resource, $form['resource'] ?? null);
+
+        $back = (string) $this->post(route('lanyard.consent'), [...$form, 'decision' => 'approve'])->assertStatus(303)->headers->get('Location');
+        $this->assertArrayHasKey('code', $this->redirectQuery($this->get($back)));
+        $this->assertSame($resource, AuthCode::query()->sole()->resource);
+        $this->assertSame(['mcp:use'], $this->remembered($resource));
     }
 
     /** @return list<string> the scopes Ada allowed the agent for this resource */

@@ -221,12 +221,12 @@ final readonly class AuthorizeController
         $resourceScopes = array_keys(Resources::SCOPES);
 
         // The consent page, its answer's key and the way back read the parsed
-        // parameter (AccessRequestController::authorizeParameters()), this
-        // the raw query: both have to name the same one resource, as text,
-        // or none. PHP's parsing strips a leading space from a name and cuts
-        // it at a NUL byte, which the raw reading doesn't, and the page drops
-        // an array (resource[]=), which the raw reading takes.
-        if (count($resources) <= 1 && $request->query('resource') !== ($resources[0] ?? null)) {
+        // query (AccessRequestController::authorizeParameters()), this the
+        // raw one: both have to name the same one resource, or none. PHP's
+        // parsing strips a leading space from a name and cuts it at a NUL
+        // byte, which the raw reading doesn't, and the page drops an array
+        // (resource[]=), which the raw reading takes.
+        if (count($resources) <= 1 && (AccessRequestController::authorizeParameters($request)['resource'] ?? null) !== ($resources[0] ?? null)) {
             $this->authorizationResponse->fail($authRequest, 'invalid_target', 'Give the resource (resource) once, as text.');
         }
 
