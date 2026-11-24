@@ -525,7 +525,7 @@ final class StreamsTest extends TestCase
         $app = $this->registerReceiver('app');
         $this->create($app, [])->assertCreated();
         $registration = ['name' => 'app', '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true];
-        $removed = 'WARN  "app"\'s security event stream was removed, and the events still owed on it cancelled: its secret was replaced at once, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator\'s.';
+        $removed = 'WARN  "app"\'s security event stream was removed, and the events still owed on it cancelled: a secret that still worked stopped, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator\'s.';
 
         [$exitCode, $lines] = $this->runCommand('lanyard:client', [...$registration, '--secret' => $this->secretOf('app')]);
         $this->assertSame(0, $exitCode);
