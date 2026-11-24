@@ -84,6 +84,29 @@ class ContentSecurityPolicyTest extends TestCase
         }
     }
 
+    /** CSP_ENFORCE reads as PHP's booleans do: no and off are false, not a non-empty string that casts to true. */
+    public function test_csp_enforce_reads_no_and_off_as_false()
+    {
+        $saved = getenv('CSP_ENFORCE');
+
+        try {
+            foreach (['true' => true, '1' => true, 'yes' => true, 'on' => true, 'false' => false, '0' => false, 'no' => false, 'off' => false, '' => false, 'maybe' => false] as $value => $enforced) {
+                putenv("CSP_ENFORCE={$value}");
+                $_ENV['CSP_ENFORCE'] = $_SERVER['CSP_ENFORCE'] = (string) $value;
+
+                $this->assertSame($enforced, (require base_path('config/app.php'))['content_security_policy']['enforce'], "CSP_ENFORCE={$value}");
+            }
+        } finally {
+            if ($saved === false) {
+                putenv('CSP_ENFORCE');
+                unset($_ENV['CSP_ENFORCE'], $_SERVER['CSP_ENFORCE']);
+            } else {
+                putenv("CSP_ENFORCE={$saved}");
+                $_ENV['CSP_ENFORCE'] = $_SERVER['CSP_ENFORCE'] = $saved;
+            }
+        }
+    }
+
     public function test_the_dev_server_and_an_asset_origin_are_allowed()
     {
         $hot = tempnam(sys_get_temp_dir(), 'hot');
