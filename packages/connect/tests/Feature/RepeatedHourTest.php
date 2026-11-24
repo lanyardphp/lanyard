@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Lanyard\Connect\Providers;
+use Lanyard\Connect\SsoSessions;
 use Lanyard\Connect\Tests\FakeIdp;
 use Lanyard\Connect\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -100,6 +102,37 @@ class RepeatedHourTest extends TestCase
         $this->assertSame(1, DB::table('sso_sessions')->count());
         $this->get('/private')->assertOk()->assertSee('Private');
         $this->assertSame(gmdate('Y-m-d H:i:s', self::SECOND_PASS), DB::table('sso_sessions')->value('created_at'), 'kept in UTC');
+    }
+
+    #[Test]
+    #[DataProvider('zones')]
+    public function an_assurance_fall_counts_for_a_sign_in_before_it_and_not_for_one_after(string $zone): void
+    {
+        $idp = new FakeIdp;
+        $this->signInAt($idp, self::SECOND_PASS);
+        $this->at(self::SECOND_PASS + 60);
+        $sessions = app(SsoSessions::class);
+        $provider = app(Providers::class)->named();
+
+        $sessions->forgetStepUp($provider, 'pairwise-sub-1', 'idp-session-1', self::SECOND_PASS - 5 * 60);
+        $this->assertNull(DB::table('sso_sessions')->value('step_up_lapsed_at'), 'a fall in the first pass, before the sign in');
+
+        $sessions->forgetStepUp($provider, 'pairwise-sub-1', 'idp-session-1', self::SECOND_PASS + 30);
+        $this->assertSame(self::SECOND_PASS + 30, (int) DB::table('sso_sessions')->value('step_up_lapsed_at'), 'a fall after it');
+    }
+
+    #[Test]
+    #[DataProvider('zones')]
+    public function a_row_is_pruned_once_it_is_older_than_the_session_lifetime(string $zone): void
+    {
+        config(['session.lifetime' => 30]);
+        DB::table('sso_sessions')->insert(['sid' => 'gone', 'session_id' => 'ended-on-its-own', 'created_at' => gmdate('Y-m-d H:i:s', self::FIRST_PASS)]);
+
+        $this->at(self::FIRST_PASS + 30 * 60 - 1);
+        $this->assertSame(0, app(SsoSessions::class)->pruneEnded(), 'a second before it is as old as the lifetime');
+
+        $this->at(self::FIRST_PASS + 30 * 60 + 1);
+        $this->assertSame(1, app(SsoSessions::class)->pruneEnded(), 'a second after, in the second pass');
     }
 
     /** @return array<string, array{string}> */
