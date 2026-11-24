@@ -17,6 +17,7 @@ use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
 use Lanyard\SecurityEvents\Streams;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -497,7 +498,7 @@ class Clients
      */
     public function forgetExpiredPreviousSecrets(): int
     {
-        return Client::query()->where('previous_secret_expires_at', '<=', $this->clock->now())
+        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::of($this->clock->now()))
             ->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
     }
 
@@ -524,7 +525,7 @@ class Clients
         return [
             'secret' => $this->hasher->make($registration->secret),
             'previous_secret' => $overlap === null ? null : $client->secret,
-            'previous_secret_expires_at' => $overlap === null ? null : $this->clock->now()->add($overlap),
+            'previous_secret_expires_at' => $overlap === null ? null : UtcDateTime::of($this->clock->now()->add($overlap)),
         ];
     }
 }

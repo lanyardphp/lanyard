@@ -10,9 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * A time that's compared with the clock's now in SQL, stored in UTC: the
- * expiries of codes, access and refresh tokens, memberships and
- * assignments, and when the sweep ended one. The columns hold no zone, and
+ * A time that's compared with the clock's now, stored in UTC: the expiries
+ * of codes, tokens, memberships, assignments and a replaced secret, and the
+ * times of IdP sessions, security events, the outbox, received signals and
+ * retired keys (UPGRADING lists them). The columns hold no zone, and
  * the database compares them as they're written, so a time written in a
  * zone with daylight saving (app.timezone) isn't in order across the hour
  * that zone repeats when its clocks go back: an expiry that has passed

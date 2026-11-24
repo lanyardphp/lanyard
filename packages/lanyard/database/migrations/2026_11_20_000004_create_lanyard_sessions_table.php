@@ -12,6 +12,9 @@ use Lanyard\Lanyard;
  * is the handle itself, encrypted with LANYARD_SECRETS, to ask the host later
  * whether it still lives. Both are cleared when the session ends, so a hash
  * is only ever on a live session.
+ *
+ * Its times are in UTC (Lanyard\Support\UtcDateTime), as dateTime columns,
+ * which no database converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -22,8 +25,9 @@ return new class extends Migration
             $table->char('handle_hash', 64)->nullable()->unique();
             $table->text('encrypted_handle')->nullable();
             $table->unsignedBigInteger('authenticated_at');
-            $table->timestamp('ended_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('ended_at')->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
         });
     }
 

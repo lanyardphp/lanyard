@@ -8,6 +8,9 @@ use Lanyard\Lanyard;
 /**
  * Lanyard's own keys for ID and logout tokens. kid is the public key's RFC
  * 7638 thumbprint; private_key is encrypted with LANYARD_SECRETS.
+ *
+ * retired_at is in UTC (Lanyard\Support\UtcDateTime), as a dateTime
+ * column, which no database converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -18,7 +21,7 @@ return new class extends Migration
             $table->string('state', 16)->index();
             $table->text('public_key');
             $table->text('private_key');
-            $table->timestamp('retired_at')->nullable();
+            $table->dateTime('retired_at')->nullable();
             $table->timestamps();
         });
 

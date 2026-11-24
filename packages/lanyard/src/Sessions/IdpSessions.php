@@ -13,6 +13,7 @@ use Lanyard\Security\Secrets;
 use Lanyard\SecurityEvents\LogoutDeliveries;
 use Lanyard\SecurityEvents\LogoutDeliveryState;
 use Lanyard\SecurityEvents\SecurityEvents;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
@@ -53,7 +54,7 @@ final readonly class IdpSessions
      */
     public function of(HostSession $session): string
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::of($this->clock->now());
 
         $this->db->table($this->tables->name('sessions'))->insertOrIgnore([
             'id' => Str::random(40),
@@ -137,7 +138,7 @@ final readonly class IdpSessions
         $this->db->table($this->tables->name('sessions'))->where('handle_hash', self::hashOf($fromHandle))->update([
             'handle_hash' => self::hashOf($toHandle),
             'encrypted_handle' => $this->secrets->encrypt(Secrets::SESSION_HANDLES, $toHandle),
-            'updated_at' => $this->clock->now(),
+            'updated_at' => UtcDateTime::of($this->clock->now()),
         ]);
     }
 
@@ -205,7 +206,7 @@ final readonly class IdpSessions
         $eventDeliveries = $this->tables->name('event_deliveries');
 
         return $this->db->table($sessions)
-            ->where('ended_at', '<', $endedBefore)
+            ->where('ended_at', '<', UtcDateTime::of($endedBefore))
             ->whereNotExists(fn (Builder $deliveries) => $deliveries->from($eventDeliveries)
                 ->join($sessionClients, "{$sessionClients}.id", '=', "{$eventDeliveries}.session_client_id")
                 ->whereColumn("{$sessionClients}.idp_session_id", "{$sessions}.id")
@@ -262,7 +263,7 @@ final readonly class IdpSessions
     /** False when something else ended it first. Its key goes, so a key is only ever on a live session. */
     private function markEnded(string $id): bool
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::of($this->clock->now());
 
         return $this->db->table($this->tables->name('sessions'))->where('id', $id)->whereNull('ended_at')->update([
             'handle_hash' => null,

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Lanyard;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -70,7 +71,7 @@ class Client extends Model
     protected function casts(): array
     {
         return [
-            'previous_secret_expires_at' => 'datetime',
+            'previous_secret_expires_at' => UtcDateTime::class,
             'redirect_uris' => 'array',
             'post_logout_redirect_uris' => 'array',
             'grant_types' => 'array',
@@ -83,8 +84,8 @@ class Client extends Model
             'claim_groups_named' => 'boolean',
             'first_party' => 'boolean',
             'metadata_document' => 'boolean',
-            'metadata_document_fetched_at' => 'datetime',
-            'metadata_document_expires_at' => 'datetime',
+            'metadata_document_fetched_at' => UtcDateTime::class,
+            'metadata_document_expires_at' => UtcDateTime::class,
         ];
     }
 

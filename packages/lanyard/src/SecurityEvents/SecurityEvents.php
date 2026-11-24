@@ -13,6 +13,7 @@ use Lanyard\Claims\ClaimsRequest;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -255,7 +256,7 @@ final readonly class SecurityEvents
     public function prune(DateTimeInterface $occurredBefore): int
     {
         return $this->db->table($this->tables->name('security_events'))
-            ->where('occurred_at', '<', $occurredBefore)
+            ->where('occurred_at', '<', UtcDateTime::of($occurredBefore))
             ->whereNotExists(fn (Builder $deliveries) => $deliveries->from($this->tables->name('event_deliveries'))
                 ->whereColumn('event_id', $this->tables->name('security_events').'.id')
                 ->where('status', LogoutDeliveryState::Pending))
@@ -332,7 +333,7 @@ final readonly class SecurityEvents
      */
     private function event(string $id, string $type, string $targetType, array $target): array
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::of($this->clock->now());
 
         return ['id' => $id, 'type' => $type, 'target_type' => $targetType, ...$target, 'txn' => (string) Str::uuid(), 'occurred_at' => $now, 'created_at' => $now];
     }

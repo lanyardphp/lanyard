@@ -15,6 +15,7 @@ use Lanyard\Models\SignalSender;
 use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\Signing\Tokens;
 use Lanyard\Subjects\Subjects;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -204,8 +205,8 @@ final readonly class ReceivedSignals
             $first = $this->db->table($this->tables->name('received_signals'))->insertOrIgnore([
                 'issuer' => $sender->issuer,
                 'jti_hash' => hash('sha256', $jti),
-                'issued_at' => $now->setTimestamp($iat),
-                'received_at' => $now,
+                'issued_at' => UtcDateTime::of($now->setTimestamp($iat)),
+                'received_at' => UtcDateTime::of($now),
             ]);
 
             if ($first === 0) {
@@ -226,7 +227,7 @@ final readonly class ReceivedSignals
     public function prune(): int
     {
         return $this->db->table($this->tables->name('received_signals'))
-            ->where('issued_at', '<', $this->clock->now()->sub(new DateInterval("PT{$this->maxAge()}S")))
+            ->where('issued_at', '<', UtcDateTime::of($this->clock->now()->sub(new DateInterval("PT{$this->maxAge()}S"))))
             ->delete();
     }
 

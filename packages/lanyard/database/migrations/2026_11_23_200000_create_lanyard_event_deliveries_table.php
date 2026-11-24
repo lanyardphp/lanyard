@@ -12,6 +12,9 @@ use Lanyard\Lanyard;
  * (Lanyard\SecurityEvents\LogoutDeliveries): its logout token is minted
  * anew for each attempt, under the one jti. An SSF delivery keeps its SET,
  * signed once, in token.
+ *
+ * Its times are in UTC (Lanyard\Support\UtcDateTime), as dateTime columns,
+ * which no database converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -30,11 +33,12 @@ return new class extends Migration
             $table->text('token')->nullable();
             $table->string('status', 16);
             $table->unsignedTinyInteger('attempts')->default(0);
-            $table->timestamp('next_attempt_at')->nullable();
+            $table->dateTime('next_attempt_at')->nullable();
             $table->unsignedSmallInteger('last_status')->nullable();
             $table->text('last_error')->nullable();
-            $table->timestamp('delivered_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('delivered_at')->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // One logout token per session-client row an event ends. SSF rows
             // have no such row, and nulls never collide. Named, as the

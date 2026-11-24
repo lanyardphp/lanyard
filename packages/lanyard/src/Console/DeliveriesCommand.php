@@ -43,7 +43,7 @@ final class DeliveriesCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->table(['ID', 'Client', 'Event', 'Channel', 'Attempts', 'Failed at', 'Error'], $failed->map(fn (stdClass $delivery) => [
+        $this->table(['ID', 'Client', 'Event', 'Channel', 'Attempts', 'Failed at (UTC)', 'Error'], $failed->map(fn (stdClass $delivery) => [
             $delivery->id,
             self::printable("{$delivery->client_name} ({$delivery->client_id})"),
             $delivery->event_type,
