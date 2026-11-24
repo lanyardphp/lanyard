@@ -256,7 +256,11 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $router->get(rtrim(".well-known/oauth-authorization-server/{$issuerPath}", '/'), DiscoveryController::class)->name('lanyard.oauth-authorization-server');
 
         $prefix = trim((string) $this->config('routes.prefix'), '/');
-        $browser = [...(array) $this->config('routes.middleware'), DenyFraming::class, IsolateBrowserPages::class];
+        // The headers first, so what the host's middleware answers itself (a
+        // 419, the cross-site refusal, a silent request's answer) has them too.
+        $headers = [DenyFraming::class, IsolateBrowserPages::class];
+        $web = (array) $this->config('routes.middleware');
+        $browser = [...$headers, ...$web];
 
         // The authorization and logout endpoints take POST too (OIDC Core
         // 3.1.2.1, RP-Initiated Logout 2), sent on as the GET each stands
@@ -274,7 +278,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
             $router->post('logout', fn (Request $request, Redirector $redirector) => $redirector->route('lanyard.logout', $request->post(), 303));
         });
 
-        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($browser) {
+        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($headers, $web, $browser) {
             // Server to server: no session.
             $router->get('jwks', JwksController::class)->name('jwks');
             $router->post('token', TokenController::class)->middleware(ThrottleTokenRequests::class)->name('token');
@@ -290,7 +294,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
             // In the browser, with the host's session. A request naming a
             // metadata document to fetch counts against its address
             // (Clients::findFor()); past that, the middleware shows a page saying so.
-            $router->get('authorize', AuthorizeController::class)->middleware([AnswerSilentRequests::class, ...$browser, ThrottleMetadataDocumentFetches::class])->name('authorize');
+            $router->get('authorize', AuthorizeController::class)->middleware([...$headers, AnswerSilentRequests::class, ...$web, ThrottleMetadataDocumentFetches::class])->name('authorize');
             $router->get('logout', [EndSessionController::class, 'logOut'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout');
             $router->post('logout/confirm', [EndSessionController::class, 'confirm'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout.confirm');
             $router->post('access-requests', AccessRequestController::class)->middleware($browser)->name('access-requests');

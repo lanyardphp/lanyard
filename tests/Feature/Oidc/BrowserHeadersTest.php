@@ -18,24 +18,55 @@ class BrowserHeadersTest extends OidcTestCase
         $thirdParty = $this->makeClient('App T', 'http://t.test');
         app(Clients::class)->setFirstParty($thirdParty, false);
 
-        $pages = [
+        $redirects = [
             'authorize, on to sign in' => fn () => $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test'])),
-            'authorize, refused here' => fn () => $this->get($this->authorizeUrl(['redirect_uri' => 'https://evil.test/callback'])),
             'authorize, back to the client' => fn () => $this->signedIn()->get($this->authorizeUrl()),
-            'authorize, the consent page' => fn () => $this->signedIn()->get($this->authorizeUrl(client: $thirdParty)),
+            'authorize, silent' => fn () => $this->get($this->authorizeUrl(['prompt' => 'none'])),
             'authorize, posted' => fn () => $this->post('/oauth/authorize', ['client_id' => $this->client->id, 'state' => 's']),
-            'logout, asking first' => fn () => $this->signedIn()->get('/oauth/logout'),
-            'logout, refused' => fn () => $this->get('/oauth/logout?post_logout_redirect_uri=https://evil.test/'),
             'logout, posted' => fn () => $this->post('/oauth/logout', ['state' => 's']),
             'logout, confirmed' => fn () => $this->signedIn()->post(route('lanyard.logout.confirm'), ['_token' => session()->token()]),
             'consent, answered' => fn () => $this->signedIn()->post(route('lanyard.consent'), ['_token' => session()->token(), 'decision' => 'deny']),
-            'access request' => fn () => $this->signedIn()->post(route('lanyard.access-requests'), ['_token' => session()->token()]),
-            'agents, revoked' => fn () => $this->signedIn()->post(route('lanyard.agents.revoke'), ['_token' => session()->token(), 'client_id' => 'unknown']),
+        ];
+        $pages = [
+            'authorize, the consent page' => fn () => $this->signedIn()->get($this->authorizeUrl(client: $thirdParty)),
+            'logout, asking first' => fn () => $this->signedIn()->get('/oauth/logout'),
+            'logout, refused' => fn () => $this->get('/oauth/logout?post_logout_redirect_uri=https://evil.test/'),
         ];
 
-        foreach ($pages as $page => $request) {
-            $this->assertIsolated($request(), $page);
+        // An unregistered redirect URI is answered as league's JSON error: no page, no window to keep.
+        $refused = $this->assertIsolated($this->get($this->authorizeUrl(['redirect_uri' => 'https://evil.test/callback'])), 'authorize, refused here');
+        $this->assertFalse($refused->headers->has('Cross-Origin-Opener-Policy'));
+
+        foreach ($redirects as $what => $request) {
+            $response = $this->assertIsolated($request(), $what);
+            $this->assertTrue($response->isRedirection(), $what);
+            $this->assertFalse($response->headers->has('Cross-Origin-Opener-Policy'), "{$what}: a popup sign in keeps its opener.");
         }
+
+        foreach ($pages as $what => $request) {
+            $response = $this->assertIsolated($request(), $what);
+            $this->assertFalse($response->isRedirection(), $what);
+            $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $what);
+        }
+    }
+
+    /** What the web group answers itself: the CSRF check's 419 and the refusal of another site's request. */
+    public function test_what_the_web_group_answers_itself_has_the_headers_too()
+    {
+        foreach (['logout.confirm', 'consent', 'access-requests', 'agents.revoke'] as $route) {
+            $response = $this->checkingCsrfTokens()->signedIn()->post(route("lanyard.{$route}"))->assertStatus(419);
+            $this->assertIsolated($response, "{$route}, page expired");
+            $this->assertSame('DENY', $response->headers->get('X-Frame-Options'), $route);
+        }
+
+        $response = $this->withHeaders(['Sec-Fetch-Site' => 'cross-site'])->post(route('lanyard.consent'))->assertForbidden();
+        $this->assertIsolated($response, 'refused from another site');
+        $this->assertSame('DENY', $response->headers->get('X-Frame-Options'));
+    }
+
+    public function test_the_starters_own_pages_are_never_sniffed()
+    {
+        $this->assertSame('nosniff', $this->get('/login')->assertOk()->headers->get('X-Content-Type-Options'));
     }
 
     public function test_lanyards_json_answers_are_never_sniffed()
@@ -64,14 +95,15 @@ class BrowserHeadersTest extends OidcTestCase
         $this->assertArrayHasKey(1, $style, 'The page has its stylesheet.');
 
         $hash = base64_encode(hash('sha256', $style[1] ?? '', true));
-        $this->assertSame("default-src 'none'; style-src 'sha256-{$hash}'; base-uri 'none'", $policy[1] ?? null, 'Changed the stylesheet? Put its new hash in the policy.');
+        $this->assertSame("default-src 'none'; img-src 'self'; style-src 'sha256-{$hash}'; base-uri 'none'", $policy[1] ?? null, 'Changed the stylesheet? Put its new hash in the policy.');
         $this->assertLessThan(strpos($page, '<style>'), strpos($page, 'Content-Security-Policy'), 'The policy comes before what it covers.');
     }
 
-    private function assertIsolated(TestResponse $response, string $page): void
+    private function assertIsolated(TestResponse $response, string $page): TestResponse
     {
         $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'), $page);
         $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'), $page);
-        $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $page);
+
+        return $response;
     }
 }

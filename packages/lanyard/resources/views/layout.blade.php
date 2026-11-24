@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    {{-- Nothing but the stylesheet below (its hash: change the style, change the hash; the tests check it). Not form-action, which browsers also hold a form's redirect to, and that goes to the client. --}}
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-XDmSzclXKCejlMQjqw5LiGmRBvyjetDjRpecI/3igR0='; base-uri 'none'">
+    {{-- Nothing but the stylesheet below (its hash: change the style, change the hash; the tests check it) and this origin's images (the favicon). A view extending this layout gets no script. Not form-action, which browsers also hold a form's redirect to, and that goes to the client. --}}
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'sha256-XDmSzclXKCejlMQjqw5LiGmRBvyjetDjRpecI/3igR0='; base-uri 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') · {{ $appName }}</title>
     <style>

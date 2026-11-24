@@ -21,6 +21,7 @@ use Lanyard\Directory\Http\UsersController;
 use Lanyard\Directory\Listeners\ForgetSomeoneElsesInvitation;
 use Lanyard\Http\BearerToken;
 use Lanyard\Http\Middleware\AuthenticateClientToken;
+use Lanyard\Http\Middleware\DenyFraming;
 use Lanyard\Http\Middleware\IsolateBrowserPages;
 use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Scopes;
@@ -105,9 +106,9 @@ final class DirectoryServiceProvider extends PackageServiceProvider
 
         // In the browser, with the host's session. Signed by this provider, so the
         // link only goes where an invitation said, for whom it said; the
-        // signed URL stays out of other origins' Referer.
+        // signed URL stays out of other origins' Referer, and the page out of frames.
         $router->get($invitation, InvitationController::class)
-            ->middleware([...(array) $config->get('lanyard.routes.middleware'), IsolateBrowserPages::class, ValidateSignature::class])
+            ->middleware([DenyFraming::class, IsolateBrowserPages::class, ...(array) $config->get('lanyard.routes.middleware'), ValidateSignature::class])
             ->name('lanyard.directory.invitation');
     }
 }
