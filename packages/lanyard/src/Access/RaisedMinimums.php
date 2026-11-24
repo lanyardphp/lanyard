@@ -32,8 +32,15 @@ use stdClass;
  * doesn't ask for a minimum, and a code issued just before would otherwise
  * buy a session below this one, for someone with no grant yet too.
  *
- * Inside the caller's transaction, if it has one, the logout tokens go once
- * it commits.
+ * Each client is locked for update before anyone is read or signed out of
+ * it, as a removal locks it (Removals): a code being redeemed or a token
+ * refreshed there under way commits first and its tokens go with the rest,
+ * or waits and finds them revoked. Unlocked, PostgreSQL's update doesn't
+ * see the tokens a refresh stores after the update began, and they stay
+ * live. One transaction for each client, inside the caller's if it has one,
+ * where the logout tokens go once it commits. A caller that reads anything
+ * in that transaction locks the clients before it does (lockEveryClient(),
+ * Removals::lockFirst()).
  */
 final readonly class RaisedMinimums
 {
@@ -82,7 +89,20 @@ final readonly class RaisedMinimums
     }
 
     /**
-     * Client by client, a thousand people at a time, as Removals reads them.
+     * Lock every client for update, in ID order, as the first statement of
+     * a caller's transaction that applies a group's minimum later in it
+     * (lanyard:group --apply-now): on MySQL's repeatable read, a plain read
+     * before the locks would fix the snapshot signOut() reads who to sign
+     * out from, and a sign in that committed in between would be missed.
+     */
+    public function lockEveryClient(): void
+    {
+        Client::query()->orderBy('id')->lockForUpdate()->pluck('id');
+    }
+
+    /**
+     * Client by client, each locked first in a transaction of its own, a
+     * thousand people at a time, as Removals reads them.
      *
      * @param  iterable<Client>  $clients
      * @param  Closure(Query): Query  $among  narrows who the minimum holds, by user_id
@@ -93,15 +113,18 @@ final readonly class RaisedMinimums
         $signedOut = [];
 
         foreach ($clients as $client) {
-            $signedIn = $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')->union($this->revocations->holdersAt($client));
+            $this->db->transaction(function () use ($client, $among, &$signedOut) {
+                Client::query()->whereKey($client->id)->lockForUpdate()->first();
+                $signedIn = $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')->union($this->revocations->holdersAt($client));
 
-            $among($this->db->query()->fromSub($signedIn, 'signed_in'))->chunkById(self::CHUNK, function (Collection $chunk) use ($client, &$signedOut) {
-                foreach ($chunk as $person) {
-                    /** @var stdClass $person */
-                    $this->events->minimumRaised((string) $person->user_id, $client);
-                    $signedOut[$client->id] = ($signedOut[$client->id] ?? 0) + 1;
-                }
-            }, 'user_id');
+                $among($this->db->query()->fromSub($signedIn, 'signed_in'))->chunkById(self::CHUNK, function (Collection $chunk) use ($client, &$signedOut) {
+                    foreach ($chunk as $person) {
+                        /** @var stdClass $person */
+                        $this->events->minimumRaised((string) $person->user_id, $client);
+                        $signedOut[$client->id] = ($signedOut[$client->id] ?? 0) + 1;
+                    }
+                }, 'user_id');
+            });
         }
 
         return $signedOut;

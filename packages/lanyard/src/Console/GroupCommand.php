@@ -44,6 +44,7 @@ final class GroupCommand extends Command
     /** Made, or kept and renamed when given another display name, so a setup script can run again. */
     private function create(Groups $groups, RaisedMinimums $minimums): int
     {
+        $this->lockClientsToApplyNow($minimums);
         $group = $groups->create($this->groupName(), $this->option('display-name'), null);
         $signedOut = $this->setMinimumAcr($groups, $minimums, $group->name);
 
@@ -55,6 +56,7 @@ final class GroupCommand extends Command
 
     private function update(Groups $groups, RaisedMinimums $minimums): int
     {
+        $this->lockClientsToApplyNow($minimums);
         $displayName = $this->option('display-name');
 
         if ($displayName === null && $this->option('min-acr') === null) {
@@ -76,6 +78,19 @@ final class GroupCommand extends Command
         $this->reportMinimumAcr($group->name, $signedOut);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * With --apply-now, every client locked before the transaction reads
+     * anything (RaisedMinimums::lockEveryClient()), and held until the new
+     * minimum commits with the sign outs: no sign in or refresh anywhere
+     * gets through in between.
+     */
+    private function lockClientsToApplyNow(RaisedMinimums $minimums): void
+    {
+        if ($this->appliesNow()) {
+            $minimums->lockEveryClient();
+        }
     }
 
     /**

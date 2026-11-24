@@ -2,6 +2,8 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Access\Groups;
@@ -116,6 +118,62 @@ final class ApplyNowTest extends TestCase
 
         $this->assertEqualsCanonicalizing([['Ada', 'app-a'], ['Ada', 'app-b'], ['Bob', 'app-b']], $this->minimumRaised());
         $this->assertSignedOutOf([$adaAtA, $adaAtB, $bobAtB], kept: []);
+    }
+
+    /**
+     * Apply now locks each client for update before it reads who to sign
+     * out of it and revokes their tokens, as a removal does: unlocked,
+     * PostgreSQL's update doesn't see the tokens a refresh under way stores
+     * after the update began, and they stay live. A command that reads
+     * anything in its transaction first locks the clients before that, so
+     * MySQL's repeatable read takes its snapshot after them. Run on every
+     * database: the order shows on SQLite too, the locks themselves on
+     * PostgreSQL and MySQL only.
+     *
+     * @param  array<string, mixed>  $parameters  'app-a' for app A's client ID
+     * @param  list<'appA'|'appB'>  $apps  the apps it signs out of
+     */
+    #[DataProvider('applyNowCommands')]
+    public function test_apply_now_locks_each_client_before_it_reads_who_to_sign_out_of_it(string $command, array $parameters, array $apps, bool $locksFirst): void
+    {
+        $ada = $this->member('Ada');
+        $this->signIn($ada, 'high', $this->appA, $this->appB);
+        config(['lanyard.minimum_acr' => 'high']);
+        $outside = DB::transactionLevel();
+        $timeline = [];
+        DB::listen(function (QueryExecuted $query) use (&$timeline) {
+            $timeline[] = ['sql' => str_replace(['"', '`'], '', strtolower($query->sql)), 'bindings' => $query->bindings, 'level' => $query->connection->transactionLevel()];
+        });
+
+        $this->assertSame(0, $this->runCommand($command, array_map(fn (mixed $value) => $value === 'app-a' ? $this->appA->id : $value, $parameters))[0]);
+
+        $locks = match (DB::connection()->getDriverName()) {
+            'pgsql', 'mysql', 'mariadb' => ' for update',
+            default => '',
+        };
+        $isLock = fn (array $query) => str_starts_with($query['sql'], 'select') && str_contains($query['sql'], ' from lanyard_clients ') && str_ends_with($query['sql'], $locks);
+        $inside = array_values(array_filter($timeline, fn (array $query) => $query['level'] > $outside));
+
+        if ($locksFirst) {
+            $this->assertTrue($isLock($inside[0]), "{$command} locks the clients before its transaction reads anything: ".$inside[0]['sql']);
+        }
+
+        foreach (array_map(fn (string $app) => $this->{$app}, $apps) as $client) {
+            $read = $this->firstIndex($timeline, fn (array $query) => str_contains($query['sql'], 'from lanyard_grants where client_id = ?') && in_array($client->id, $query['bindings'], true));
+            $revoked = $this->firstIndex($timeline, fn (array $query) => str_starts_with($query['sql'], 'update lanyard_access_tokens') && in_array($client->id, $query['bindings'], true));
+            $locked = $this->firstIndex($timeline, fn (array $query) => $query['level'] > $outside && $isLock($query) && str_contains($query['sql'], 'where lanyard_clients.id = ?') && $query['bindings'] === [$client->id]);
+            $this->assertTrue($locked < $read && $read < $revoked, "{$command} locks {$client->name}, in a transaction, before it reads who to sign out of it and revokes their tokens.");
+        }
+    }
+
+    /** @return array<string, array{string, array<string, mixed>, list<'appA'|'appB'>, bool}> */
+    public static function applyNowCommands(): array
+    {
+        return [
+            'a client minimum' => ['lanyard:client-settings', ['client-id' => 'app-a', '--min-acr' => 'high', '--apply-now' => true], ['appA'], true],
+            'a group minimum' => ['lanyard:group', ['action' => 'update', 'name' => 'devs', '--min-acr' => 'high', '--apply-now' => true], ['appA', 'appB'], true],
+            'the provider\'s minimum' => ['lanyard:apply-minimum', [], ['appA', 'appB'], false],
+        ];
     }
 
     /**
@@ -297,6 +355,21 @@ final class ApplyNowTest extends TestCase
         $this->host()->signIn($user, $acr);
 
         return array_map(fn (Client $client) => [...$this->signInTo($client), 'client' => $client], array_values($clients));
+    }
+
+    /**
+     * @param  list<array{sql: string, bindings: array<mixed>, level: int}>  $timeline
+     * @param  Closure(array{sql: string, bindings: array<mixed>, level: int}): bool  $matches
+     */
+    private function firstIndex(array $timeline, Closure $matches): int
+    {
+        foreach ($timeline as $index => $query) {
+            if ($matches($query)) {
+                return $index;
+            }
+        }
+
+        $this->fail('No such query among: '.implode("\n", array_column($timeline, 'sql')));
     }
 
     private function member(string $name): User
