@@ -38,8 +38,8 @@ function signedInAs(User $user, $test)
 }
 
 beforeEach(fn () => DB::table('sso_sessions')->insert([
-    ['sid' => 'sid-sub-alice', 'session_id' => 'a'],
-    ['sid' => 'sid-sub-bob', 'session_id' => 'b'],
+    ['sid' => 'sid-sub-alice', 'session_id' => 'a', 'created_at' => gmdate('Y-m-d H:i:s')],
+    ['sid' => 'sid-sub-bob', 'session_id' => 'b', 'created_at' => gmdate('Y-m-d H:i:s')],
 ]));
 
 it('creates a team with its creator in it', function () {
@@ -95,7 +95,7 @@ it('lets the invited person join, once', function () {
     expect($this->team->hasMember($this->bob))->toBeTrue();
 
     $carol = User::factory()->create(['sub' => 'sub-carol']);
-    DB::table('sso_sessions')->insert(['sid' => 'sid-sub-carol', 'session_id' => 'c']);
+    DB::table('sso_sessions')->insert(['sid' => 'sid-sub-carol', 'session_id' => 'c', 'created_at' => gmdate('Y-m-d H:i:s')]);
     signedInAs($carol, $this)->post("/invites/{$token}")->assertNotFound();
     expect($this->team->hasMember($carol))->toBeFalse();
 });
