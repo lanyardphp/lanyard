@@ -3,12 +3,15 @@
 namespace Lanyard\Laravel;
 
 use Closure;
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -291,6 +294,40 @@ final readonly class LaravelSessions implements HostSessions
         ));
     }
 
+    /**
+     * Whether this is one of the guard's people (lanyard.guard): the record
+     * its user provider would load, not another provider's user with the
+     * same key. An ID is unique only within one table, and the events with
+     * no guard (a password reset of any broker, Fortify's, laravel/passkeys')
+     * may be about someone of another guard. For an Eloquent provider, an
+     * instance of its model on the same connection and table; for any other,
+     * the record retrieveById() loads for that ID: the same model (is()), or
+     * an equal object, as two database providers both give GenericUser. A
+     * GenericUser is compared without its password and "remember me" token,
+     * which a reset changes before it fires. When in doubt it's not theirs,
+     * which can only leave a proof or a credential change unrecorded.
+     */
+    public function isGuards(Authenticatable $user): bool
+    {
+        $provider = $this->guard()->getProvider();
+
+        if ($provider instanceof EloquentUserProvider) {
+            $model = $provider->createModel();
+
+            // The connection by name, as a model read from the database names the default one and a new model none.
+            return $user instanceof $model && $user->getConnection()->getName() === $model->getConnection()->getName() && $user->getTable() === $model->getTable();
+        }
+
+        $found = $provider->retrieveById($user->getAuthIdentifier());
+
+        return match (true) {
+            $found === null => false,
+            $found instanceof Model && $user instanceof Model => $found->is($user),
+            $found instanceof GenericUser && $user instanceof GenericUser => self::withoutSecrets($found) == self::withoutSecrets($user),
+            default => $found == $user,
+        };
+    }
+
     /** Not ended, and seen within the Laravel session's lifetime and the minute between two marks. */
     private function whereLive(Builder $sessions, int $now): Builder
     {
@@ -315,6 +352,14 @@ final readonly class LaravelSessions implements HostSessions
         $confirmedAt = $session->get('auth.password_confirmed_at');
 
         return $confirmedAt !== null && $confirmedAt !== $session->get(self::CONFIRMATION_SEEN);
+    }
+
+    /** @return array<string, mixed> its attributes but the password and "remember me" token */
+    private static function withoutSecrets(GenericUser $user): array
+    {
+        $attributes = (fn (): array => $this->attributes)->call($user);
+
+        return array_diff_key($attributes, array_flip([$user->getAuthPasswordName(), $user->getRememberTokenName()]));
     }
 
     /** @param  list<Verification>  $proofs */

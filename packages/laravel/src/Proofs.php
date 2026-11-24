@@ -12,8 +12,10 @@ use Psr\Clock\ClockInterface;
  * counts: a second factor, a passkey. The host resolves it from the
  * container and calls it in the request that proved it, on Laravel's
  * clock. A proof lands only on this browser's live session of the person
- * it names, and only while that person is the guard's user; nothing a
- * request sends records one.
+ * it names, and only while that person is the guard's user; one for
+ * someone of another guard's provider (Fortify or laravel/passkeys on a
+ * guard of their own) is dropped, as their ID may be one of the guard's
+ * people's too. Nothing a request sends records one.
  */
 final readonly class Proofs
 {
@@ -62,6 +64,10 @@ final readonly class Proofs
      */
     public function passwordChecked(Authenticatable $user): void
     {
+        if (! $this->sessions->isGuards($user)) {
+            return;
+        }
+
         $this->session->driver()->put(self::PASSWORD_CHECKED, [
             'user' => (string) $user->getAuthIdentifier(),
             'at' => $this->clock->now()->getTimestamp(),
@@ -95,8 +101,13 @@ final readonly class Proofs
         return [$proofs, $checkedEarlier ? (int) $passwordChecked['at'] : $this->clock->now()->getTimestamp()];
     }
 
+    /** Nothing for someone who isn't one of the guard's people (LaravelSessions::isGuards()): another table's user with the same ID is someone else. */
     private function prove(Authenticatable $user, Proof $proof, bool $insteadOfPassword): void
     {
+        if (! $this->sessions->isGuards($user)) {
+            return;
+        }
+
         $session = $this->session->driver();
         $verification = new Verification($proof, $this->clock->now()->getTimestamp());
         $hostSession = $this->sessions->liveIn($session);

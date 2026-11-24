@@ -27,6 +27,8 @@ return [
     // passkeys too) record the passkey (hwk or swk) in the password's place.
     // Each package's credential changes (a password updated, two-factor or a
     // passkey added or removed) reach apps with a stream whatever these say.
+    // Both count only for users of lanyard.guard's provider: a package on a
+    // guard of another user table proves and reports nothing.
     'hooks' => [
         'fortify' => true,
         'passkeys' => true,
