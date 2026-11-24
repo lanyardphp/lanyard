@@ -31,7 +31,8 @@ class AppServiceProvider extends ServiceProvider
      * lets the visitor write, and every limit keyed by address stops
      * counting: only in local development. REMOTE_ADDR trusts whichever peer
      * connected, which is right behind one proxy the app can't be reached
-     * around.
+     * around. Why only local: docs/host-operations.md, "Which environments
+     * relax which checks".
      */
     protected function trustProxies(): void
     {

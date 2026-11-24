@@ -1,6 +1,6 @@
 # Host operations
 
-What a host that embeds Lanyard has to keep when it runs its own copies of the migrations, how to rotate `LANYARD_SECRETS`, and how to switch the app's Content Security Policy from reporting to enforcing. The [threat model](threat-model.md) says why each matters.
+What a host that embeds Lanyard has to keep when it runs its own copies of the migrations, how to rotate `LANYARD_SECRETS`, how to switch the app's Content Security Policy from reporting to enforcing, and which environments relax which checks. The [threat model](threat-model.md) says why each matters.
 
 ## Running your own copies of the migrations
 
@@ -64,3 +64,15 @@ It goes out as `Content-Security-Policy-Report-Only` first, so nothing is blocke
 1. Set `CSP_REPORT_URI` to an endpoint that collects reports (or watch the browser console), deploy, and use the app: sign in, set up and use two-factor, and the settings pages. Pages whose URL holds a one-time token send no reports, since a report carries the page's URL: the password reset link (`reset-password/{token}`), the email change links (`email-changes/{change}/confirm/{token}`, `…/revert/{token}`), the email verification link (`email/verify/{id}/{hash}`) and any other signed URL. Check those in the browser console instead.
 2. If something you rely on is reported (a CDN, analytics, an image host), add its origin in `ContentSecurityPolicy::policy()`.
 3. When the reports are clean, set `CSP_ENFORCE=true` (`app.content_security_policy.enforce`) and deploy: the same policy is sent as `Content-Security-Policy`. Run `php artisan config:cache` again if you cache config.
+
+## Which environments relax which checks
+
+Three checks are relaxed outside production, and each names its own environments on purpose: each is relaxed only where it has to be, and none of them for an `APP_ENV` a host might deploy (`production`, `staging`, anything else).
+
+| Check | Relaxed under | Why there, and not elsewhere |
+|-------|---------------|------------------------------|
+| `lanyard/connect`'s https requirement for the provider's issuer and endpoints (`HttpsRequirement`), and Lanyard's own https checks on issuers and registered URIs | `local`, `testing` | The packages' convention: a provider on plain http only runs on a developer's machine or as a fake in a test suite. Not `e2e`: that's this starter's own environment name, which no package knows, and the starter IdP doesn't install connect (the test relying party, which does, runs as `local`). |
+| The session cookie's `Secure` flag and `__Host-` name (`config/session.php`; `SESSION_SECURE_COOKIE` overrides it) | `local`, `e2e` | Both are served to a real browser over plain http (`composer dev`, the browser tests' `tests/e2e/serve.sh`), where Safari keeps no `Secure` cookie even on `localhost`. Not `testing`: Laravel's test client sends cookies whatever their flags, so PHPUnit runs with the production cookie (`StarterCookiesTest` pins it under `testing` too). |
+| A catch-all `TRUSTED_PROXIES` (`*`, `**`, a `/0` range), which otherwise stops the app booting (`AppServiceProvider::trustProxies()`) | `local` | Only a developer's machine sits behind a proxy whose hops nobody bothered to name (`tailscale serve`, Herd, Valet). The browser tests and PHPUnit have no proxy in front, so allowing it there would only hide a misconfiguration the check exists to catch. |
+
+Aligning them would mean relaxing a check where nothing needs it (a catch-all proxy under `testing`, a non-Secure cookie under PHPUnit), so they stay as they are. A host that needs plain http elsewhere sets `SESSION_SECURE_COOKIE=false` explicitly rather than reusing one of these environment names.

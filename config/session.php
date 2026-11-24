@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 // (OWASP ASVS 5.0 V3.3.1), so nothing on a sibling or parent domain, nor a
 // plain-http page, can set one that stands in for it.
 // SESSION_SECURE_COOKIE= (empty) counts as unset.
+// Why local and e2e, and not testing: docs/host-operations.md, "Which
+// environments relax which checks".
 $secure = env('SESSION_SECURE_COOKIE');
 $secure = $secure === null || $secure === ''
     ? ! in_array(env('APP_ENV', 'production'), ['local', 'e2e'], true)
