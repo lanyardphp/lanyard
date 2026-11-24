@@ -107,11 +107,21 @@ final class KeyringServiceProvider extends PackageServiceProvider
         $broker = $config->get('keyring.passwords.broker') ?? $config->get('auth.defaults.passwords');
         $brokers = self::text($config->get('auth.passwords.'.self::text($broker).'.provider') ?? $config->get('auth.defaults.provider'));
 
-        foreach (["keyring.guard's" => $keyrings, "Keyring's password broker's" => $brokers] as $what => $provider) {
+        // Each with the fix that makes it agree: Lanyard's guard follows
+        // Keyring's, and Keyring's broker follows them both.
+        $mismatches = [
+            "keyring.guard's" => [$keyrings, 'Set lanyard.guard in config/lanyard.php to Keyring\'s guard (keyring.guard).'],
+            "Keyring's password broker's" => [$brokers, sprintf(
+                'Set keyring.passwords.broker to a broker in config/auth.php whose provider is "%s", or that broker\'s provider to "%s".',
+                $lanyards, $lanyards,
+            )],
+        ];
+
+        foreach ($mismatches as $what => [$provider, $fix]) {
             if ($config->get("auth.providers.{$provider}") !== $config->get("auth.providers.{$lanyards}")) {
                 throw new LogicException(sprintf(
-                    'lanyard/keyring needs Keyring\'s guard, its password broker and Lanyard\'s guard on one user provider, and %s ("%s") isn\'t lanyard.guard\'s ("%s"). Set lanyard.guard in config/lanyard.php to Keyring\'s guard.',
-                    $what, $provider, $lanyards,
+                    'lanyard/keyring needs Keyring\'s guard, its password broker and Lanyard\'s guard on one user provider, and %s ("%s") isn\'t lanyard.guard\'s ("%s"). %s',
+                    $what, $provider, $lanyards, $fix,
                 ));
             }
         }

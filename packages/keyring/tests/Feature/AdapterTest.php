@@ -304,7 +304,7 @@ final class AdapterTest extends TestCase
         config(['lanyard.guard' => 'staff']);
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('keyring.guard\'s ("users") isn\'t lanyard.guard\'s ("staff")');
+        $this->expectExceptionMessage('keyring.guard\'s ("users") isn\'t lanyard.guard\'s ("staff"). Set lanyard.guard in config/lanyard.php to Keyring\'s guard (keyring.guard).');
 
         (new KeyringServiceProvider($this->app))->packageBooted();
     }
@@ -315,7 +315,8 @@ final class AdapterTest extends TestCase
         config(['keyring.passwords.broker' => 'staff']);
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('Keyring\'s password broker\'s ("staff") isn\'t lanyard.guard\'s ("users")');
+        // Setting lanyard.guard wouldn't help: Keyring's guard is on "users" too.
+        $this->expectExceptionMessage('Keyring\'s password broker\'s ("staff") isn\'t lanyard.guard\'s ("users"). Set keyring.passwords.broker to a broker in config/auth.php whose provider is "users", or that broker\'s provider to "users".');
 
         (new KeyringServiceProvider($this->app))->packageBooted();
     }
