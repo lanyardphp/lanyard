@@ -15,6 +15,7 @@ use Lanyard\Access\Models\ClientClaimGroup;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Assurance\DeclaredLevel;
+use Lanyard\Clients\Clients;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
 
@@ -118,7 +119,7 @@ final readonly class Groups
 
     /**
      * The change, in a transaction that locks the clients the group is
-     * assigned to before it reads anything (Removals::lockFirst()), then the
+     * assigned to before it reads anything (Clients::lockForUpdate()), then the
      * group, which an assignment of the group waits for (Assignments), given
      * those clients read again under the locks. They're found before the
      * transaction; when another was assigned to the group in between, the
@@ -138,7 +139,7 @@ final readonly class Groups
         for ($attempt = 1; ; $attempt++) {
             $missed = null;
             $result = $this->db->transaction(function () use ($group, $change, $clients, $attempt, &$missed) {
-                $this->removals->lockFirst(...$clients);
+                Clients::lockForUpdate(...$clients->modelKeys());
                 // Then the group, after its clients, the order an assignment
                 // of it takes the two (Assignments): none can commit after
                 // the read below until this does.

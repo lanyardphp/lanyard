@@ -187,7 +187,7 @@ final class ApplyNowTest extends TestCase
         foreach (array_map(fn (string $app) => $this->{$app}, $apps) as $client) {
             $read = $this->firstIndex($timeline, fn (array $query) => str_contains($query['sql'], 'from lanyard_grants where client_id = ?') && in_array($client->id, $query['bindings'], true));
             $revoked = $this->firstIndex($timeline, fn (array $query) => str_starts_with($query['sql'], 'update lanyard_access_tokens') && in_array($client->id, $query['bindings'], true));
-            $locked = $this->firstIndex($timeline, fn (array $query) => $query['level'] > $outside && $isLock($query) && str_contains($query['sql'], 'where lanyard_clients.id = ?') && $query['bindings'] === [$client->id]);
+            $locked = $this->firstIndex($timeline, fn (array $query) => $query['level'] > $outside && $isLock($query) && str_contains($query['sql'], 'where id in (?)') && $query['bindings'] === [$client->id]);
             $this->assertTrue($locked < $read && $read < $revoked, "{$command} locks {$client->name}, in a transaction, before it reads who to sign out of it and revokes their tokens.");
         }
     }

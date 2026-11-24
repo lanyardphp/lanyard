@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\Group;
+use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
 use Lanyard\Support\UtcDateTime;
 
@@ -42,7 +43,7 @@ final readonly class Assignments
     public function setAccess(Client $client, ClientAccess $access, ?string $actorId): array
     {
         return $this->db->transaction(function () use ($client, $access, $actorId) {
-            $this->removals->lockFirst($client);
+            Clients::lockForUpdate($client->id);
             $closing = $this->access->isOpenToEveryone($client) && $access === ClientAccess::Assigned;
             $this->changeAccess($client, $access, $actorId);
 
@@ -66,7 +67,7 @@ final readonly class Assignments
         $wanted = $this->groups->allNamed(array_values(array_unique($groups)));
 
         return $this->db->transaction(function () use ($client, $wanted, $actorId) {
-            $this->removals->lockFirst($client);
+            Clients::lockForUpdate($client->id);
             $wasOpen = $this->access->isOpenToEveryone($client);
             $this->changeAccess($client, ClientAccess::Assigned, $actorId);
 
@@ -103,7 +104,7 @@ final readonly class Assignments
         $expiresAt = $this->expiries->parse($expires);
 
         $this->db->transaction(function () use ($client, $group, $expiresAt, $actorId) {
-            $this->removals->lockFirst($client);
+            Clients::lockForUpdate($client->id);
             $this->assignGroupTo($client, $group, $expiresAt, $actorId);
         });
     }
@@ -151,7 +152,7 @@ final readonly class Assignments
         $group = $this->groups->named($group);
 
         return $this->db->transaction(function () use ($client, $group, $actorId) {
-            $this->removals->lockFirst($client);
+            Clients::lockForUpdate($client->id);
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'group_id' => $group->id]);
 
             if ($assignment === null) {
@@ -182,7 +183,7 @@ final readonly class Assignments
         $userId = $this->logins->userIdOf($login);
 
         return $this->db->transaction(function () use ($client, $userId, $actorId) {
-            $this->removals->lockFirst($client);
+            Clients::lockForUpdate($client->id);
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'user_id' => $userId]);
 
             if ($assignment === null) {

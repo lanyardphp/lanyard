@@ -381,6 +381,18 @@ final class ClientsTest extends TestCase
         $this->assertSame(['openid', 'email'], app(ClientRegistrations::class)->make(name: 'other', redirectUris: ['https://other.example/callback'])->scopes);
     }
 
+    public function test_clients_are_locked_by_id_and_a_shared_read_leaves_out_revoked_ones(): void
+    {
+        $b = $this->register(self::OLD_SECRET, 'bbbbbbbb-0000-4000-8000-000000000000');
+        $a = $this->register(self::OLD_SECRET, 'aaaaaaaa-0000-4000-8000-000000000000');
+        $b->forceFill(['revoked' => true])->save();
+
+        $this->assertSame([$a->id, $b->id], Clients::lockForUpdate($b->id, $a->id)->keys()->all());
+        $this->assertSame([$a->id], Clients::sharedLocked($b->id, $a->id)->keys()->all());
+        $this->assertTrue(Clients::lockForUpdate()->isEmpty());
+        $this->assertTrue(Clients::sharedLocked()->isEmpty());
+    }
+
     protected function withoutTheProfileScope(Application $app): void
     {
         $app['config']->set('lanyard.scopes', ['openid' => 'Sign you in', 'email' => 'See your email address']);
