@@ -26,14 +26,14 @@ final readonly class ClientRepository implements ClientRepositoryInterface
 
     public function getClientEntity(string $clientIdentifier): ?ClientEntityInterface
     {
-        $client = $this->clients->find($clientIdentifier);
+        $client = $this->clients->findFor($this->request, $clientIdentifier);
 
         return $client === null ? null : new ClientEntity($client);
     }
 
     public function validateClient(string $clientIdentifier, #[SensitiveParameter] ?string $clientSecret, ?string $grantType): bool
     {
-        $client = $this->clients->find($clientIdentifier);
+        $client = $this->clients->findFor($this->request, $clientIdentifier);
 
         if ($client === null || $clientSecret === null || $clientSecret === '' || ($grantType !== null && ! $client->handlesGrant($grantType)) || ! $this->clients->authenticates($client, $clientSecret)) {
             return false;

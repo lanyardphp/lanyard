@@ -276,10 +276,11 @@ final class LanyardServiceProvider extends PackageServiceProvider
             $router->post('introspect', IntrospectionController::class)->name('introspect');
 
             // In the browser, with the host's session. A request naming a
-            // metadata document to fetch counts against its address.
+            // metadata document to fetch counts against its address
+            // (Clients::findFor()); past that, the middleware shows a page saying so.
             $router->get('authorize', AuthorizeController::class)->middleware([AnswerSilentRequests::class, ...$browser, ThrottleMetadataDocumentFetches::class])->name('authorize');
             $router->get('logout', [EndSessionController::class, 'logOut'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout');
-            $router->post('logout/confirm', [EndSessionController::class, 'confirm'])->middleware($browser)->name('logout.confirm');
+            $router->post('logout/confirm', [EndSessionController::class, 'confirm'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout.confirm');
             $router->post('access-requests', AccessRequestController::class)->middleware($browser)->name('access-requests');
             $router->post('consent', ConsentController::class)->middleware($browser)->name('consent');
             $router->post('agents/revoke', AgentRevocationController::class)->middleware($browser)->name('agents.revoke');

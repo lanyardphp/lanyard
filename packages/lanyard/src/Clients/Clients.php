@@ -6,6 +6,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -41,18 +42,37 @@ class Clients
         private readonly Resources $resources,
         private readonly MetadataDocuments $metadataDocuments,
         private readonly Streams $streams,
+        private readonly MetadataDocumentFetches $fetches,
     ) {}
 
     /**
      * The client with this ID, unless it's revoked: one an operator
      * registered, or one known by its metadata document (fromMetadataDocument()).
+     * For a caller that has authenticated, or runs outside a request; one
+     * that hasn't asks findFor().
      */
     public function find(string $id): ?Client
+    {
+        return $this->resolve($id, null);
+    }
+
+    /**
+     * The client a request that hasn't authenticated names, as find()
+     * finds it, except that a metadata document it makes the IdP fetch
+     * counts against its address (MetadataDocumentFetches), and past that
+     * limit nothing is fetched: null, as for a fetch that fails.
+     */
+    public function findFor(Request $request, string $id): ?Client
+    {
+        return $this->resolve($id, $request);
+    }
+
+    private function resolve(string $id, ?Request $counted): ?Client
     {
         $client = Client::query()->whereKey($id)->first();
 
         if ($client === null || $client->metadata_document) {
-            return $this->fromMetadataDocument($id, $client);
+            return $this->fromMetadataDocument($id, $client, $counted);
         }
 
         return $client->revoked ? null : $client;
@@ -61,7 +81,8 @@ class Clients
     /**
      * Whether find() would fetch the client's metadata document now: an
      * allowed URL that isn't stored, or whose document's lifetime has run
-     * out. What ThrottleMetadataDocumentFetches counts at the browser endpoints.
+     * out. What findFor() counts, and ThrottleMetadataDocumentFetches
+     * checks the address's limit for at the browser endpoints.
      */
     public function fetchesOnFind(string $id): bool
     {
@@ -312,11 +333,12 @@ class Clients
      * and with refresh tokens while its document lists the grant
      * (grantRefreshTokens(), so dropping it revokes them; no operator sets
      * either). Null while the feature is off or its host isn't allowed, once it
-     * is revoked, and when the fetch fails, which the next call tries again. An
+     * is revoked, when the fetch fails, which the next call tries again, and
+     * when the request it's counted against is over its limit (findFor()). An
      * ID that matches a stored one only without regard to case (MySQL's
      * collation) isn't that client.
      */
-    private function fromMetadataDocument(string $id, ?Client $stored): ?Client
+    private function fromMetadataDocument(string $id, ?Client $stored, ?Request $counted): ?Client
     {
         if (! $this->mayFetch($id, $stored)) {
             return null;
@@ -324,6 +346,10 @@ class Clients
 
         if ($this->isKept($stored)) {
             return $stored;
+        }
+
+        if ($counted !== null && ! $this->fetches->take($counted)) {
+            return null;
         }
 
         $document = $this->metadataDocuments->fetch($id);

@@ -13,6 +13,7 @@ use Lanyard\Clients\MetadataDocuments;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
+use Lanyard\Signing\Tokens;
 use Lanyard\Support\Base64Url;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
@@ -585,6 +586,37 @@ final class MetadataDocumentsTest extends TestCase
         $this->travel(60)->seconds();
         $this->get(route('lanyard.logout', ['client_id' => 'https://agent.example/six.json']))->assertRedirect();
         Http::assertSentCount(4);
+    }
+
+    /**
+     * The fetch is counted where it happens, so every way a request that
+     * hasn't authenticated names a client is held to its address's limit:
+     * logout's confirmation form, a JSON body on GET logout, a hint naming
+     * a client whose document has run out, the token and revocation
+     * endpoints. Code outside a request (a command) isn't counted.
+     */
+    public function test_every_fetch_a_request_that_hasnt_authenticated_makes_counts_against_its_address_however_it_names_the_client(): void
+    {
+        config(['lanyard.rate_limits.metadata_document_fetches_per_address_per_minute' => 2]);
+        $this->serve(self::document());
+        $this->assertNotNull($this->find());
+        $hint = app(Tokens::class)->idToken(self::URL, 'a-sub', 'a-sid', [], ['acr' => '1', 'amr' => ['pwd'], 'auth_time' => time()]);
+        $this->travel(self::MAXIMUM + 1)->seconds();
+        Http::fake(['*' => Http::response('', 404)]);
+
+        $this->post(route('lanyard.logout.confirm'), ['client_id' => 'https://agent.example/confirm-1.json'])->assertRedirect();
+        $this->call('GET', route('lanyard.logout'), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['client_id' => 'https://agent.example/json-1.json'], JSON_THROW_ON_ERROR))->assertRedirect();
+        Http::assertSentCount(2);
+
+        $this->post(route('lanyard.logout.confirm'), ['client_id' => 'https://agent.example/confirm-2.json'])->assertTooManyRequests()->assertViewIs('lanyard::error');
+        $this->call('GET', route('lanyard.logout'), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['client_id' => 'https://agent.example/json-2.json'], JSON_THROW_ON_ERROR))->assertTooManyRequests();
+        $this->get(route('lanyard.logout', ['id_token_hint' => $hint]))->assertRedirect();
+        $this->post(route('lanyard.token'), $this->redemption('https://agent.example/token.json'))->assertUnauthorized();
+        $this->post(route('lanyard.revoke'), ['token' => 'a-token', 'client_id' => 'https://agent.example/revoke.json'])->assertUnauthorized();
+        Http::assertSentCount(2);
+
+        $this->assertNull(app(Clients::class)->find('https://agent.example/command.json'));
+        Http::assertSentCount(3);
     }
 
     public function test_introspection_never_fetches_a_document_a_public_client_cant_introspect(): void
