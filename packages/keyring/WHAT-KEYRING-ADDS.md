@@ -145,7 +145,7 @@ A change to a group or a client as a whole (a group created, a minimum level set
 
 A `login_hint` finds the account by Keyring's username attribute on Keyring, normalised the way Keyring normalises it at sign in (`AdapterTest::test_a_login_finds_the_person_as_keyring_does_at_sign_in`). On plain Laravel it's Lanyard's default, the guard's user provider by its credentials.
 
-On Keyring, Keyring's guard (`keyring.guard`) and Lanyard's (`lanyard.guard`) must share one user provider, since Keyring's sessions and credential changes name people by an ID that Lanyard looks up through its own guard: the adapter refuses to boot when they don't.
+On Keyring, Keyring's guard (`keyring.guard`), its password broker (`keyring.passwords.broker`) and Lanyard's guard (`lanyard.guard`) must share one user provider (compared by its config, a missing name being Laravel's default), since Keyring's sessions and credential changes name people by an ID that Lanyard looks up through its own guard: the adapter refuses to boot when they don't.
 
 ## Where Keyring's API stops
 

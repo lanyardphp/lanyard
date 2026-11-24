@@ -90,23 +90,39 @@ final class KeyringServiceProvider extends PackageServiceProvider
     }
 
     /**
-     * Keyring's guard (keyring.guard) and Lanyard's (lanyard.guard) on one
+     * Keyring's guard (keyring.guard), its reset broker
+     * (keyring.passwords.broker) and Lanyard's guard (lanyard.guard) on one
      * user provider: Keyring's sessions, sign outs and credential changes
      * name people by their ID among Keyring's users, and Lanyard finds them
      * by that ID through its own guard, so two tables would make one
-     * person's events another's.
+     * person's events another's. Names are resolved as Laravel's auth
+     * manager resolves them (a null or missing one is the default), and the
+     * providers compared by their config, so one provider under two names
+     * is one.
      */
     private function requireOneUserProvider(Repository $config): void
     {
-        $keyrings = $config->get('auth.guards.'.$config->get('keyring.guard').'.provider');
-        $lanyards = $config->get('auth.guards.'.$config->get('lanyard.guard').'.provider');
+        $lanyards = $this->guardsProvider($config, $config->get('lanyard.guard'));
+        $keyrings = $this->guardsProvider($config, $config->get('keyring.guard'));
+        $broker = $config->get('keyring.passwords.broker') ?? $config->get('auth.defaults.passwords');
+        $brokers = self::text($config->get('auth.passwords.'.self::text($broker).'.provider') ?? $config->get('auth.defaults.provider'));
 
-        if ($keyrings !== $lanyards) {
-            throw new LogicException(sprintf(
-                'lanyard/keyring needs Keyring\'s guard and Lanyard\'s on one user provider, and keyring.guard ("%s") uses "%s" while lanyard.guard ("%s") uses "%s". Set lanyard.guard in config/lanyard.php to Keyring\'s guard.',
-                self::text($config->get('keyring.guard')), self::text($keyrings), self::text($config->get('lanyard.guard')), self::text($lanyards),
-            ));
+        foreach (["keyring.guard's" => $keyrings, "Keyring's password broker's" => $brokers] as $what => $provider) {
+            if ($config->get("auth.providers.{$provider}") !== $config->get("auth.providers.{$lanyards}")) {
+                throw new LogicException(sprintf(
+                    'lanyard/keyring needs Keyring\'s guard, its password broker and Lanyard\'s guard on one user provider, and %s ("%s") isn\'t lanyard.guard\'s ("%s"). Set lanyard.guard in config/lanyard.php to Keyring\'s guard.',
+                    $what, $provider, $lanyards,
+                ));
+            }
         }
+    }
+
+    /** The provider's name, as AuthManager finds a guard's: a null guard is the default, and a guard without one has the default provider. */
+    private function guardsProvider(Repository $config, mixed $guard): string
+    {
+        $guard ??= $config->get('auth.defaults.guard');
+
+        return self::text($config->get('auth.guards.'.self::text($guard).'.provider') ?? $config->get('auth.defaults.provider'));
     }
 
     private static function text(mixed $value): string

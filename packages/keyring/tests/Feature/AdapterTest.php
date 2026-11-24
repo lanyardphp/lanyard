@@ -27,6 +27,7 @@ use Lanyard\Keyring\KeyringServiceProvider;
 use Lanyard\Keyring\KeyringSessions;
 use Lanyard\Keyring\Listeners\EndIdpSessions;
 use Lanyard\Keyring\Listeners\RecordInSecurityLog;
+use Lanyard\Keyring\Tests\Fixtures\Staff;
 use Lanyard\Keyring\Tests\Fixtures\User;
 use Lanyard\Keyring\Tests\TestCase;
 use Lanyard\LanyardServiceProvider;
@@ -299,16 +300,53 @@ final class AdapterTest extends TestCase
     /** Keyring's credential changes and sessions name people by ID among Keyring's users, so Lanyard's guard has to find them in the same table. */
     public function test_keyrings_guard_and_lanyards_must_share_one_user_provider(): void
     {
-        config(['auth.providers.staff' => ['driver' => 'eloquent', 'model' => User::class], 'auth.guards.staff' => ['driver' => 'session', 'provider' => 'staff']]);
-        config(['auth.guards.keyring' => ['driver' => 'session', 'provider' => 'users'], 'keyring.guard' => 'keyring']);
-
-        (new KeyringServiceProvider($this->app))->packageBooted();
-
+        config(['auth.providers.staff' => ['driver' => 'eloquent', 'model' => Staff::class], 'auth.guards.staff' => ['driver' => 'session', 'provider' => 'staff']]);
         config(['lanyard.guard' => 'staff']);
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('keyring.guard ("keyring") uses "users" while lanyard.guard ("staff") uses "staff"');
+        $this->expectExceptionMessage('keyring.guard\'s ("users") isn\'t lanyard.guard\'s ("staff")');
 
         (new KeyringServiceProvider($this->app))->packageBooted();
+    }
+
+    public function test_keyrings_password_broker_must_be_on_lanyards_user_provider_too(): void
+    {
+        config(['auth.providers.staff' => ['driver' => 'eloquent', 'model' => Staff::class], 'auth.passwords.staff' => ['provider' => 'staff', 'table' => 'password_reset_tokens']]);
+        config(['keyring.passwords.broker' => 'staff']);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Keyring\'s password broker\'s ("staff") isn\'t lanyard.guard\'s ("users")');
+
+        (new KeyringServiceProvider($this->app))->packageBooted();
+    }
+
+    /**
+     * Names resolved as Laravel's auth manager resolves them, and providers
+     * compared by their config: a guard without a provider (the default
+     * one), the same provider under two names, and lanyard.guard null (the
+     * default guard) all share one.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    #[DataProvider('oneUserProvider')]
+    public function test_one_user_provider_however_its_named_boots(array $config): void
+    {
+        config($config);
+
+        (new KeyringServiceProvider($this->app))->packageBooted();
+
+        $this->assertTrue($this->app->isBooted());
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function oneUserProvider(): array
+    {
+        $users = ['driver' => 'eloquent', 'model' => User::class];
+
+        return [
+            'a guard with no provider' => [['auth.defaults.provider' => 'users', 'auth.guards.keyring' => ['driver' => 'session'], 'keyring.guard' => 'keyring']],
+            'the same provider under two names' => [['auth.providers.people' => $users, 'auth.providers.users' => $users, 'auth.guards.keyring' => ['driver' => 'session', 'provider' => 'people'], 'keyring.guard' => 'keyring']],
+            'lanyard.guard null' => [['lanyard.guard' => null]],
+        ];
     }
 }
