@@ -2,6 +2,8 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Support\Facades\Event;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Clients\ClientRegistrations;
@@ -60,6 +62,59 @@ final class RateLimitTest extends TestCase
         Event::assertDispatched(TokenIssued::class, fn (TokenIssued $event) => $event->grantType === 'client_credentials');
         $this->post(route('lanyard.token'), $right)->assertOk();
         $this->post(route('lanyard.token'), $right)->assertTooManyRequests();
+    }
+
+    /**
+     * A form is a form in any case and with any parameters, multipart too;
+     * a body without a type, or with one Laravel's isJson() reads as JSON
+     * (a parameter containing /json), isn't.
+     */
+    public function test_the_token_endpoint_tells_a_form_by_its_type_as_php_parses_it_and_refuses_what_laravel_reads_as_json(): void
+    {
+        $app = $this->registerApp('app', clientCredentials: true);
+        $body = ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app')];
+        $send = fn (string $type) => $this->call('POST', route('lanyard.token'), $body, server: ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json']);
+
+        foreach (['application/x-www-form-urlencoded; charset=UTF-8', 'Application/X-WWW-Form-Urlencoded', 'multipart/form-data; boundary=a-boundary'] as $type) {
+            $send($type)->assertOk()->assertJsonStructure(['access_token']);
+        }
+
+        foreach (['', 'text/plain', 'application/x-www-form-urlencoded; x=/json'] as $type) {
+            $send($type)->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertJsonMissingPath('access_token');
+        }
+    }
+
+    /** Revocation and introspection read the client's credentials from a form only: under a JSON type Laravel's request bag is the JSON. */
+    public function test_revocation_and_introspection_refuse_a_body_that_isnt_a_form(): void
+    {
+        $app = $this->registerApp('app', clientCredentials: true);
+        $credentials = ['client_id' => $app->id, 'client_secret' => $this->secretOf('app')];
+        $json = fn (string $route) => $this->call('POST', route($route), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode(['token' => 'a-token', ...$credentials], JSON_THROW_ON_ERROR));
+
+        $json('lanyard.revoke')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
+        $json('lanyard.introspect')->assertUnauthorized()->assertJson(['error' => 'invalid_client']);
+
+        $this->post(route('lanyard.revoke'), ['token' => 'a-token', ...$credentials])->assertOk();
+        $this->post(route('lanyard.introspect'), ['token' => 'a-token', ...$credentials])->assertOk()->assertJson(['active' => false]);
+    }
+
+    /**
+     * The client the limits name is the one league reads: client_id
+     * trimmed, and an empty one taken as absent (then HTTP Basic), even on
+     * a host without TrimStrings and ConvertEmptyStringsToNull.
+     */
+    public function test_a_padded_or_empty_client_id_is_held_to_the_clients_limit_without_the_hosts_input_middleware(): void
+    {
+        $this->withoutMiddleware([TrimStrings::class, ConvertEmptyStringsToNull::class]);
+        config(['lanyard.rate_limits.token_per_minute' => 2]);
+        $id = $this->registerApp('app', clientCredentials: true)->id;
+        $body = ['grant_type' => 'client_credentials', 'client_id' => $id, 'client_secret' => $this->secretOf('app')];
+
+        $this->post(route('lanyard.token'), $body)->assertOk();
+        $this->post(route('lanyard.token'), $body)->assertOk();
+
+        $this->post(route('lanyard.token'), [...$body, 'client_id' => " {$id} "])->assertTooManyRequests();
+        $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => ''], ['Authorization' => 'Basic '.base64_encode("{$id}:".$this->secretOf('app'))])->assertTooManyRequests();
     }
 
     public function test_userinfo_is_limited_per_access_token(): void

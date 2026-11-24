@@ -138,8 +138,9 @@ return [
         'signals_per_address_per_minute' => 120,
         'signals_per_sender_per_minute' => 60,
         'introspection_per_minute' => 600,
-        // Requests at authorize and logout that make the IdP fetch a
-        // client's metadata document (an unknown or expired one), per address.
+        // Fetches of a client's metadata document (an unknown or expired
+        // one) that requests which haven't authenticated make, wherever they
+        // name it (authorize, logout, token, revocation), per address.
         'metadata_document_fetches_per_address_per_minute' => 30,
     ],
 

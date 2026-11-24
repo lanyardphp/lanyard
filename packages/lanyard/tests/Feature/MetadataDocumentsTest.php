@@ -593,7 +593,8 @@ final class MetadataDocumentsTest extends TestCase
      * hasn't authenticated names a client is held to its address's limit:
      * logout's confirmation form, a JSON body on GET logout, a hint naming
      * a client whose document has run out, the token and revocation
-     * endpoints. Code outside a request (a command) isn't counted.
+     * endpoints (which answer 429 past it). Code outside a request (a
+     * command) isn't counted.
      */
     public function test_every_fetch_a_request_that_hasnt_authenticated_makes_counts_against_its_address_however_it_names_the_client(): void
     {
@@ -611,8 +612,9 @@ final class MetadataDocumentsTest extends TestCase
         $this->post(route('lanyard.logout.confirm'), ['client_id' => 'https://agent.example/confirm-2.json'])->assertTooManyRequests()->assertViewIs('lanyard::error');
         $this->call('GET', route('lanyard.logout'), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['client_id' => 'https://agent.example/json-2.json'], JSON_THROW_ON_ERROR))->assertTooManyRequests();
         $this->get(route('lanyard.logout', ['id_token_hint' => $hint]))->assertRedirect();
-        $this->post(route('lanyard.token'), $this->redemption('https://agent.example/token.json'))->assertUnauthorized();
-        $this->post(route('lanyard.revoke'), ['token' => 'a-token', 'client_id' => 'https://agent.example/revoke.json'])->assertUnauthorized();
+        // 429, not invalid_client: a client behind a shared address would take that as its own failure.
+        $this->post(route('lanyard.token'), $this->redemption('https://agent.example/token.json'))->assertTooManyRequests()->assertHeader('Retry-After')->assertJson(['error' => 'invalid_request']);
+        $this->post(route('lanyard.revoke'), ['token' => 'a-token', 'client_id' => 'https://agent.example/revoke.json'])->assertTooManyRequests()->assertHeader('Retry-After');
         Http::assertSentCount(2);
 
         $this->assertNull(app(Clients::class)->find('https://agent.example/command.json'));

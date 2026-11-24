@@ -83,7 +83,7 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
         $codeId = $this->request->attributes->get(AuthCodeRepository::REDEEMING);
 
         if (! is_string($codeId)) {
-            if ($requested !== [] && $this->request->input('grant_type') === 'client_credentials') {
+            if ($requested !== [] && $this->request->request->get('grant_type') === 'client_credentials') {
                 throw self::invalidTarget('A client\'s own token is for this provider only: leave resource out.');
             }
 
