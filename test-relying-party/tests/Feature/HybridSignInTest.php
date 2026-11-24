@@ -46,7 +46,7 @@ function theIdpAnswers($test, array $query, array $claims = [])
     ];
     $test->idp->userinfo = ['sub' => $claims['sub'] ?? 'pairwise-sub-1', ...array_intersect_key($claims, array_flip(['email', 'email_verified', 'name']))];
 
-    return $test->get('/auth/callback?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => FakeIdp::ISSUER]));
+    return $test->get($query['redirect_uri'].'?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => FakeIdp::ISSUER]));
 }
 
 /** Signs a password user in through the app's own login and confirms the password, as the link routes want. */
