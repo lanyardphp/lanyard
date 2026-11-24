@@ -106,17 +106,8 @@ class OidcClient
     /** An endpoint the discovery document names: https outside local and testing, as the issuer is. */
     public function endpoint(string $name): string
     {
-        $url = $this->discovery()[$name] ?? null;
-
-        if (! is_string($url) || $url === '') {
-            throw new ProviderUnavailable("The identity provider has no {$name}.");
-        }
-
-        if (! $this->https->allows($url)) {
-            throw new ProviderUnavailable("The identity provider's {$name} isn't https.");
-        }
-
-        return $url;
+        return $this->httpsUrl($this->discovery()[$name] ?? null, "The identity provider's {$name}")
+            ?? throw new ProviderUnavailable("The identity provider has no {$name}.");
     }
 
     /**
@@ -130,14 +121,28 @@ class OidcClient
     {
         $url = $this->discovery()['end_session_endpoint'] ?? null;
 
+        try {
+            return $this->httpsUrl($url, "The identity provider's end_session_endpoint");
+        } catch (ProviderUnavailable) {
+            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name]);
+
+            return null;
+        }
+    }
+
+    /**
+     * A URL a provider's document names: null when it names none (anything
+     * but a non-empty string), and ProviderUnavailable, about $what, when
+     * it isn't https outside local and testing.
+     */
+    private function httpsUrl(mixed $url, string $what): ?string
+    {
         if (! is_string($url) || $url === '') {
             return null;
         }
 
         if (! $this->https->allows($url)) {
-            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name]);
-
-            return null;
+            throw new ProviderUnavailable("{$what} isn't https.");
         }
 
         return $url;
@@ -172,12 +177,8 @@ class OidcClient
             throw new ProviderUnavailable('The SSF configuration names a different issuer.');
         }
 
-        if (! is_string($document['jwks_uri'] ?? null) || $document['jwks_uri'] === '') {
+        if ($this->httpsUrl($document['jwks_uri'] ?? null, 'The SSF configuration\'s jwks_uri') === null) {
             throw new ProviderUnavailable('The SSF configuration has no jwks_uri.');
-        }
-
-        if (! $this->https->allows($document['jwks_uri'])) {
-            throw new ProviderUnavailable('The SSF configuration\'s jwks_uri isn\'t https.');
         }
 
         $cache->put($this->cacheKey('ssf-configuration'), $document, $this->provider->cacheTtl);
