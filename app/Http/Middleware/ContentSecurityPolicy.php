@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\View\View;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -25,8 +26,10 @@ use Symfony\Component\HttpFoundation\Response;
  * report URI: a report's document-uri is the page's URL, so a one-time
  * token in it (a password reset's, an email change's, a signed URL's
  * signature, or any a later route carries under another name) would go to
- * the collector too. Lanyard's own pages carry their own, stricter policy
- * and don't get this one.
+ * the collector too. An Inertia visit keeps the policy of the page first
+ * loaded, so a visit to such a page loads it in full instead
+ * (wouldKeepReportingFrom()). Lanyard's own pages carry their own, stricter
+ * policy and don't get this one.
  *
  * Not form-action: browsers hold a form's redirect to it too, and signing in
  * redirects on to a client's authorize request. Not frame-ancestors either:
@@ -40,6 +43,10 @@ class ContentSecurityPolicy
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($this->wouldKeepReportingFrom($request)) {
+            return Inertia::location($request->fullUrl());
+        }
+
         $nonce = Vite::useCspNonce();
 
         $response = $next($request);
@@ -50,6 +57,23 @@ class ContentSecurityPolicy
         }
 
         return $response;
+    }
+
+    /**
+     * An Inertia visit (X-Inertia, GET, a redirect it follows included) to a
+     * page that may send no reports, while reports go somewhere: the browser
+     * keeps the policy of the page it first loaded, report-uri and all, and
+     * would report from this one's URL. Answered with a full page load
+     * instead (409 with X-Inertia-Location), which gets this page's own
+     * policy, before the page's controller runs.
+     */
+    private function wouldKeepReportingFrom(Request $request): bool
+    {
+        $reportUri = config('app.content_security_policy.report_uri');
+
+        return $request->isMethod('GET') && $request->header('X-Inertia') !== null
+            && is_string($reportUri) && $reportUri !== ''
+            && $this->reportUriFor($request) === null;
     }
 
     /** The full page Inertia answers a first visit with, not its JSON for a visit after that. */

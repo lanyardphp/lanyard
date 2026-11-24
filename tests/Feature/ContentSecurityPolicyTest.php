@@ -84,6 +84,20 @@ class ContentSecurityPolicyTest extends TestCase
         }
     }
 
+    /** A visit keeps the policy of the page first loaded: one to a page that may send no reports loads it in full, to get its own. */
+    public function test_an_inertia_visit_to_a_page_that_sends_no_reports_loads_it_in_full()
+    {
+        config(['app.content_security_policy.report_uri' => 'https://csp-reports.example/']);
+        $reset = route('password.reset', ['token' => 'a-token', 'email' => 'nora@example.com']);
+
+        $this->get($reset, ['X-Inertia' => 'true'])->assertStatus(409)->assertHeader('X-Inertia-Location', $reset);
+        $this->get(route('login', ['code' => 'a-code']), ['X-Inertia' => 'true'])->assertStatus(409);
+        $this->get(route('login'), ['X-Inertia' => 'true'])->assertOk()->assertHeader('X-Inertia', 'true');
+
+        config(['app.content_security_policy.report_uri' => null]);
+        $this->get($reset, ['X-Inertia' => 'true'])->assertOk()->assertHeader('X-Inertia', 'true');
+    }
+
     /** CSP_ENFORCE reads as PHP's booleans do: no and off are false, not a non-empty string that casts to true. */
     public function test_csp_enforce_reads_no_and_off_as_false()
     {
