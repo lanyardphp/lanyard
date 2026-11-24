@@ -34,6 +34,8 @@ Three are expression indexes, raw SQL in the migrations (SQLite, PostgreSQL and 
 
 **The adapters and the connector.** `lanyard/laravel` (`lanyard-laravel.run_migrations`, `--tag=lanyard-laravel-migrations`) keys `lanyard_host_sessions` by `handle_hash`, its primary key. `lanyard/connect` (`lanyard-connect.run_migrations`, `--tag=lanyard-connect-migrations`) keeps `sso_sessions.session_id`, `sso_identities (issuer, sub)` and `sso_identities (issuer, user_id)` unique.
 
+**Picking up changes made in place.** Before 1.0, a release may change a column or an index inside a create migration itself rather than in a migration of its own (the UTC `dateTime` columns and the new unique indexes in this one; each `UPGRADING.md` lists them). Your published copies don't change with the package, and a copy that already ran doesn't run again. So with `lanyard.run_migrations`, `lanyard-laravel.run_migrations` or `lanyard-connect.run_migrations` false, publish again with `--force` (`php artisan vendor:publish --tag=lanyard-migrations --force`, and the adapter's or connector's tag), which overwrites your copies, then diff them against what you had (`git diff`), put your own changes back, and change a database that's already built to match with a migration of your own.
+
 ## Rotating `LANYARD_SECRETS`
 
 `LANYARD_SECRETS` is a comma-separated list of `id:base64-secret`, the current one first, each at least 32 random bytes (`openssl rand -base64 32`), never `APP_KEY`. Everything made with a secret starts with its ID and a `~`, and any listed secret is accepted, so an old one keeps working while it stays in the list.
