@@ -94,7 +94,7 @@ final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInt
             'chain_id' => Str::random(40),
             'scopes' => AuthCodeRepository::scopeNames($accessToken->getScopes()),
             'acr' => $context['acr'],
-            'context' => $this->tokens->seal($context),
+            'context' => $this->tokens->seal($context, $this->codes->levelOf($codeId)),
             'idp_session_id' => $context['session'],
             'resource' => AccessToken::query()->whereKey($accessToken->getIdentifier())->value('resource'),
         ];

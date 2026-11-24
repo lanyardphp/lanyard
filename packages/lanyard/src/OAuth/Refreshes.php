@@ -133,7 +133,8 @@ final readonly class Refreshes
      * Whatever changed since the sign in the chain began, without waiting
      * for the sweep: the person is gone or may no longer use the client, or
      * a minimum level there (the provider's, the client's, a group's) is now
-     * above the one the chain was issued at; for a chain bound to a
+     * above the level the session met when the chain began
+     * (RefreshTokens::levelOf()); for a chain bound to a
      * resource, at the client that owns it too, which a chain whose
      * resource has no client any more can't be held to. A minimum the host
      * doesn't declare meets nothing, so it refuses too.
@@ -151,9 +152,10 @@ final readonly class Refreshes
         }
 
         $levels = AcrLevels::of($this->assurance);
+        $level = $this->tokens->levelOf($token);
 
         foreach ($this->minimums->of($client, $token->user_id, $owner) as $acr) {
-            if (! is_string($acr) || ! $levels->meets($token->acr, $acr)) {
+            if (! is_string($acr) || ! $levels->meets($level, $acr)) {
                 throw RefusedChain::belowMinimum($token);
             }
         }
