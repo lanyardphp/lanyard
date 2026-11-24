@@ -14,6 +14,7 @@ use Lanyard\Clients\Resources;
 use Lanyard\Contracts\People;
 use Lanyard\Http\BearerToken;
 use Lanyard\Http\ClientAuthentication;
+use Lanyard\Http\FormBody;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Signing\Tokens;
@@ -61,8 +62,14 @@ final readonly class IntrospectionController
 
     public function __invoke(Request $request): JsonResponse
     {
-        // The client the request names, as ClientAuthentication reads it: HTTP Basic, else the form body.
-        $clientId = $request->getUser() ?? self::parameter($request, 'client_id') ?? '';
+        // Only a form (RFC 7662 2.1), refused before anything is counted:
+        // under a JSON type Laravel reads the request bag from the JSON.
+        if (! FormBody::is($request)) {
+            return $this->answer(['error' => 'invalid_request', 'error_description' => 'Send the request as application/x-www-form-urlencoded.'], 400);
+        }
+
+        // The client the request names, as ClientAuthentication reads it.
+        $clientId = ClientAuthentication::namedClient($request);
         $perClient = 'lanyard-introspection|'.$clientId;
 
         $limit = $this->config->get('lanyard.rate_limits.introspection_per_minute', self::INTROSPECTIONS_PER_MINUTE);

@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\MetadataDocumentFetches;
+use Lanyard\Http\ClientAuthentication;
 use Lanyard\OAuth\Repositories\ClientRepository;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -88,18 +89,10 @@ class ThrottleTokenRequests
         return $response;
     }
 
-    /**
-     * The client the request names, read as league reads it (its
-     * parseParam()): the form body's, trimmed, unless that's empty, then
-     * HTTP Basic, never the query string. Not left to a host's TrimStrings
-     * and ConvertEmptyStringsToNull, which it may not run.
-     */
+    /** The client the request names, as league and ClientAuthentication read it. */
     private function namedClient(Request $request): string
     {
-        $id = $request->request->get('client_id');
-        $id = is_scalar($id) ? trim((string) $id) : '';
-
-        return $id !== '' ? $id : trim((string) $request->getUser());
+        return ClientAuthentication::namedClient($request);
     }
 
     private static function clientKey(string $clientId): string

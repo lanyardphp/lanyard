@@ -84,15 +84,23 @@ final class RateLimitTest extends TestCase
         }
     }
 
-    /** Revocation and introspection read the client's credentials from a form only: under a JSON type Laravel's request bag is the JSON. */
+    /**
+     * Revocation and introspection read the client's credentials from a
+     * form only: under a JSON type Laravel's request bag is the JSON.
+     * Introspection doesn't count the refusal as a failed authentication.
+     */
     public function test_revocation_and_introspection_refuse_a_body_that_isnt_a_form(): void
     {
+        config(['lanyard.rate_limits.failed_authentication_per_minute' => 1]);
         $app = $this->registerApp('app', clientCredentials: true);
         $credentials = ['client_id' => $app->id, 'client_secret' => $this->secretOf('app')];
         $json = fn (string $route) => $this->call('POST', route($route), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode(['token' => 'a-token', ...$credentials], JSON_THROW_ON_ERROR));
 
         $json('lanyard.revoke')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
-        $json('lanyard.introspect')->assertUnauthorized()->assertJson(['error' => 'invalid_client']);
+        $json('lanyard.introspect')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
+        $json('lanyard.introspect')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
+        $this->post(route('lanyard.introspect'), ['token' => 'a-token', ...$credentials, 'client_secret' => 'wrong'])->assertUnauthorized();
+        $this->travel(61)->seconds();
 
         $this->post(route('lanyard.revoke'), ['token' => 'a-token', ...$credentials])->assertOk();
         $this->post(route('lanyard.introspect'), ['token' => 'a-token', ...$credentials])->assertOk()->assertJson(['active' => false]);
@@ -115,6 +123,20 @@ final class RateLimitTest extends TestCase
 
         $this->post(route('lanyard.token'), [...$body, 'client_id' => " {$id} "])->assertTooManyRequests();
         $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => ''], ['Authorization' => 'Basic '.base64_encode("{$id}:".$this->secretOf('app'))])->assertTooManyRequests();
+    }
+
+    /** Revocation and introspection authenticate the client the limits name: client_id trimmed, an empty one absent. */
+    public function test_revocation_and_introspection_read_a_padded_or_empty_client_id_as_the_limits_do(): void
+    {
+        $this->withoutMiddleware([TrimStrings::class, ConvertEmptyStringsToNull::class]);
+        $id = $this->registerApp('app', clientCredentials: true)->id;
+        $padded = ['token' => 'a-token', 'client_id' => " {$id} ", 'client_secret' => $this->secretOf('app')];
+        $basic = ['Authorization' => 'Basic '.base64_encode("{$id}:".$this->secretOf('app'))];
+
+        $this->post(route('lanyard.revoke'), $padded)->assertOk();
+        $this->post(route('lanyard.introspect'), $padded)->assertOk()->assertJson(['active' => false]);
+        $this->post(route('lanyard.revoke'), ['token' => 'a-token', 'client_id' => ''], $basic)->assertOk();
+        $this->post(route('lanyard.introspect'), ['token' => 'a-token', 'client_id' => " {$id}"], $basic)->assertOk();
     }
 
     public function test_userinfo_is_limited_per_access_token(): void
