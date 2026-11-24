@@ -19,12 +19,13 @@ final readonly class OidcClients
         private LoggerInterface $log,
         private Http $http,
         private SessionManager $sessions,
+        private HttpsRequirement $https,
     ) {}
 
     /** The client for a provider in config/lanyard-connect.php; the default one without a name. */
     public function for(?string $provider = null): OidcClient
     {
-        return new OidcClient($this->providers->named($provider), $this->caches, $this->clock, $this->log, $this->http, $this->sessions);
+        return new OidcClient($this->providers->named($provider), $this->caches, $this->clock, $this->log, $this->http, $this->sessions, $this->https);
     }
 
     /**

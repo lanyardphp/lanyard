@@ -57,6 +57,7 @@ class ConnectServiceProvider extends PackageServiceProvider
         $this->app->singletonIf(ClockInterface::class, fn () => FactoryImmutable::getDefaultInstance());
         // From the container asked, which under Octane is the request's copy.
         $this->app->bind(OidcClient::class, fn (Container $app) => $app->make(OidcClients::class)->for());
+        $this->app->bind(HttpsRequirement::class, fn (Application $app) => new HttpsRequirement(fn (): bool => ! $app->environment('local', 'testing')));
     }
 
     public function packageBooted(): void

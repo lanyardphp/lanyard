@@ -17,6 +17,11 @@ class ConnectMisconfigured extends LogicException
         return new self("The Lanyard Connect provider [{$name}] needs an issuer, a client_id and a client_secret. Set them under 'providers.{$name}' in config/lanyard-connect.php (the default provider reads OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET).");
     }
 
+    public static function insecureIssuer(string $name): self
+    {
+        return new self("The Lanyard Connect provider [{$name}] has an issuer that isn't https. Outside the local and testing environments codes and tokens only go over https: set 'providers.{$name}.issuer' in config/lanyard-connect.php (OIDC_ISSUER for the default provider) to the provider's https URL.");
+    }
+
     public static function unknownProfile(string $name, mixed $profile): self
     {
         $given = is_string($profile) ? $profile : get_debug_type($profile);

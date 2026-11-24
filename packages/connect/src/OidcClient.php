@@ -29,8 +29,9 @@ use Throwable;
  * authorization code flow with PKCE (S256), state and nonce,
  * client_secret_basic at the token endpoint, and complete validation of
  * every token the provider signs (RS256 only, whatever the profile).
- * Endpoints come from the provider's discovery document. Built by
- * OidcClients.
+ * Endpoints come from the provider's discovery document, https outside
+ * local and testing as the issuer is, and no call follows a redirect.
+ * Built by OidcClients.
  */
 class OidcClient
 {
@@ -63,6 +64,7 @@ class OidcClient
         private readonly LoggerInterface $log,
         private readonly Http $http,
         private readonly SessionManager $sessions,
+        private readonly HttpsRequirement $https,
     ) {}
 
     public function clientId(): string
@@ -89,12 +91,17 @@ class OidcClient
         });
     }
 
+    /** An endpoint the discovery document names: https outside local and testing, as the issuer is. */
     public function endpoint(string $name): string
     {
         $url = $this->discovery()[$name] ?? null;
 
         if (! is_string($url) || $url === '') {
             throw new ProviderUnavailable("The identity provider has no {$name}.");
+        }
+
+        if (! $this->https->allows($url)) {
+            throw new ProviderUnavailable("The identity provider's {$name} isn't https.");
         }
 
         return $url;
@@ -131,6 +138,10 @@ class OidcClient
 
         if (! is_string($document['jwks_uri'] ?? null) || $document['jwks_uri'] === '') {
             throw new ProviderUnavailable('The SSF configuration has no jwks_uri.');
+        }
+
+        if (! $this->https->allows($document['jwks_uri'])) {
+            throw new ProviderUnavailable('The SSF configuration\'s jwks_uri isn\'t https.');
         }
 
         $cache->put($this->cacheKey('ssf-configuration'), $document, $this->provider->cacheTtl);
@@ -763,9 +774,10 @@ class OidcClient
             ->withBasicAuth(urlencode($this->provider->clientId), urlencode($this->provider->clientSecret));
     }
 
+    /** Every call to the provider: redirects never followed (a 3xx is an answer, which no caller takes), so none reaches a host it didn't name. */
     private function http(): PendingRequest
     {
-        return $this->http->acceptJson()
+        return $this->http->acceptJson()->withoutRedirecting()
             ->when($this->provider->caBundle, fn (PendingRequest $http, string $ca) => $http->withOptions(['verify' => $ca]));
     }
 
