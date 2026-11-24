@@ -308,8 +308,9 @@ final readonly class LaravelSessions implements HostSessions
      * GenericUser and only their rows' content can tell them apart, so a row
      * of another table that matches in every column passes. After a
      * credential change ($credentialChanged) a GenericUser is compared
-     * without its password and "remember me" token, which a reset changes
-     * before it fires, so there a row matching in every other column passes.
+     * without its password, "remember me" token and timestamps, which a
+     * reset may change before it fires, so there a row matching in every
+     * other column passes.
      * Anything else that differs from what the provider loads now is not
      * theirs: the proof or the change is dropped.
      */
@@ -326,7 +327,7 @@ final readonly class LaravelSessions implements HostSessions
         return match (true) {
             $found === null => false,
             $found instanceof Model && $user instanceof Model => $found->is($user),
-            $found instanceof GenericUser && $user instanceof GenericUser && $credentialChanged => self::withoutSecrets($found) == self::withoutSecrets($user),
+            $found instanceof GenericUser && $user instanceof GenericUser && $credentialChanged => self::beforeAChange($found) == self::beforeAChange($user),
             default => $found == $user,
         };
     }
@@ -357,12 +358,12 @@ final readonly class LaravelSessions implements HostSessions
         return $confirmedAt !== null && $confirmedAt !== $session->get(self::CONFIRMATION_SEEN);
     }
 
-    /** @return array<string, mixed> its attributes but the password and "remember me" token */
-    private static function withoutSecrets(GenericUser $user): array
+    /** @return array<string, mixed> its attributes but those a credential change may write: the password, the "remember me" token and the timestamps */
+    private static function beforeAChange(GenericUser $user): array
     {
         $attributes = (fn (): array => $this->attributes)->call($user);
 
-        return array_diff_key($attributes, array_flip([$user->getAuthPasswordName(), $user->getRememberTokenName()]));
+        return array_diff_key($attributes, array_flip([$user->getAuthPasswordName(), $user->getRememberTokenName(), 'created_at', 'updated_at']));
     }
 
     /** @param  list<Verification>  $proofs */

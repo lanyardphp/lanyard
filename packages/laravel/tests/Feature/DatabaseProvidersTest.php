@@ -63,9 +63,9 @@ final class DatabaseProvidersTest extends TestCase
 
         $this->assertSame([], $this->credentialChanges());
 
-        // As a broker's reset fires it: loaded before its new password and "remember me" token were saved.
+        // As a broker's reset fires it: loaded before its new password, "remember me" token and updated_at were saved.
         $before = $this->webPerson(1);
-        DB::table('users')->where('id', 1)->update(['password' => bcrypt('a-new-password'), 'remember_token' => 'a-new-token']);
+        DB::table('users')->where('id', 1)->update(['password' => bcrypt('a-new-password'), 'remember_token' => 'a-new-token', 'updated_at' => now()->addMinute()]);
         event(new PasswordReset($before));
 
         $this->assertSame([['password', 'update']], $this->credentialChanges());
