@@ -8,6 +8,7 @@ use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
 use Lanyard\Clients\ClientRegistrations;
@@ -292,6 +293,52 @@ final class ApplyNowTest extends TestCase
             [...array_map(fn (string $userId) => [$userId, $this->appA->id], $userIds), ['person-1', $this->appB->id]],
             $raised->map(fn (object $event) => [$event->user_id, $event->client_id])->all(),
         );
+    }
+
+    public function test_every_line_client_settings_prints_names_the_client_as_data(): void
+    {
+        $appC = app(Clients::class)->register(app(ClientRegistrations::class)->make(
+            name: 'app-c',
+            redirectUris: ['https://app-c.example/callback'],
+            scopes: ['openid', 'profile'],
+            secret: $this->secretOf('app-c'),
+            access: ClientAccess::Everyone,
+        ));
+        $this->signIn(User::fixture('Ada'), 'low', $appC);
+        $appC->forceFill(['name' => "<fg=red>app</>\u{2028}c\e[8m"])->save();
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client-settings', [
+            'client-id' => $appC->id,
+            '--access' => 'devs',
+            '--requestable' => true,
+            '--min-acr' => 'high',
+            '--apply-now' => true,
+            '--claim' => ['full_name=name'],
+            '--claim-groups' => 'devs',
+            '--initiate-login-uri' => 'https://app-c.example/login',
+            '--refresh-tokens' => true,
+            '--resource' => ['https://app-c.example/mcp'],
+            '--third-party' => true,
+        ]);
+
+        $app = '"<fg=red>app</>\u{2028}c\u{001B}[8m"';
+        $this->assertSame([0, [
+            "INFO  Only those assigned to {$app} may use it (lanyard:assign list {$appC->id}).",
+            "Signing in to {$app} takes at least high, from each person's next sign in.",
+            "With the profile scope, {$app} gets full_name (name).",
+            "With the groups scope, {$app} learns which of devs each person is in.",
+            "WARN  {$app} isn't registered for the groups scope, so it gets no groups claim (lanyard:client --scope).",
+            "The launcher signs those who may use {$app} in at https://app-c.example/login.",
+            "{$app} gets a refresh token with each sign in: each works once, and none outlives the person's session.",
+            "Agents may ask for tokens bound to https://app-c.example/mcp (scope mcp:use); only {$app} gets to know who each is for.",
+            "{$app} is third party: each person is asked to consent before it gets anything, and again for anything more.",
+            "Signed 1 person out of {$app}: ".self::KEPT_SIGNED_IN,
+            "WARN  {$app} has no back-channel logout URI (lanyard:client --backchannel-logout-uri): only their tokens there were revoked, and they stay signed in to it until its own session ends.",
+            "1 person who has signed in to {$app} loses access.",
+            "Those it doesn't admit may ask to use {$app} (lanyard:access-requests list).",
+            "WARN  Nobody can sign in to {$app} yet: assign a group or a person to it (lanyard:assign), or open it to everyone (--access=everyone).",
+            "WARN  {$app} has no back-channel logout URI (lanyard:client --backchannel-logout-uri): removing someone's access can only revoke their tokens, and they stay signed in to it until its own session ends.",
+        ]], [$exitCode, $lines]);
     }
 
     public function test_where_a_client_has_no_back_channel_logout_uri_it_says_only_tokens_were_revoked(): void
