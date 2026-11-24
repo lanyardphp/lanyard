@@ -91,6 +91,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Content Security Policy
+    |--------------------------------------------------------------------------
+    |
+    | The Inertia shell (sign in, password, two-factor and every other app
+    | page) sends a CSP: script from this origin or with the response's nonce
+    | alone. It goes out as Content-Security-Policy-Report-Only until
+    | CSP_ENFORCE is true: watch the reports (CSP_REPORT_URI, or the
+    | browser's console) on a real deployment first, then enforce it.
+    |
+    */
+
+    'content_security_policy' => [
+        'enforce' => (bool) env('CSP_ENFORCE', false),
+        'report_uri' => env('CSP_REPORT_URI'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |
