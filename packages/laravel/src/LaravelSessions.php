@@ -3,11 +3,13 @@
 namespace Lanyard\Laravel;
 
 use Closure;
+use Illuminate\Auth\DatabaseUserProvider;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
+use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\DatabaseManager;
@@ -410,11 +412,13 @@ final readonly class LaravelSessions implements HostSessions
     /**
      * Whether a guard's users are lanyard.guard's provider's. lanyard.guard
      * itself always is. A session guard (SessionGuard, whatever its driver's
-     * name: a host's own Auth::extend() may make one) without a provider has
-     * the default one, as the auth manager and the usual creators give it
-     * (UserProviderNames). Any other guard is only when it names that
-     * provider: one that names none may find its users anywhere. A guard
-     * config/auth.php doesn't define is no one's.
+     * name) is when its provider's name resolves to the owners' (one without
+     * a provider has the default one, UserProviderNames) and the provider it
+     * actually has holds the same people (sameUsers()): a host's own
+     * Auth::extend() driver may name none and build the guard on a provider
+     * of its own. Any other guard, whose provider can't be asked, is only
+     * when it names that provider: one that names none may find its users
+     * anywhere. A guard config/auth.php doesn't define is no one's.
      */
     private function sameProviderAsTheOwners(string $guard): bool
     {
@@ -429,12 +433,46 @@ final readonly class LaravelSessions implements HostSessions
         }
 
         $owners = UserProviderNames::ofGuard($this->config, $ownersGuard);
+        $theirs = $this->auth->guard($guard);
 
-        if ($this->auth->guard($guard) instanceof SessionGuard) {
-            return UserProviderNames::ofGuard($this->config, $guard) === $owners;
+        if ($theirs instanceof SessionGuard) {
+            return UserProviderNames::ofGuard($this->config, $guard) === $owners
+                && self::sameUsers($theirs->getProvider(), $this->guard()->getProvider());
         }
 
         return $this->config->get("auth.guards.{$guard}.provider") === $owners;
+    }
+
+    /**
+     * Whether two user providers hold the same people: the same instance; two
+     * Eloquent providers of the same model class on the same connection and
+     * table, identified by the same attribute (as UserProviderPeople::isModelOf()
+     * reasons); or two database providers on the same connection (the one
+     * instance the database manager gives for its name) and table.
+     * Any other pair is not.
+     */
+    private static function sameUsers(UserProvider $theirs, UserProvider $owners): bool
+    {
+        if ($theirs === $owners) {
+            return true;
+        }
+
+        if ($theirs instanceof EloquentUserProvider && $owners instanceof EloquentUserProvider) {
+            $their = $theirs->createModel();
+            $owner = $owners->createModel();
+
+            return $their::class === $owner::class
+                && $their->getConnection()->getName() === $owner->getConnection()->getName()
+                && $their->getTable() === $owner->getTable()
+                && $their->getAuthIdentifierName() === $owner->getAuthIdentifierName();
+        }
+
+        if ($theirs instanceof DatabaseUserProvider && $owners instanceof DatabaseUserProvider) {
+            return (fn (): array => [$this->connection, $this->table])->call($theirs)
+                === (fn (): array => [$this->connection, $this->table])->call($owners);
+        }
+
+        return false;
     }
 
     private function passwordConfirmedSinceLastSeen(Session $session): bool
