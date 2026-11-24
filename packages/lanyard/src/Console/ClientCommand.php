@@ -74,7 +74,7 @@ final class ClientCommand extends Command
 
             // One transaction, so a refused setting leaves no client behind.
             [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups, $streams) {
-                $hadStream = $registration->id !== null && Stream::query()->where('client_id', $registration->id)->exists();
+                $hadStream = Stream::query()->where('client_id', $registration->id)->exists();
                 $client = $clients->register($registration);
                 $streamGone = $hadStream && $streams->of($client) === null;
                 $this->applyRequestable($requests, $client);
