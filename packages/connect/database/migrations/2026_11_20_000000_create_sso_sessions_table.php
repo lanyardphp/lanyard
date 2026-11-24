@@ -26,7 +26,7 @@ return new class extends Migration
             $table->string('sid')->nullable();
             $table->string('session_id')->unique();
             $table->unsignedBigInteger('step_up_lapsed_at')->nullable();
-            $table->dateTime('created_at')->useCurrent();
+            $table->dateTime('created_at');
             $table->dateTime('updated_at')->nullable();
 
             $table->index(['provider', 'sid']);

@@ -290,7 +290,7 @@ class SignInTest extends TestCase
     public function signing_in_again_replaces_only_this_sessions_row(): void
     {
         $idp = new FakeIdp;
-        DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 'another-local-session']);
+        DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 'another-local-session', 'created_at' => gmdate('Y-m-d H:i:s')]);
         $this->signIn($idp, ['auth_time' => time() - 400]);
         $this->withCookie(config('session.cookie'), session()->getId());
 
