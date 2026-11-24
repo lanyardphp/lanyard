@@ -136,7 +136,12 @@ class Clients
      */
     private function store(ClientRegistration $registration, array $document = []): Client
     {
-        $client = Client::query()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
+        // Locked, so a client credentials token being minted or a stream
+        // being made under the registration as it was (which read it with a
+        // shared lock: AccessTokenRepository, Streams::create()) either
+        // commits first, and is revoked or removed below, or waits and finds
+        // the registration changed.
+        $client = Client::query()->lockForUpdate()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
         [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
 

@@ -19,6 +19,9 @@ final readonly class ClientRepository implements ClientRepositoryInterface
     /** The request attribute holding the ID of the client that authenticated. */
     public const string AUTHENTICATED = 'lanyard.authenticated_client';
 
+    /** The request attribute holding the digest of that client's secrets as it authenticated (Client::secretsDigest()). */
+    public const string AUTHENTICATED_SECRETS = 'lanyard.authenticated_client_secrets';
+
     public function __construct(private Clients $clients, private Request $request) {}
 
     public function getClientEntity(string $clientIdentifier): ?ClientEntityInterface
@@ -37,6 +40,7 @@ final readonly class ClientRepository implements ClientRepositoryInterface
         }
 
         $this->request->attributes->set(self::AUTHENTICATED, $clientIdentifier);
+        $this->request->attributes->set(self::AUTHENTICATED_SECRETS, $client->secretsDigest());
 
         return true;
     }

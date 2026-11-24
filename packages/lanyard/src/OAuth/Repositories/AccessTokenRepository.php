@@ -3,12 +3,15 @@
 namespace Lanyard\OAuth\Repositories;
 
 use DateInterval;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\AccessToken;
+use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
 use Lanyard\OAuth\AuthCodes;
 use Lanyard\OAuth\OpaqueAccessToken;
+use Lanyard\OAuth\Psr7;
 use Lanyard\OAuth\RefreshTokenGrant;
 use Lanyard\OAuth\RefreshTokens;
 use Lanyard\OAuth\Revocations;
@@ -29,7 +32,9 @@ use Psr\Clock\ClockInterface;
  * refresh carries on the refresh token's session, claims request and
  * resource, which the refresh may name again but not change: with one
  * resource per request, narrowing leaves only that one. A client
- * credentials token has none of these, and lives out its time.
+ * credentials token has none of these: it's stored only while the client is
+ * registered as it authenticated (stillAsAuthenticated()), and revoked when
+ * a registration takes its secret, grant or a scope away (Clients::register()).
  *
  * Each expires a time to live after it's stored by Laravel's clock, which
  * BearerToken checks it by, as ID and logout tokens are dated: league dates
@@ -38,7 +43,7 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class AccessTokenRepository implements AccessTokenRepositoryInterface
 {
-    public function __construct(private Request $request, private Secrets $secrets, private AuthCodes $codes, private ClockInterface $clock, private DateInterval $timeToLive, private Revocations $revocations, private RefreshTokens $refreshTokens) {}
+    public function __construct(private Request $request, private Secrets $secrets, private AuthCodes $codes, private ClockInterface $clock, private DateInterval $timeToLive, private Revocations $revocations, private RefreshTokens $refreshTokens, private DatabaseManager $db) {}
 
     public function getNewToken(ClientEntityInterface $clientEntity, array $scopes, ?string $userIdentifier = null): AccessTokenEntityInterface
     {
@@ -82,7 +87,10 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
                 throw self::invalidTarget('A client\'s own token is for this provider only: leave resource out.');
             }
 
-            $this->store($accessTokenEntity, []);
+            $this->db->transaction(function () use ($accessTokenEntity) {
+                $this->store($accessTokenEntity, []);
+                $this->stillAsAuthenticated($accessTokenEntity);
+            });
 
             return;
         }
@@ -115,6 +123,29 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
     public function isAccessTokenRevoked(string $tokenId): bool
     {
         return ! AccessToken::query()->whereKey($tokenId)->where('revoked', false)->exists();
+    }
+
+    /**
+     * The client credentials token just stored, checked against the client
+     * read again with a shared lock, which a registration's lock on it
+     * (Clients::register()) waits for and makes this wait for: either the
+     * registration commits first and this finds it, or this does and the
+     * registration revokes the token. Its secrets as they were when it
+     * authenticated, the grant, and every scope the token carries.
+     *
+     * @throws OAuthServerException invalid_client, and the token isn't stored
+     */
+    private function stillAsAuthenticated(AccessTokenEntityInterface $accessTokenEntity): void
+    {
+        $client = Client::query()->notRevoked()->whereKey($accessTokenEntity->getClient()->getIdentifier())->sharedLock()->first();
+        $scopes = AuthCodeRepository::scopeNames($accessTokenEntity->getScopes());
+
+        if ($client === null
+            || $client->secretsDigest() !== $this->request->attributes->get(ClientRepository::AUTHENTICATED_SECRETS)
+            || ! $client->handlesGrant('client_credentials')
+            || array_diff($scopes, $client->scopes) !== []) {
+            throw OAuthServerException::invalidClient(Psr7::request($this->request));
+        }
     }
 
     private static function invalidTarget(string $description): OAuthServerException

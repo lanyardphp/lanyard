@@ -2,6 +2,7 @@
 
 namespace Lanyard\Http\Controllers;
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Contracts\Routing\UrlGenerator;
@@ -13,12 +14,14 @@ use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\Clients;
 use Lanyard\Http\BearerToken;
+use Lanyard\Http\Responses\BearerChallenge;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\SecurityEvents\SsfDeliveries;
 use Lanyard\SecurityEvents\Streams;
 use Lanyard\Signing\Tokens;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -63,7 +66,7 @@ final readonly class StreamController
     }
 
     /** POST: a stream for the client (8.1.1.1); without a delivery method, poll. */
-    public function create(Request $request): JsonResponse
+    public function create(Request $request): JsonResponse|SymfonyResponse
     {
         $client = $this->client($request);
 
@@ -96,9 +99,13 @@ final readonly class StreamController
                 $body['delivery']['endpoint_url'] ?? null,
                 $body['delivery']['authorization_header'] ?? null,
                 $body['events_requested'] ?? [],
+                $this->bearerTokens->of($request),
             );
         } catch (ValidationException $refusal) {
             return self::error(400, 'invalid_request', $refusal->validator->errors()->first());
+        } catch (AuthenticationException) {
+            // The client's registration changed while it asked (Streams::create()).
+            return BearerChallenge::unauthenticated($request, $this->tokens->issuer());
         }
 
         return $stream === null

@@ -367,6 +367,51 @@ final class StreamsTest extends TestCase
         $this->assertSame(Stream::OPERATOR, app(Streams::class)->of($app)?->created_by);
     }
 
+    /**
+     * A registration that lands between a create's checks and its insert:
+     * the create reads the client again, locked, once the stream is saved,
+     * and keeps nothing. One connection here, so the registration (made in
+     * the insert's own event) is rolled back with it; across two, the lock
+     * orders them (Clients::register()).
+     */
+    public function test_a_stream_made_while_the_secret_is_replaced_is_refused_and_not_kept(): void
+    {
+        $app = $this->registerReceiver('app');
+        $old = $this->tokenFor($app);
+        $replaced = false;
+        Stream::creating(function () use ($app, &$replaced) {
+            if (! $replaced) {
+                $replaced = true;
+                $this->registerAgain($app, secret: $this->secretOf('rotated'));
+            }
+        });
+
+        $this->withToken($old)->postJson(route('lanyard.ssf.stream.create'), ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH]])
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+
+        $this->assertTrue($replaced);
+        $this->assertSame(0, Stream::query()->count());
+    }
+
+    /** As above, for a client credentials token minted while the secret is replaced: it isn't stored. */
+    public function test_a_client_token_minted_while_the_secret_is_replaced_is_refused_and_not_stored(): void
+    {
+        $app = $this->registerReceiver('app');
+        $replaced = false;
+        AccessToken::creating(function () use ($app, &$replaced) {
+            if (! $replaced) {
+                $replaced = true;
+                $this->registerAgain($app, secret: $this->secretOf('rotated'));
+            }
+        });
+
+        $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app'), 'scope' => 'ssf.read ssf.manage'])
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
+
+        $this->assertTrue($replaced);
+        $this->assertSame(0, AccessToken::query()->count());
+    }
+
     public function test_registering_a_client_again_as_it_was_keeps_its_stream_and_tokens(): void
     {
         $app = $this->registerReceiver('app');
