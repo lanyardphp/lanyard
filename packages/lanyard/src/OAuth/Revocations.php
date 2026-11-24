@@ -11,6 +11,7 @@ use Lanyard\Models\AccessToken;
 use Lanyard\Models\AuthCode;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 
@@ -68,7 +69,7 @@ final readonly class Revocations
     public function holdersAt(Client $client): Query
     {
         $now = $this->clock->now();
-        $live = fn (Builder $tokens) => $tokens->whereNotNull('user_id')->where('revoked', false)->where('expires_at', '>', $now)->where($this->workingAt($client))->select('user_id')->toBase();
+        $live = fn (Builder $tokens) => $tokens->whereNotNull('user_id')->where('revoked', false)->where('expires_at', '>', UtcDateTime::of($now))->where($this->workingAt($client))->select('user_id')->toBase();
 
         return $live(AccessToken::query())->union($live(RefreshToken::query()));
     }

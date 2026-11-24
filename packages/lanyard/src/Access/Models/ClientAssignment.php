@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Lanyard\Lanyard;
 use Lanyard\Models\Client;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * A group or a person, never both, who may use a client that isn't open to
@@ -16,8 +17,8 @@ use Lanyard\Models\Client;
  * @property string $client_id
  * @property int|null $group_id
  * @property string|null $user_id
- * @property CarbonInterface|null $expires_at
- * @property CarbonInterface|null $ended_at when the sweep acted on the expiry
+ * @property CarbonInterface|null $expires_at stored in UTC (UtcDateTime), read in the app's zone
+ * @property CarbonInterface|null $ended_at when the sweep acted on the expiry, in UTC too
  * @property string|null $requested_by
  * @property string|null $approved_by
  * @property CarbonInterface|null $created_at
@@ -47,6 +48,6 @@ class ClientAssignment extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'ended_at' => 'datetime'];
+        return ['expires_at' => UtcDateTime::class, 'ended_at' => UtcDateTime::class];
     }
 }

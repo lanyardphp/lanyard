@@ -6,6 +6,7 @@ use DateInterval;
 use Lanyard\Claims\ClaimsRequest;
 use Lanyard\Models\AuthCode;
 use Lanyard\OAuth\Repositories\AuthCodeRepository;
+use Lanyard\Support\UtcDateTime;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
@@ -113,7 +114,7 @@ final readonly class AuthCodes
     public function forgetExpiredContexts(): int
     {
         return AuthCode::query()
-            ->where('expires_at', '<', $this->clock->now()->sub(new DateInterval('PT'.self::CONTEXT_KEPT_AFTER_EXPIRY_MINUTES.'M')))
+            ->where('expires_at', '<', UtcDateTime::of($this->clock->now()->sub(new DateInterval('PT'.self::CONTEXT_KEPT_AFTER_EXPIRY_MINUTES.'M'))))
             ->whereNotNull('context')
             ->update(['context' => null]);
     }

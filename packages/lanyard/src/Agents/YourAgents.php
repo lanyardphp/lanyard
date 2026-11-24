@@ -14,6 +14,7 @@ use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
 use Lanyard\OAuth\Revocations;
 use Lanyard\SecurityEvents\SecurityEvents;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -46,7 +47,7 @@ final readonly class YourAgents
     public function of(string $userId): array
     {
         $consents = $this->db->table($this->tables->name('consents'))->where('user_id', $userId)->get()->groupBy('client_id');
-        $live = fn (Builder $tokens) => $tokens->where('user_id', $userId)->whereNotNull('resource')->where('revoked', false)->where('expires_at', '>', $this->clock->now());
+        $live = fn (Builder $tokens) => $tokens->where('user_id', $userId)->whereNotNull('resource')->where('revoked', false)->where('expires_at', '>', UtcDateTime::of($this->clock->now()));
         $tokens = AccessToken::query()->where($live)->get()->toBase()->concat(RefreshToken::query()->where($live)->get())->groupBy('client_id');
 
         $clients = Client::query()->notRevoked()->whereIn('id', $consents->keys()->merge($tokens->keys())->unique())->orderBy('name')->get();

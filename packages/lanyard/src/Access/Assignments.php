@@ -12,6 +12,7 @@ use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\Group;
 use Lanyard\Models\Client;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * Who may use a client: everyone, or the groups and people assigned to it,
@@ -255,7 +256,7 @@ final readonly class Assignments
     private function assign(Client $client, array $assignee, ?CarbonImmutable $expiresAt, array $approval = ['requested_by' => null, 'approved_by' => null]): void
     {
         ClientAssignment::query()->upsert(
-            [['client_id' => $client->id, 'group_id' => null, 'user_id' => null, ...$assignee, 'expires_at' => $expiresAt, 'ended_at' => null, ...$approval]],
+            [['client_id' => $client->id, 'group_id' => null, 'user_id' => null, ...$assignee, 'expires_at' => $expiresAt === null ? null : UtcDateTime::of($expiresAt), 'ended_at' => null, ...$approval]],
             ['client_id', array_key_first($assignee)],
             ['expires_at', 'ended_at', ...array_keys($approval)],
         );

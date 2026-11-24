@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * Who is in which group, until when. People are named by what they sign
@@ -39,7 +40,7 @@ final readonly class Members
         $expiresAt = $this->expiries->parse($expires);
 
         GroupMember::query()->upsert(
-            [['group_id' => $group->id, 'user_id' => $userId, 'expires_at' => $expiresAt, 'ended_at' => null, 'added_by' => $actorId]],
+            [['group_id' => $group->id, 'user_id' => $userId, 'expires_at' => $expiresAt === null ? null : UtcDateTime::of($expiresAt), 'ended_at' => null, 'added_by' => $actorId]],
             ['group_id', 'user_id'],
             ['expires_at', 'ended_at', 'added_by'],
         );
