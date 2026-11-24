@@ -2,12 +2,14 @@
 
 namespace Lanyard\Directory\Tests\Feature;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Members;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
+use Lanyard\Contracts\ClaimsResolver;
 use Lanyard\Directory\Events\DirectoryCalled;
 use Lanyard\Directory\Tests\Fixtures\User;
 use Lanyard\Directory\Tests\TestCase;
@@ -71,6 +73,21 @@ final class LookupTest extends TestCase
                 ->assertOk()
                 ->assertExactJson(['data' => [['sub' => $this->subjectOf($this->ada, $app), 'name' => $name, 'email' => $email]]]);
         }
+    }
+
+    public function test_a_resolver_naming_sub_or_claims_no_scope_lists_changes_nothing_in_a_lookup(): void
+    {
+        $this->app->bind(ClaimsResolver::class, fn () => new class implements ClaimsResolver
+        {
+            public function claims(Authenticatable $user, Client $client, array $scopes): array
+            {
+                return ['sub' => 'raw-user', 'name' => 'Ada Example', 'email' => 'ada@example.test', 'phone_number' => '+15550100', 'employee_id' => 'E-1'];
+            }
+        });
+
+        $this->lookup($this->shop, [$this->subjectOf($this->ada, $this->shop)])
+            ->assertOk()
+            ->assertExactJson(['data' => [['sub' => $this->subjectOf($this->ada, $this->shop), 'name' => 'Ada Example', 'email' => 'ada@example.test']]]);
     }
 
     public function test_a_client_is_told_only_the_claims_of_scopes_granted_at_the_persons_latest_sign_in(): void
