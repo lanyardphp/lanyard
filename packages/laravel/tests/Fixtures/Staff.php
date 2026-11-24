@@ -9,7 +9,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 
 /**
  * A host's second user table, behind a provider, guard and password broker
- * of its own (staff), whose IDs count from 1 as the users table's do.
+ * of its own (staff), whose IDs are the users table's too: tests give a
+ * staff member the ID of the web person they're meant to share it with.
  *
  * @property string $email
  */

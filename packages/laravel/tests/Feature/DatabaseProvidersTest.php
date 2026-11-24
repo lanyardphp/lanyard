@@ -41,14 +41,14 @@ final class DatabaseProvidersTest extends TestCase
     public function test_a_proof_for_another_tables_user_with_the_same_id_lands_nowhere(): void
     {
         $ada = User::fixture('Ada');
-        Staff::query()->create(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->staffWithIdOf($ada);
         $this->signIn($ada);
 
-        app(Proofs::class)->record($this->staffMember(1), Proof::oneTimeCode());
+        app(Proofs::class)->record($this->staffMember($ada->getKey()), Proof::oneTimeCode());
 
         $this->assertNull($this->hostSession()->proofs);
 
-        app(Proofs::class)->record($this->webPerson(1), Proof::oneTimeCode());
+        app(Proofs::class)->record($this->webPerson($ada->getKey()), Proof::oneTimeCode());
 
         $this->assertNotNull($this->hostSession()->proofs, 'The guard\'s own person still proves it.');
     }
@@ -56,19 +56,25 @@ final class DatabaseProvidersTest extends TestCase
     public function test_a_reset_is_reported_only_for_the_guards_own_record(): void
     {
         $ada = User::fixture('Ada');
-        Staff::query()->create(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->staffWithIdOf($ada);
         $this->streamedAppFor($ada);
 
-        event(new PasswordReset($this->staffMember(1)));
+        event(new PasswordReset($this->staffMember($ada->getKey())));
 
         $this->assertSame([], $this->credentialChanges());
 
         // As a broker's reset fires it: loaded before its new password, "remember me" token and updated_at were saved.
-        $before = $this->webPerson(1);
-        DB::table('users')->where('id', 1)->update(['password' => bcrypt('a-new-password'), 'remember_token' => 'a-new-token', 'updated_at' => now()->addMinute()]);
+        $before = $this->webPerson($ada->getKey());
+        DB::table('users')->where('id', $ada->getKey())->update(['password' => bcrypt('a-new-password'), 'remember_token' => 'a-new-token', 'updated_at' => now()->addMinute()]);
         event(new PasswordReset($before));
 
         $this->assertSame([['password', 'update']], $this->credentialChanges());
+    }
+
+    /** Given the web person's ID outright: on PostgreSQL and MySQL a table's IDs don't restart with each test. */
+    private function staffWithIdOf(User $person): void
+    {
+        Staff::query()->create(['id' => $person->getKey(), 'email' => 'one@staff.test', 'password' => 'staff-password']);
     }
 
     private function webPerson(int $id): GenericUser

@@ -70,7 +70,8 @@ final class GuardsPeopleTest extends TestCase
     public function test_a_user_subclass_on_another_table_is_someone_else(): void
     {
         $ada = User::fixture('Ada');
-        $staff = StaffUser::query()->create(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        // Ada's ID given outright: on PostgreSQL and MySQL the users table's IDs don't restart with each test.
+        $staff = StaffUser::query()->forceCreate(['id' => $ada->getKey(), 'email' => 'one@staff.test', 'password' => 'staff-password']);
         $this->assertSame($ada->getKey(), $staff->getKey());
         $this->signIn($ada);
 
@@ -101,7 +102,7 @@ final class GuardsPeopleTest extends TestCase
         $app = $this->registerApp('app');
         $this->signIn($ada);
         $signIn = $this->signInTo($app);
-        $elsewhere = (new User)->setConnection('other')->newQuery()->create(['name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
+        $elsewhere = (new User)->setConnection('other')->newQuery()->forceCreate(['id' => $ada->getKey(), 'name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
         $this->assertSame($ada->getKey(), $elsewhere->getKey());
 
         app(Proofs::class)->record($elsewhere, Proof::oneTimeCode());

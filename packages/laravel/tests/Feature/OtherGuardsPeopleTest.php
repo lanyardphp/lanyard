@@ -105,10 +105,10 @@ final class OtherGuardsPeopleTest extends TestCase
 
     public function test_another_guards_fortify_code_proves_nothing_for_the_web_person_with_their_id(): void
     {
-        User::fixture('Ada');
+        $ada = User::fixture('Ada');
         $grace = User::fixture('Grace');
-        $this->staff('one@staff.test');
-        [$staff, $secret] = $this->staff('two@staff.test');
+        $this->staff('one@staff.test', $ada);
+        [$staff, $secret] = $this->staff('two@staff.test', $grace);
         $this->assertSame($grace->getKey(), $staff->getKey());
         $app = $this->registerApp('payroll');
         $this->post('/web/login', ['email' => $grace->email, 'password' => 'password'])->assertRedirect('/dashboard');
@@ -125,7 +125,7 @@ final class OtherGuardsPeopleTest extends TestCase
     public function test_proofs_for_another_providers_user_with_the_same_id_land_nowhere(): void
     {
         $ada = User::fixture('Ada');
-        [$staff] = $this->staff('one@staff.test');
+        [$staff] = $this->staff('one@staff.test', $ada);
         $this->post('/web/login', ['email' => $ada->email, 'password' => 'password'])->assertRedirect('/dashboard');
 
         app(Proofs::class)->record($staff, Proof::oneTimeCode());
@@ -143,7 +143,7 @@ final class OtherGuardsPeopleTest extends TestCase
     public function test_another_guards_passkey_confirmation_isnt_counted_as_the_web_persons_password(): void
     {
         $ada = User::fixture('Ada');
-        [$staff] = $this->staff('one@staff.test');
+        [$staff] = $this->staff('one@staff.test', $ada);
         $this->post('/web/login', ['email' => $ada->email, 'password' => 'password'])->assertRedirect('/dashboard');
         $signedInAt = now()->getTimestamp();
 
@@ -158,7 +158,7 @@ final class OtherGuardsPeopleTest extends TestCase
     public function test_another_providers_password_check_isnt_counted_for_the_web_persons_later_sign_in(): void
     {
         $ada = User::fixture('Ada');
-        [$staff] = $this->staff('one@staff.test');
+        [$staff] = $this->staff('one@staff.test', $ada);
 
         app(Proofs::class)->passwordChecked($staff);
         $this->travel(10)->minutes();
@@ -169,10 +169,10 @@ final class OtherGuardsPeopleTest extends TestCase
 
     public function test_another_providers_credential_changes_are_reported_about_nobody(): void
     {
-        User::fixture('Ada');
+        $ada = User::fixture('Ada');
         $grace = User::fixture('Grace');
-        $this->staff('one@staff.test');
-        [$staff] = $this->staff('two@staff.test');
+        $this->staff('one@staff.test', $ada);
+        [$staff] = $this->staff('two@staff.test', $grace);
         $this->streamedAppFor($grace);
 
         $broker = Password::broker('staff');
@@ -196,11 +196,18 @@ final class OtherGuardsPeopleTest extends TestCase
         $this->assertSame([['password', 'update'], ['fido2-platform', 'delete']], $this->credentialChanges(), 'The web person\'s own changes are still reported.');
     }
 
-    /** @return array{Staff, string} a staff member with Fortify's two-factor on, and its secret */
-    private function staff(string $email): array
+    /**
+     * A staff member with Fortify's two-factor on, and its secret. Given the
+     * web person's ID outright: on PostgreSQL and MySQL a table's IDs don't
+     * restart with each test.
+     *
+     * @return array{Staff, string}
+     */
+    private function staff(string $email, User $sameIdAs): array
     {
         $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
         $staff = Staff::query()->create([
+            'id' => $sameIdAs->getKey(),
             'email' => $email,
             'password' => 'staff-password',
             'two_factor_secret' => encrypt($secret),

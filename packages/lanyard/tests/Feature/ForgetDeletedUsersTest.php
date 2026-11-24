@@ -38,7 +38,8 @@ final class ForgetDeletedUsersTest extends TestCase
         });
         $ada = User::fixture('Ada');
         app(Subjects::class)->grant($this->registerApp('app'), $ada);
-        $elsewhere = (new User)->setConnection('other')->newQuery()->create(['name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
+        // Ada's ID given outright: on PostgreSQL and MySQL the users table's IDs don't restart with each test.
+        $elsewhere = (new User)->setConnection('other')->newQuery()->forceCreate(['id' => $ada->getKey(), 'name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
         $this->assertSame($ada->getKey(), $elsewhere->getKey());
 
         $elsewhere->delete();
