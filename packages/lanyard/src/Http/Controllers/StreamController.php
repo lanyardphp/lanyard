@@ -133,7 +133,7 @@ final readonly class StreamController
 
     /**
      * POST: a verification event on the stream stream_id names (8.1.4.2),
-     * echoing the state given.
+     * echoing the state given, at most VERIFICATIONS_PER_MINUTE a client.
      */
     public function verify(Request $request): Response|JsonResponse
     {
@@ -145,7 +145,9 @@ final readonly class StreamController
             return self::error(400, 'invalid_request', 'The state is a string of at most 1024 characters.');
         }
 
-        $key = "lanyard_ssf_verify:{$stream->id}";
+        // Per client, not per stream: a receiver gets a new stream ID each
+        // time it deletes and recreates its stream (it has at most one).
+        $key = "lanyard_ssf_verify:{$stream->client_id}";
 
         if ($this->limiter->tooManyAttempts($key, self::VERIFICATIONS_PER_MINUTE)) {
             return self::error(429, 'too_many_requests', 'Too many verification requests: ask again later.')

@@ -189,6 +189,37 @@ final class StreamsTest extends TestCase
         $this->verify($app, ['stream_id' => $id, 'state' => ['not' => 'a string']])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
     }
 
+    /**
+     * Verification is limited per client: a receiver that deletes its
+     * stream and makes another gets a new stream ID, never a fresh limit.
+     * Another client isn't held back, and a minute later it may ask again.
+     */
+    public function test_verification_is_limited_per_client_so_a_new_stream_doesnt_reset_it(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $first = $this->streamOf($app)->id;
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->verify($app, ['stream_id' => $first])->assertNoContent();
+        }
+        $this->verify($app, ['stream_id' => $first])->assertTooManyRequests()->assertHeader('Retry-After');
+
+        $this->withToken($this->tokenFor($app))->deleteJson(route('lanyard.ssf.stream.delete', ['stream_id' => $first]))->assertNoContent();
+        $this->create($app, [])->assertCreated();
+        $second = $this->streamOf($app)->id;
+        $this->assertNotSame($first, $second);
+
+        $this->verify($app, ['stream_id' => $second])->assertTooManyRequests()->assertJsonPath('error', 'too_many_requests');
+
+        $other = $this->registerReceiver('other');
+        $this->create($other, [])->assertCreated();
+        $this->verify($other, ['stream_id' => $this->streamOf($other)->id])->assertNoContent();
+
+        $this->travel(61)->seconds();
+        $this->verify($app, ['stream_id' => $second])->assertNoContent();
+    }
+
     public function test_another_clients_stream_is_answered_as_one_that_doesnt_exist_and_stays_as_it_is(): void
     {
         $app = $this->registerReceiver('app');
