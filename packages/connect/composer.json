@@ -17,6 +17,7 @@
     },
     "require": {
         "php": "^8.5",
+        "ext-curl": "*",
         "ext-session": "*",
         "firebase/php-jwt": "^7.2",
         "guzzlehttp/psr7": "^2.9|^3.0",
@@ -43,9 +44,10 @@
     "require-dev": {
         "ext-openssl": "*",
         "ext-tokenizer": "*",
+        "ext-zlib": "*",
         "larastan/larastan": "^3.9",
-        "laravel/framework": "^13.0",
         "laravel/fortify": "^1.43",
+        "laravel/framework": "^13.0",
         "orchestra/testbench": "^11.0",
         "orchestra/testbench-core": "^11.0",
         "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0"
