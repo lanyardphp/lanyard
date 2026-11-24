@@ -72,6 +72,6 @@ final readonly class TrackHostSession
             $this->sessions->seen($session, $hostSession);
         }
 
-        $this->sessions->settled($session, $user);
+        $this->sessions->settled($session, $user, beforeTheRequest: true);
     }
 }

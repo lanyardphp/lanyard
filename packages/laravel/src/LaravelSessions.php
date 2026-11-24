@@ -14,6 +14,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Session\Store;
 use Illuminate\Support\Str;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
@@ -59,6 +60,9 @@ final readonly class LaravelSessions implements HostSessions
 
     /** Set when someone other than the session's owner was on a guard since the browser last settled as the owner's: a confirmation seen meanwhile may be theirs. */
     private const string SOMEONE_ELSE = self::KEY.'.someone_else';
+
+    /** SOMEONE_ELSE was set in this request, by then (flashed for the request): a guard may keep its user and say so no more in it. */
+    private const string SOMEONE_ELSE_NOW = self::KEY.'.someone_else_now';
 
     /** Set when a new auth.password_confirmed_at in this request is something proved in the password's place. */
     private const string CONFIRMED_WITHOUT_PASSWORD = self::KEY.'.confirmed_without_password';
@@ -263,9 +267,12 @@ final readonly class LaravelSessions implements HostSessions
      * auth.password_confirmed_at is one value for the whole Laravel session,
      * and says nothing of whose password was checked. Only a guard on the
      * same user provider as lanyard.guard's, with the owner on it, is the
-     * owner.
+     * owner. A guard fires it once a request as it finds its user, so it's
+     * marked for the rest of the request too: the settling before it
+     * (TrackHostSession) mustn't forget someone the host's middleware found
+     * earlier in it.
      */
-    public function authenticated(Session $session, string $guard, Authenticatable $user): void
+    public function authenticated(Store $session, string $guard, Authenticatable $user): void
     {
         $owner = $this->ownerIn($session);
         $provider = fn (mixed $guard): mixed => $this->config->get('auth.guards.'.(is_string($guard) ? $guard : '').'.provider');
@@ -273,6 +280,7 @@ final readonly class LaravelSessions implements HostSessions
 
         if ($owner !== null && (! $sameProvider || (string) $user->getAuthIdentifier() !== $owner)) {
             $session->put(self::SOMEONE_ELSE, true);
+            $session->now(self::SOMEONE_ELSE_NOW, true);
         }
     }
 
@@ -280,10 +288,16 @@ final readonly class LaravelSessions implements HostSessions
      * The browser settled with $user on lanyard.guard (TrackHostSession
      * before the request, handled() after it), any new confirmation seen:
      * when that's the session's owner, someone else on a guard before now
-     * no longer stops a later confirmation counting.
+     * no longer stops a later confirmation counting. Before the request,
+     * only someone else seen in an earlier request: a confirmation later in
+     * this one may be theirs, which handled() sees before it settles.
      */
-    public function settled(Session $session, ?Authenticatable $user): void
+    public function settled(Session $session, ?Authenticatable $user, bool $beforeTheRequest = false): void
     {
+        if ($beforeTheRequest && $session->get(self::SOMEONE_ELSE_NOW) === true) {
+            return;
+        }
+
         if ($user !== null && (string) $user->getAuthIdentifier() === $this->ownerIn($session)) {
             $session->forget(self::SOMEONE_ELSE);
         }

@@ -4,14 +4,17 @@ namespace Lanyard\Laravel\Tests\Feature;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Laravel\Http\Middleware\TrackHostSession;
 use Lanyard\Laravel\Tests\Fixtures\BreezeAuth;
+use Lanyard\Laravel\Tests\Fixtures\FindGuardUsersEarly;
 use Lanyard\Laravel\Tests\Fixtures\ImpersonateForTheRequest;
 use Lanyard\Laravel\Tests\Fixtures\User;
 use Lanyard\Laravel\Tests\SignsIn;
 use Lanyard\Laravel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * auth.password_confirmed_at is one value for the whole Laravel session and
@@ -44,14 +47,20 @@ final class SomeoneElsesConfirmationTest extends TestCase
     /**
      * A host's ways to change the guard's user: quietly, as an impersonation
      * package does (no Login event), with a Login, or for one request; its
-     * confirm on a route outside the web group; and a confirm for each of
-     * the other guards.
+     * confirm on a route outside the web group; a confirm for each of the
+     * other guards; and a middleware of its own right after StartSession,
+     * ahead of TrackHostSession, that finds other guards' users early.
      *
      * @param  Router  $router
      */
     protected function defineWebRoutes($router): void
     {
         parent::defineWebRoutes($router);
+
+        $group = $router->getMiddlewareGroups()['web'];
+        $afterStartSession = (int) array_search(StartSession::class, $group, true) + 1;
+        array_splice($group, $afterStartSession, 0, [FindGuardUsersEarly::class]);
+        $router->middlewareGroup('web', $group);
 
         $router->post('/switch-to/{id}', function (string $id) {
             $guard = Auth::guard('web');
@@ -129,7 +138,6 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
     }
 
-    /** The guard's user is the owner again once the request is done, as a per-request impersonation leaves it. */
     /** Its owner is found from the row, for a session the adapter started before it kept the owner beside the handle. */
     public function test_someone_elses_confirmation_doesnt_count_in_a_session_started_before_its_owner_was_kept(): void
     {
@@ -146,6 +154,7 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
     }
 
+    /** The guard's user is the owner again once the request is done, as a per-request impersonation leaves it. */
     public function test_someone_elses_confirmation_doesnt_count_when_the_owner_is_put_back_in_the_same_request(): void
     {
         $app = $this->registerApp('app');
@@ -217,6 +226,50 @@ final class SomeoneElsesConfirmationTest extends TestCase
 
         $this->get($this->authorizeUrl($app).'&prompt=login')->assertRedirect(route('password.confirm'));
         $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+    }
+
+    /**
+     * Found by a host middleware ahead of TrackHostSession, the guard keeps
+     * its user and says so no more in the request: the settling before it
+     * mustn't forget them. Another guard's provider, or the same provider
+     * holding someone else, is all one.
+     */
+    #[DataProvider('otherGuards')]
+    public function test_a_confirmation_for_another_guards_user_found_ahead_of_the_middleware_doesnt_count(string $guard): void
+    {
+        config(['testing.find_early' => [$guard]]);
+        $app = $this->registerApp('app');
+        $grace = User::fixture('Grace');
+        $grace->update(['password' => 'graces-own']);
+        $signedInAt = $this->signInHalfAnHourAgo(User::fixture('Ada'));
+        $this->post("/{$guard}/login/".$grace->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post("/{$guard}/confirm-password", ['password' => 'graces-own'])->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->get($this->authorizeUrl($app).'&prompt=login')->assertRedirect(route('password.confirm'));
+        $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function otherGuards(): array
+    {
+        return ['a guard of its own provider' => ['staff'], 'a guard of the same provider' => ['admin']];
+    }
+
+    /** Found early too, the owner on another guard of theirs settles nothing away: their confirmation counts. */
+    public function test_the_owners_confirmation_on_another_guard_found_ahead_of_the_middleware_counts(): void
+    {
+        config(['testing.find_early' => ['admin']]);
+        $ada = User::fixture('Ada');
+        $this->signInHalfAnHourAgo($ada);
+        $this->post('/admin/login/'.$ada->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/admin/confirm-password', ['password' => 'password'])->assertOk();
+
+        $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
     }
 
     /** Another provider's user with the owner's ID is someone else: it may be another table's. */
