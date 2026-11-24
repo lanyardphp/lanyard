@@ -7,7 +7,6 @@ use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -55,7 +54,7 @@ class Clients
      */
     public function find(string $id): ?Client
     {
-        return $this->resolve($id, null);
+        return $this->resolve($id, counted: false);
     }
 
     /**
@@ -63,18 +62,23 @@ class Clients
      * finds it, except that a metadata document it makes the IdP fetch
      * counts against its address (MetadataDocumentFetches), and past that
      * limit nothing is fetched: null, as for a fetch that fails.
+     *
+     * @param  string|null  $ip  the request's address (Request::ip())
      */
-    public function findFor(Request $request, string $id): ?Client
+    public function findFor(?string $ip, string $id): ?Client
     {
-        return $this->resolve($id, $request);
+        return $this->resolve($id, counted: true, ip: $ip);
     }
 
-    private function resolve(string $id, ?Request $counted): ?Client
+    /**
+     * @param  bool  $counted  whether a fetch counts against $ip (findFor())
+     */
+    private function resolve(string $id, bool $counted, ?string $ip = null): ?Client
     {
         $client = Client::query()->whereKey($id)->first();
 
         if ($client === null || $client->metadata_document) {
-            return $this->fromMetadataDocument($id, $client, $counted);
+            return $this->fromMetadataDocument($id, $client, $counted, $ip);
         }
 
         return $client->revoked ? null : $client;
@@ -378,11 +382,11 @@ class Clients
      * (grantRefreshTokens(), so dropping it revokes them; no operator sets
      * either). Null while the feature is off or its host isn't allowed, once it
      * is revoked, when the fetch fails, which the next call tries again, and
-     * when the request it's counted against is over its limit (findFor()). An
+     * when the address it's counted against is over its limit (findFor()). An
      * ID that matches a stored one only without regard to case (MySQL's
      * collation) isn't that client.
      */
-    private function fromMetadataDocument(string $id, ?Client $stored, ?Request $counted): ?Client
+    private function fromMetadataDocument(string $id, ?Client $stored, bool $counted, ?string $ip): ?Client
     {
         if (! $this->mayFetch($id, $stored)) {
             return null;
@@ -392,7 +396,7 @@ class Clients
             return $stored;
         }
 
-        if ($counted !== null && ! $this->fetches->take($counted)) {
+        if ($counted && ! $this->fetches->take($ip)) {
             return null;
         }
 

@@ -89,7 +89,7 @@ final readonly class EndSessionController
             $this->refuse('client_id and id_token_hint name different clients.');
         }
 
-        $client = is_string($clientId) ? $this->clients->findFor($request, $clientId) : null;
+        $client = is_string($clientId) ? $this->clients->findFor($request->ip(), $clientId) : null;
 
         if (filled($hint) && $claims === null) {
             return [null, $client, null];

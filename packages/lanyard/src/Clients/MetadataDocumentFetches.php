@@ -4,7 +4,6 @@ namespace Lanyard\Clients;
 
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Http\Request;
 
 /**
  * The metadata documents a request that hasn't authenticated makes the IdP
@@ -26,19 +25,20 @@ final readonly class MetadataDocumentFetches
     public function __construct(private RateLimiter $limiter, private Repository $config) {}
 
     /**
-     * Whether the request may make the IdP fetch one more document now,
-     * counting it either way: counted first, then compared, so requests in
-     * parallel can't all pass one check before any is counted.
+     * Whether a request from this address (Request::ip()) may make the IdP
+     * fetch one more document now, counting it either way: counted first,
+     * then compared, so requests in parallel can't all pass one check
+     * before any is counted.
      */
-    public function take(Request $request): bool
+    public function take(?string $ip): bool
     {
-        return $this->limiter->hit(self::key($request)) <= $this->limit();
+        return $this->limiter->hit(self::key($ip)) <= $this->limit();
     }
 
-    /** Seconds until the request's address may fetch again, or null while it may. */
-    public function exhausted(Request $request): ?int
+    /** Seconds until this address (Request::ip()) may fetch again, or null while it may. */
+    public function exhausted(?string $ip): ?int
     {
-        $key = self::key($request);
+        $key = self::key($ip);
 
         return $this->limiter->tooManyAttempts($key, $this->limit()) ? $this->limiter->availableIn($key) : null;
     }
@@ -48,8 +48,8 @@ final readonly class MetadataDocumentFetches
         return (int) $this->config->get('lanyard.rate_limits.metadata_document_fetches_per_address_per_minute', self::PER_ADDRESS_PER_MINUTE);
     }
 
-    private static function key(Request $request): string
+    private static function key(?string $ip): string
     {
-        return 'lanyard-metadata-documents|'.$request->ip();
+        return 'lanyard-metadata-documents|'.$ip;
     }
 }

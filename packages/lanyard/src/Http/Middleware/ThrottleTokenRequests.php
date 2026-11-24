@@ -60,7 +60,7 @@ class ThrottleTokenRequests
             return $this->tooManyRequests($address);
         }
 
-        if ($clientId !== '' && $this->clients->fetchesOnFind($clientId) && ($seconds = $this->fetches->exhausted($request)) !== null) {
+        if ($clientId !== '' && $this->clients->fetchesOnFind($clientId) && ($seconds = $this->fetches->exhausted($request->ip())) !== null) {
             return $this->tooManyRequestsFor($seconds);
         }
 
