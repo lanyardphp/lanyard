@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
+use Lanyard\Access\RaisedMinimums;
 use Lanyard\Agents\YourAgents;
 use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Assurance\AuthenticationContext;
@@ -205,6 +206,25 @@ final class CaepEventsTest extends TestCase
         $sets = $this->setsTo($removed);
         $this->assertSame([Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE], $this->typesSentTo($removed));
         $this->assertSame(['format' => 'complex', 'user' => $this->person($removed)], $sets[1]['sub_id']);
+    }
+
+    public function test_applying_a_raised_minimum_now_tells_the_app_about_its_members_and_not_about_those_removed_from_it(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        [$member, $former] = [User::fixture(), User::fixture('Someone else')];
+        foreach ([$member, $former] as $user) {
+            app(Assignments::class)->assignPerson($app, $user->email, null, null);
+            $this->host()->signIn($user);
+            $this->signInTo($app);
+        }
+        app(Assignments::class)->unassignPerson($app, $former->email, null);
+        $sub = fn (User $user) => (string) DB::table('lanyard_grants')->where(['client_id' => $app->id, 'user_id' => (string) $user->getAuthIdentifier()])->value('sub');
+        $before = count($this->setsTo($app));
+
+        app(RaisedMinimums::class)->applyAt($app);
+
+        $this->assertSame([$sub($member)], array_map(fn (array $set) => $set['sub_id']['user']['sub'] ?? $set['sub_id']['sub'], array_slice($this->setsTo($app), $before)));
     }
 
     public function test_an_assignment_that_expired_before_the_sweep_ended_it_stops_the_person_wide_events_at_once(): void
