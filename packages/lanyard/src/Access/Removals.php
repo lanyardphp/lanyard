@@ -100,8 +100,9 @@ final readonly class Removals
         // Locked, so a code being redeemed or a token refreshed for the
         // client or its resource waits for this change, or this waits for it
         // (Redemptions, Refreshes) and finds its token and sid among the
-        // rest. The callers lock it first of all (lockFirst()); this is for
-        // a caller that reads nothing before it (ExpiredAccess).
+        // rest. Every caller has locked it first of all (lockFirst()), so
+        // this takes nothing new; it keeps a caller that didn't safe on
+        // PostgreSQL at least.
         Client::query()->whereKey($client->id)->lockForUpdate()->first();
         $signedIn = fn () => $this->db->query()->fromSub($this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')
             ->union($this->revocations->holdersAt($client)), 'signed_in');

@@ -2,6 +2,7 @@
 
 namespace Lanyard\Access;
 
+use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\DatabaseManager;
@@ -26,6 +27,8 @@ use Lanyard\Models\Client;
  */
 final readonly class Groups
 {
+    private const int LOCKING_ATTEMPTS = 3;
+
     public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance) {}
 
     /**
@@ -99,14 +102,7 @@ final readonly class Groups
     {
         $group = $this->named($name, 'name');
 
-        // Read before the transaction, so the clients are locked before
-        // anything is read in it (Removals::lockFirst()); read again once
-        // they are.
-        $clients = $this->clientsOf($group);
-
-        $this->db->transaction(function () use ($group, $actorId, $clients) {
-            $this->removals->lockFirst(...$clients);
-            $clients = $this->clientsOf($group);
+        $this->withClientsLocked($group, function (Collection $clients) use ($group, $actorId) {
             ClientAssignment::query()->where('group_id', $group->id)->delete();
 
             foreach ($clients as $client) {
@@ -118,6 +114,47 @@ final readonly class Groups
             $group->delete();
             $this->changed(AccessChanged::GROUP_DELETED, $group, $actorId);
         });
+    }
+
+    /**
+     * The change, in a transaction that locks the clients the group is
+     * assigned to before it reads anything (Removals::lockFirst()), given
+     * those clients read again under the locks. They're found before the
+     * transaction; when another was assigned to the group in between, the
+     * transaction begins again with it, up to three times in all, and after
+     * that a client it still missed is locked only when its sign outs are
+     * reached (Removals).
+     *
+     * @template T
+     *
+     * @param  Closure(Collection<int, Client>): T  $change
+     * @return T
+     */
+    public function withClientsLocked(Group $group, Closure $change): mixed
+    {
+        $clients = $this->clientsOf($group);
+
+        for ($attempt = 1; ; $attempt++) {
+            $missed = null;
+            $result = $this->db->transaction(function () use ($group, $change, $clients, $attempt, &$missed) {
+                $this->removals->lockFirst(...$clients);
+                $locked = $this->clientsOf($group);
+
+                if ($attempt < self::LOCKING_ATTEMPTS && array_diff($locked->modelKeys(), $clients->modelKeys()) !== []) {
+                    $missed = $locked;
+
+                    return null;
+                }
+
+                return $change($locked);
+            });
+
+            if ($missed === null) {
+                return $result;
+            }
+
+            $clients = $missed;
+        }
     }
 
     /**

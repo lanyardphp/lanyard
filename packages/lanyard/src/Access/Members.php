@@ -4,7 +4,6 @@ namespace Lanyard\Access;
 
 use DateTimeInterface;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Events\AccessChanged;
@@ -19,7 +18,6 @@ use Lanyard\Access\Models\GroupMember;
 final readonly class Members
 {
     public function __construct(
-        private DatabaseManager $db,
         private Groups $groups,
         private Removals $removals,
         private Logins $logins,
@@ -63,13 +61,7 @@ final readonly class Members
         $group = $this->groups->named($group);
         $userId = $this->logins->userIdOf($login);
 
-        // Read before the transaction, so the clients are locked before
-        // anything is read in it (Removals::lockFirst()); read again once
-        // they are.
-        $clients = $this->groups->clientsOf($group);
-
-        return $this->db->transaction(function () use ($group, $userId, $actorId, $clients) {
-            $this->removals->lockFirst(...$clients);
+        return $this->groups->withClientsLocked($group, function (Collection $clients) use ($group, $userId, $actorId) {
             $membership = GroupMember::query()->firstWhere(['group_id' => $group->id, 'user_id' => $userId]);
 
             if ($membership === null) {
@@ -79,7 +71,7 @@ final readonly class Members
             $membership->delete();
 
             if ($membership->ended_at === null) {
-                foreach ($this->groups->clientsOf($group) as $client) {
+                foreach ($clients as $client) {
                     $this->removals->afterRemoving($client, $userId);
                 }
             }

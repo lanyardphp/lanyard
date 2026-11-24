@@ -125,7 +125,7 @@ class Clients
             // Locked before anything is read, as a removal locks its client
             // (Removals::lockFirst()), since closing the client signs out
             // whoever loses access.
-            Client::query()->whereKey($registration->id)->lockForUpdate()->first();
+            Client::query()->whereIn('id', [$registration->id])->lockForUpdate()->get();
 
             return $this->store($registration);
         });
