@@ -121,6 +121,33 @@ final class AccessTest extends TestCase
         ];
     }
 
+    /**
+     * The sweep signed the person out when it ended the row, so the row
+     * gives nothing again, even with an expiry still to come (a wall clock
+     * that went back, a write that skipped the renewal), until it's renewed.
+     *
+     * @param  'assignment to the person'|'membership'|'assignment to the group'  $ended
+     */
+    #[DataProvider('expiringPaths')]
+    public function test_a_path_the_sweep_ended_gives_no_access_until_it_is_renewed(string $ended): void
+    {
+        $client = $this->client('app');
+        $ada = $this->person('Ada');
+        $staff = $this->group('staff');
+        $row = match ($ended) {
+            'assignment to the person' => $this->assign($client, $ada, now()->addHour()),
+            'membership' => [$this->addMember($staff, $ada, now()->addHour()), $this->assign($client, $staff)][0],
+            'assignment to the group' => [$this->addMember($staff, $ada), $this->assign($client, $staff, now()->addHour())][1],
+        };
+        $this->assertWhoMayUse($client, $ada);
+
+        $row->forceFill(['ended_at' => now()])->save();
+        $this->assertWhoMayUse($client);
+
+        $row->forceFill(['ended_at' => null])->save();
+        $this->assertWhoMayUse($client, $ada);
+    }
+
     public function test_the_clients_a_person_may_use_are_each_listed_once_and_none_revoked(): void
     {
         $ada = $this->person('Ada');
