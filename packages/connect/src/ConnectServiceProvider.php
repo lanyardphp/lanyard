@@ -228,8 +228,8 @@ class ConnectServiceProvider extends PackageServiceProvider
 
             // One redirect URI per provider, so an answer is only ever taken
             // as its own provider's (the controller checks it against the
-            // flow's): the default one at the path itself, each other one
-            // under its name (OidcClients::callbackUrl()).
+            // flow's): the path alone with one provider, the path and the
+            // provider's name with more (OidcClients::callbackUrl()).
             if ($callback = $path('callback', 'auth/callback')) {
                 $router->get($callback.'/{provider?}', [SignInController::class, 'callback'])
                     ->whereIn('provider', $providers)->name('oidc.callback');

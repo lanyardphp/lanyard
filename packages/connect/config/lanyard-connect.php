@@ -99,9 +99,11 @@ return [
         // GET, named oidc.initiate-login; a POST is sent on as that GET by a
         // 303, outside these middleware (no session, no CSRF check).
         'initiate_login' => 'auth/initiate-login',
-        // The default provider's redirect URI; each other provider's is
-        // this path and its name (auth/callback/other). Register each one
-        // at its provider. GET, named oidc.callback.
+        // The redirect URI, with one provider. With more, each provider's
+        // is this path and its name (auth/callback/default,
+        // auth/callback/other), and this path alone is refused. Register
+        // each provider's exact URI there, never a wildcard or a parent
+        // path. GET, named oidc.callback.
         'callback' => 'auth/callback',
         'sign_out' => 'logout',                                  // POST, named logout
         // A signed-in user connects their SSO identity to their account here,

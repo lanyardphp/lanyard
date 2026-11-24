@@ -141,10 +141,11 @@ class SignInController
 
     /**
      * The provider's answer, at its own redirect URI (OidcClients::callbackUrl()).
-     * One that lands on another provider's is refused before anything else:
-     * the flow's provider could have sent the browser on to that one, and
-     * would be handed its code (a mix-up, OAuth 2.0 Security BCP 4.4), which
-     * iss only catches when the provider sends it.
+     * One anywhere else is refused before anything else, an error too: the
+     * flow's provider could have sent the browser on to another provider,
+     * and would be handed that one's code (a mix-up, OAuth 2.0 Security BCP
+     * 4.4), which iss only catches when the provider sends it. With more
+     * than one provider that includes the route's path alone.
      */
     public function callback(Request $request, OidcClients $clients, LoggerInterface $log, ?string $provider = null): RedirectResponse
     {
@@ -154,10 +155,8 @@ class SignInController
             return $this->redirector->to($this->home())->with('error', 'That sign in link expired or was not started here. Try again.');
         }
 
-        $provider ??= $this->providers->defaultName();
-
-        if ($flow['provider'] !== $provider) {
-            $log->warning('Refused an authorization response at another provider\'s redirect URI.', ['provider' => $flow['provider'], 'redirect_uri_of' => $provider]);
+        if ($clients->callbackSegment($flow['provider']) !== $provider) {
+            $log->warning('Refused an authorization response at another redirect URI than its provider\'s.', ['provider' => $flow['provider'], 'at' => $provider]);
 
             return $this->refuse($request, 'Sign in failed: the answer did not come from the identity provider.');
         }

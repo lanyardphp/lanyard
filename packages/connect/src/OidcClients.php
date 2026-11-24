@@ -31,18 +31,29 @@ final readonly class OidcClients
     }
 
     /**
-     * The provider's own redirect URI, the oidc.callback route: the default
-     * provider's at the route's path, each other one's under its name. A
-     * provider is only ever sent its own, and the callback takes an answer
-     * only for a flow of the provider it names (SignInController::callback),
-     * so an answer one provider sends is never redeemed at another, with or
-     * without iss (OAuth 2.0 Security BCP 4.4.2).
+     * The provider's own redirect URI, the oidc.callback route: the route's
+     * path alone in an app with one provider, and with the provider's name
+     * after it (the default one's too) in an app with more.
      */
     public function callbackUrl(OidcClient $oidc): string
     {
-        $name = $oidc->provider->name;
+        $segment = $this->callbackSegment($oidc->provider->name);
 
-        return $this->urls->route('oidc.callback', $name === $this->providers->defaultName() ? [] : ['provider' => $name]);
+        return $this->urls->route('oidc.callback', $segment === null ? [] : ['provider' => $segment]);
+    }
+
+    /**
+     * The provider segment of this provider's redirect URI: none in an app
+     * with one provider, its name in an app with more. The callback takes
+     * an answer only at the redirect URI of the provider its sign in went to
+     * (SignInController::callback), so a provider that sends no iss can't
+     * have its answer redeemed at another configured provider, as long as
+     * it has only its own redirect URI registered (OAuth 2.0 Security BCP
+     * 4.4.2).
+     */
+    public function callbackSegment(string $provider): ?string
+    {
+        return count($this->providers->names()) > 1 ? $provider : null;
     }
 
     /**

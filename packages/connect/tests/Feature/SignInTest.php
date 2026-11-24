@@ -233,55 +233,153 @@ class SignInTest extends TestCase
     }
 
     #[Test]
-    #[DefineEnvironment('withTwoProviders')]
-    public function each_provider_is_sent_its_own_redirect_uri_and_the_default_one_keeps_the_path(): void
+    public function one_provider_keeps_the_callback_path_and_refuses_its_name_after_it(): void
     {
-        new FakeIdp;
+        $idp = new FakeIdp;
+        $query = $this->authorizeQuery($this->get('/login'));
+        $this->assertSame(url('/auth/callback'), $query['redirect_uri']);
+
+        $this->answer($idp, [...$query, 'redirect_uri' => url('/auth/callback/default')])
+            ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertGuest();
+        $this->assertSame([], $idp->tokenRequests);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_each_one_the_default_too_is_sent_its_own_redirect_uri(): void
+    {
+        $idp = new FakeIdp;
         $other = new FakeIdp('other', 'https://other.example');
 
-        $this->assertSame(url('/auth/callback'), $this->authorizeQuery($this->get('/login'))['redirect_uri']);
+        $this->assertSame(url('/auth/callback/default'), $this->authorizeQuery($this->get('/login'))['redirect_uri']);
         $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/login/other'), $other->issuer)['redirect_uri']);
         $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $other->issuer])), $other->issuer)['redirect_uri']);
         $this->get('/auth/callback/unknown')->assertNotFound();
+
+        $this->signIn($idp)->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+        $this->assertSame(url('/auth/callback/default'), $idp->tokenRequests[0]['redirect_uri']);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_an_answer_at_the_callback_path_alone_is_refused_for_either(): void
+    {
+        $providers = ['default' => new FakeIdp, 'other' => new FakeIdp('other', 'https://other.example')];
+        $providers['default']->metadata = $providers['other']->metadata = [];
+
+        foreach ($providers as $idp) {
+            // Host code that starts a sign in itself with the route alone.
+            $query = $this->queryOf(app(OidcClients::class)->for($idp->provider)->beginSignIn(route('oidc.callback')));
+            $this->assertSame(url('/auth/callback'), $query['redirect_uri']);
+
+            $this->answer($idp, $query, response: ['iss' => null])
+                ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+        }
+
+        $this->assertGuest();
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
     }
 
     /**
      * A mix-up (OAuth 2.0 Security BCP 4.4): the hostile provider sends the
      * victim's sign in on to the honest one, which sends no iss and answers
      * at its own redirect URI. Its code must never reach the hostile
-     * provider's token endpoint, whichever of the two is the default.
+     * provider's token endpoint, whichever of the two is the default, and
+     * however the sign in started.
+     *
+     * @param  'login'|'initiate-login'|'step-up'  $start
      */
     #[Test]
     #[DefineEnvironment('withTwoProviders')]
     #[DataProvider('mixUps')]
-    public function an_answer_at_another_providers_redirect_uri_is_refused_before_its_code_goes_anywhere(string $honest, string $hostile): void
+    public function an_answer_at_another_providers_redirect_uri_is_refused_before_its_code_goes_anywhere(string $honest, string $hostile, string $start): void
     {
-        $providers = [
-            'default' => new FakeIdp,
-            'other' => new FakeIdp('other', 'https://other.example', ['client_id' => 'client-at-b', 'client_secret' => 'secret-at-b']),
-        ];
-        $providers['default']->metadata = $providers['other']->metadata = [];
-        $login = fn (string $name): string => $name === 'default' ? '/login' : "/login/{$name}";
+        $providers = $this->honestAndHostile();
+        $honestRedirectUri = $this->authorizeQuery($this->get($this->loginPath($honest)), $providers[$honest]->issuer)['redirect_uri'];
 
-        $honestRedirectUri = $this->authorizeQuery($this->get($login($honest)), $providers[$honest]->issuer)['redirect_uri'];
-        $victim = $this->authorizeQuery($this->get($login($hostile)), $providers[$hostile]->issuer);
+        $victim = match ($start) {
+            'login' => $this->authorizeQuery($this->get($this->loginPath($hostile)), $providers[$hostile]->issuer),
+            'initiate-login' => $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $providers[$hostile]->issuer])), $providers[$hostile]->issuer),
+            'step-up' => $this->stepUpWith($providers[$hostile]),
+        };
+        $signedIn = auth()->id();
+        $providers[$hostile]->tokenRequests = [];
 
         $this->get($honestRedirectUri.'?'.http_build_query(['code' => 'code-of-the-honest-one', 'state' => $victim['state']]))
             ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
 
-        $this->assertGuest();
+        $this->assertSame($signedIn, auth()->id());
         $this->assertSame([], $providers['default']->tokenRequests);
         $this->assertSame([], $providers['other']->tokenRequests);
         $this->assertArrayNotHasKey($victim['state'], session('oidc.flows'));
     }
 
-    /** @return array<string, array{string, string}> the honest provider, then the hostile one */
+    /** @return array<string, array{string, string, 'login'|'initiate-login'|'step-up'}> the honest provider, the hostile one, how the victim's sign in starts */
     public static function mixUps(): array
     {
-        return [
-            'the default one is honest' => ['default', 'other'],
-            'the other one is honest' => ['other', 'default'],
-        ];
+        $cases = [];
+
+        foreach (['login', 'initiate-login', 'step-up'] as $start) {
+            $cases["the default one is honest, {$start}"] = ['default', 'other', $start];
+            $cases["the other one is honest, {$start}"] = ['other', 'default', $start];
+        }
+
+        return $cases;
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function an_error_at_another_providers_redirect_uri_is_refused_too(): void
+    {
+        $providers = $this->honestAndHostile();
+        $silent = $this->queryOf(app(OidcClients::class)->for('other')->beginSignIn(route('oidc.callback', ['provider' => 'other']), ['prompt' => 'none']));
+
+        $this->get(url('/auth/callback/default').'?'.http_build_query(['error' => 'login_required', 'state' => $silent['state']]))
+            ->assertRedirect(url('/'))->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertGuest();
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
+    }
+
+    /** @return array{default: FakeIdp, other: FakeIdp} two providers that send no iss */
+    private function honestAndHostile(): array
+    {
+        $providers = ['default' => new FakeIdp, 'other' => new FakeIdp('other', 'https://other.example')];
+        $providers['default']->metadata = $providers['other']->metadata = [];
+
+        return $providers;
+    }
+
+    private function loginPath(string $provider): string
+    {
+        return $provider === 'default' ? '/login' : "/login/{$provider}";
+    }
+
+    /**
+     * Signed in with the provider long ago, the danger zone sends the person back to it.
+     *
+     * @return array<string, string> the step-up's authorize request's query
+     */
+    private function stepUpWith(FakeIdp $idp): array
+    {
+        $this->signIn($idp, ['auth_time' => time() - 400])->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+
+        return $this->authorizeQuery($this->get('/danger'), $idp->issuer);
+    }
+
+    /** @return array<string, string> an authorize URL's query */
+    private function queryOf(string $url): array
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        /** @var array<string, string> $query */
+        return $query;
     }
 
     #[Test]
