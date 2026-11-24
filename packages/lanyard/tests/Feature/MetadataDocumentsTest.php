@@ -78,12 +78,14 @@ final class MetadataDocumentsTest extends TestCase
         $this->assertSame(1, Client::query()->count());
     }
 
-    public function test_it_is_fetched_with_accept_json_without_redirects_within_5_kb_and_a_short_timeout(): void
+    public function test_it_is_fetched_with_accept_json_uncompressed_without_redirects_within_5_kb_and_a_short_timeout(): void
     {
         Http::fake(function (Request $request, array $options) {
             $this->assertSame('GET', $request->method());
             $this->assertSame(self::URL, $request->url());
             $this->assertTrue($request->hasHeader('Accept', 'application/json'));
+            $this->assertTrue($request->hasHeader('Accept-Encoding', 'identity'), 'Asked for uncompressed, as it is never inflated.');
+            $this->assertFalse($options['decode_content']);
             $this->assertFalse($options['allow_redirects']);
             $this->assertTrue($options['progress'](MetadataDocuments::MAX_BYTES + 1, 0), 'An announced size over the limit stops it.');
             $this->assertTrue($options['progress'](0, MetadataDocuments::MAX_BYTES + 1), 'So does reading past it.');

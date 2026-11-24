@@ -101,7 +101,10 @@ final readonly class MetadataDocuments
                 // curl stops reading past the limit, whether or not the size
                 // was announced (as SenderKeys: Guzzle refuses CURLOPT_MAXFILESIZE),
                 // and never inflates the answer, so a small compressed one can't
-                // grow past it either (it then isn't JSON, and is refused).
+                // grow past it either. Asked for as it is (identity), so a server
+                // that would compress sends it plain; one that compresses anyway
+                // sends what isn't JSON as sent, and is refused.
+                ->withHeaders(['Accept-Encoding' => 'identity'])
                 ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
                     return $tooBig = $expected > self::MAX_BYTES || $received > self::MAX_BYTES;
                 }])

@@ -66,7 +66,7 @@ final class SenderKeysTest extends TestCase
         $this->assertVerifies(app(SenderKeys::class)->find($sender, 'e1'), 'ec', 'ES256');
 
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request->url() === self::URI && $request->hasHeader('Accept', 'application/json'));
+        Http::assertSent(fn ($request) => $request->url() === self::URI && $request->hasHeader('Accept', 'application/json') && $request->hasHeader('Accept-Encoding', 'identity'));
 
         $this->travel(SenderKeys::CACHED_FOR)->seconds();
         app(SenderKeys::class)->find($sender, 'r1');
