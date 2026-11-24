@@ -51,8 +51,14 @@ final readonly class LaravelSessions implements HostSessions
     /** Where the browser's Laravel session keeps its handle. */
     public const string HANDLE = self::KEY.'.handle';
 
+    /** Whose session this browser's handle is, kept beside it so telling who else is on a guard needs no query. */
+    private const string OWNER = self::KEY.'.user_id';
+
     /** The auth.password_confirmed_at value last seen, so a new one counts once. */
     private const string CONFIRMATION_SEEN = self::KEY.'.password_confirmed_at';
+
+    /** Set when someone other than the session's owner was on a guard since the browser last settled as the owner's: a confirmation seen meanwhile may be theirs. */
+    private const string SOMEONE_ELSE = self::KEY.'.someone_else';
 
     /** Set when a new auth.password_confirmed_at in this request is something proved in the password's place. */
     private const string CONFIRMED_WITHOUT_PASSWORD = self::KEY.'.confirmed_without_password';
@@ -140,7 +146,8 @@ final readonly class LaravelSessions implements HostSessions
      * this browser's Laravel session alone. A password confirmed before it
      * started isn't counted later. The person's sessions that are over go:
      * one that ended, or idled out, is no different to a browser that comes
-     * back from one that's gone.
+     * back from one that's gone. A Login that takes the browser back to its
+     * session's owner from someone else on a guard claims no password.
      *
      * ponytail: rows of someone who never signs in again stay; a scheduled
      * prune of the sessions that are over, if the table grows.
@@ -154,6 +161,12 @@ final readonly class LaravelSessions implements HostSessions
         $userId = (string) $user->getAuthIdentifier();
         $now = $this->now();
 
+        // Back to the owner from someone else (authenticated()) with a Login,
+        // as Auth::login($original) ending an impersonation does: no password.
+        if ($session->get(self::SOMEONE_ELSE) === true && $session->get(self::OWNER) === $userId) {
+            $passwordVerifiedAt = null;
+        }
+
         $this->table()->where('user_id', $userId)->whereNot(fn (Builder $live) => $this->whereLive($live, $now))->delete();
         $this->table()->insert([
             'handle_hash' => IdpSessions::hashOf($handle),
@@ -166,6 +179,7 @@ final readonly class LaravelSessions implements HostSessions
 
         $session->forget(self::KEY);
         $session->put(self::HANDLE, $handle);
+        $session->put(self::OWNER, $userId);
         $session->put(self::CONFIRMATION_SEEN, $session->get('auth.password_confirmed_at'));
     }
 
@@ -200,7 +214,8 @@ final readonly class LaravelSessions implements HostSessions
      * (outside the requests TrackHostSession sees) is a proof of the
      * password now, on the clock. Only a change of auth.password_confirmed_at
      * counts, never its value: a host's confirm may write it on PHP's clock
-     * (Breeze's does), which Laravel's test time doesn't move.
+     * (Breeze's does), which Laravel's test time doesn't move. One seen
+     * while someone else was on a guard (authenticated()) counts for nobody.
      */
     public function seen(Session $session, HostSessionRecord $hostSession): void
     {
@@ -223,35 +238,54 @@ final readonly class LaravelSessions implements HostSessions
      * whenever the browser next comes back, and the Laravel session the
      * response saves holds it as seen, so a copy of that session sent again
      * brings nothing new. What stood in for the password stands in for a
-     * confirmation made by now and no later one. A confirmation made while
-     * the browser's session isn't the guard's user's counts for nobody
-     * (notCounted()), so it can't be credited to the session's owner once
-     * they're the guard's user again.
+     * confirmation made by now and no later one. While the guard's user is
+     * someone else the confirmation waits, and counts for nobody once the
+     * owner is back (authenticated()).
      */
     public function handled(Session $session): void
     {
-        if ($this->confirmationIsNew($session)) {
-            $hostSession = $this->liveIn($session);
+        $hostSession = $this->confirmationIsNew($session) ? $this->liveIn($session) : null;
 
-            if ($hostSession !== null) {
-                $this->seen($session, $hostSession);
-            } else {
-                $this->notCounted($session);
-            }
+        if ($hostSession !== null) {
+            $this->seen($session, $hostSession);
         }
 
+        $this->settled($session, $this->guard()->user());
         $session->forget(self::CONFIRMED_WITHOUT_PASSWORD);
     }
 
     /**
-     * A password confirmed while this browser's session isn't the guard's
-     * user's (the user changed without a sign in) is seen without counting,
-     * now or later: it was someone else's password.
+     * Someone was on a guard in this browser (Laravel's Authenticated, which
+     * a session guard fires as it finds its user and on setUser()). When it
+     * isn't the session's owner, as an impersonation, a quiet login or a
+     * user of another guard (staff, say) is, every password confirmation
+     * seen until the browser next settles as the owner's counts for nobody:
+     * auth.password_confirmed_at is one value for the whole Laravel session,
+     * and says nothing of whose password was checked. Only a guard on the
+     * same user provider as lanyard.guard's, with the owner on it, is the
+     * owner.
      */
-    public function notCounted(Session $session): void
+    public function authenticated(Session $session, string $guard, Authenticatable $user): void
     {
-        if ($this->confirmationIsNew($session)) {
-            $session->put(self::CONFIRMATION_SEEN, $session->get('auth.password_confirmed_at'));
+        $owner = $this->ownerIn($session);
+        $provider = fn (mixed $guard): mixed => $this->config->get('auth.guards.'.(is_string($guard) ? $guard : '').'.provider');
+        $sameProvider = $provider($guard) === $provider($this->config->get('lanyard.guard'));
+
+        if ($owner !== null && (! $sameProvider || (string) $user->getAuthIdentifier() !== $owner)) {
+            $session->put(self::SOMEONE_ELSE, true);
+        }
+    }
+
+    /**
+     * The browser settled with $user on lanyard.guard (TrackHostSession
+     * before the request, handled() after it), any new confirmation seen:
+     * when that's the session's owner, someone else on a guard before now
+     * no longer stops a later confirmation counting.
+     */
+    public function settled(Session $session, ?Authenticatable $user): void
+    {
+        if ($user !== null && (string) $user->getAuthIdentifier() === $this->ownerIn($session)) {
+            $session->forget(self::SOMEONE_ELSE);
         }
     }
 
@@ -367,7 +401,26 @@ final readonly class LaravelSessions implements HostSessions
 
         $session->put(self::CONFIRMATION_SEEN, $session->get('auth.password_confirmed_at'));
 
-        return $session->pull(self::CONFIRMED_WITHOUT_PASSWORD) !== true;
+        return $session->pull(self::CONFIRMED_WITHOUT_PASSWORD) !== true && $session->get(self::SOMEONE_ELSE) !== true;
+    }
+
+    /** Whose this browser's session is: kept beside the handle, or, for one started before the adapter kept it, its row's (while live). */
+    private function ownerIn(Session $session): ?string
+    {
+        $owner = $session->get(self::OWNER);
+
+        if (is_string($owner)) {
+            return $owner;
+        }
+
+        $handle = $this->handleIn($session);
+        $owner = $handle === null ? null : $this->live($handle)?->userId;
+
+        if ($owner !== null) {
+            $session->put(self::OWNER, $owner);
+        }
+
+        return $owner;
     }
 
     private function confirmationIsNew(Session $session): bool

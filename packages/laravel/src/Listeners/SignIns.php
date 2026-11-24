@@ -2,6 +2,7 @@
 
 namespace Lanyard\Laravel\Listeners;
 
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -41,7 +42,11 @@ final readonly class SignIns
      * The sign in proved the password, unless it's a "remember me" resume
      * or something proved in its place (a passkey), and whatever Proofs
      * held for it. The password counts from when it was checked, which
-     * Fortify's challenge may have done in an earlier request.
+     * Fortify's challenge may have done in an earlier request. The Login
+     * doesn't say whether a password was checked, so a host's user switching
+     * signs in quietly (no Login), or the user it switches to gets a session
+     * claiming one; switching back to the session's owner claims none
+     * (LaravelSessions::start()).
      */
     public function started(Login $event): void
     {
@@ -90,6 +95,12 @@ final readonly class SignIns
         $here = $this->sessions->handleIn($this->session->driver());
 
         $this->idpSessions->endedByHash($this->sessions->endEveryOf($userId, exceptHandle: $here));
+    }
+
+    /** Anyone on any guard in this browser, so a password confirmed while it isn't the session's owner counts for nobody (LaravelSessions::authenticated()). */
+    public function authenticated(Authenticated $event): void
+    {
+        $this->sessions->authenticated($this->session->driver(), $event->guard, $event->user);
     }
 
     /**
