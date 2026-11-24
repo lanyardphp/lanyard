@@ -4,7 +4,9 @@ import { baseURL, env, port, server } from './tests/e2e/env';
 export default defineConfig({
     testDir: 'tests/e2e',
     // The SSO specs run against the Valet hosts: playwright.sso.config.ts.
-    testIgnore: 'sso-*.spec.ts',
+    // The release specs run in compose: playwright.release.config.ts, and
+    // the connector specs: playwright.providers.config.ts.
+    testIgnore: ['sso-*.spec.ts', 'release-*.spec.ts', 'connector-*.spec.ts'],
     // One app and database, so one test at a time.
     workers: 1,
     retries: 0,

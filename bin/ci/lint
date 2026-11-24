@@ -10,7 +10,9 @@
 # starter, every variable its config/ reads and laravel/laravel's config
 # doesn't (at the version bin/ci/breeze-app pins, fetched by Composer: the
 # rest is Laravel's own) is a row in bin/release/starter-kit.d/README.md, the
-# kit's README, and every row is read in config/. A miss prints the name.
+# kit's README, and every row is read in config/. Every OIDC_… the example
+# app's README and .env.example (bin/release/example-app.d) name is a row in
+# packages/connect/README.md. A miss prints the name.
 #
 # Then Pint over the IdP (its packages included), then PHPStan in the IdP, in
 # each package (installed on its own first, its siblings from packages/
@@ -137,9 +139,22 @@ for package in packages/*/; do
     check_env_table "${package}README.md" "$reads" "$reads" || env_tables=missing
 done
 laravel=$(sed -n 's/^laravel=//p' bin/ci/breeze-app)
+printf 'one laravel/laravel pin, the laravel= in bin/ci/breeze-app\n'
+if git grep -nE 'laravel/laravel:[0-9]' -- bin tests; then
+    echo "the scripts above pin laravel/laravel themselves: read bin/ci/breeze-app's laravel= instead" >&2
+    exit 1
+fi
 composer create-project "laravel/laravel:${laravel:?no laravel= pin in bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
 reads=$(env_reads config/*.php)
 check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads" || env_tables=missing
+# The example app is configured through lanyard/connect's variables alone.
+printf 'the OIDC_ variables bin/release/example-app.d names\n'
+rows=$(env_rows packages/connect/README.md)
+while IFS= read -r name; do
+    grep -qxF "$name" <<<"$rows" && continue
+    echo "bin/release/example-app.d names $name, which packages/connect/README.md's env table doesn't list" >&2
+    env_tables=missing
+done < <(grep -ohE '\bOIDC_[A-Z0-9_]+' bin/release/example-app.d/README.md bin/release/example-app.d/.env.example | sort -u)
 [[ $env_tables == ok ]] || exit 1 # bash 3.2 (macOS) takes no errexit from [[ ]]
 
 vendor/bin/pint --test

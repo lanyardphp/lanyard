@@ -65,6 +65,23 @@ class SsoDomainsTest extends TestCase
             ->assertSessionHasInput('email', 'bob@example.com');
     }
 
+    /** OIDC_DOMAINS, the README's env table: the default provider's domains, comma-separated. */
+    #[Test]
+    public function oidc_domains_sends_each_domain_it_lists_to_the_default_provider(): void
+    {
+        $config = __DIR__.'/../../config/lanyard-connect.php';
+        $_SERVER['OIDC_DOMAINS'] = ' company.com, eu.company.com ,,';
+
+        try {
+            $domains = (require $config)['domains'];
+        } finally {
+            unset($_SERVER['OIDC_DOMAINS']);
+        }
+
+        $this->assertSame(['company.com' => 'default', 'eu.company.com' => 'default'], $domains);
+        $this->assertSame([], (require $config)['domains']);
+    }
+
     #[Test]
     public function the_password_login_refuses_a_user_at_an_sso_domain(): void
     {

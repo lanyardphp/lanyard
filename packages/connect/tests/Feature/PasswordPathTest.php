@@ -185,6 +185,49 @@ class PasswordPathTest extends TestCase
         $provider->validateCredentials($bob, ['password' => 'password']);
     }
 
+    /**
+     * The address typed decides, before anyone is looked up: the right
+     * password, a wrong one and an address nobody has all get the same
+     * refusal, so a login at an SSO domain tells neither whether a password
+     * is right nor whether the account exists.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function loginsAtTheSsoDomain(): array
+    {
+        return [
+            'the right password' => ['bob@company.com', 'password'],
+            'a wrong password' => ['bob@company.com', 'not-the-password'],
+            'an address nobody has' => ['nobody@company.com', 'password'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('loginsAtTheSsoDomain')]
+    #[DefineRoute('definePasswordLogin')]
+    public function auth_attempt_refuses_a_login_at_an_sso_domain_the_same_whatever_the_password(string $email, string $password): void
+    {
+        $this->user('bob@company.com');
+
+        $this->post('/login', ['email' => $email, 'password' => $password])
+            ->assertSessionHasErrors(['email' => 'company.com accounts sign in with single sign-on.']);
+
+        $this->assertGuest();
+    }
+
+    #[Test]
+    #[DataProvider('loginsAtTheSsoDomain')]
+    public function fortify_with_two_factor_refuses_a_login_at_an_sso_domain_the_same_whatever_the_password(string $email, string $password): void
+    {
+        $this->user('bob@company.com');
+
+        $this->postJson('/login', ['email' => $email, 'password' => $password])
+            ->assertJsonValidationErrors(['email' => 'company.com accounts sign in with single sign-on.'])
+            ->assertSessionMissing('login.id');
+
+        $this->assertGuest();
+    }
+
     /** A user of the app's own login, with Fortify's two-factor authentication confirmed. */
     private function user(string $email): TwoFactorUser
     {

@@ -15,8 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
-    // The app's brand colour (#rrggbb), so app A and app B look apart. Quote
-    // it in the env file: an unquoted # starts a comment there.
+    // The app's brand colour (#rrggbb), so two apps side by side look apart.
+    // Quote it in the env file: an unquoted # starts a comment there.
     'color' => env('APP_COLOR'),
 
     /*

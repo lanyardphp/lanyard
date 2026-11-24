@@ -60,7 +60,8 @@ copy() { # <repo> <prefix>: the repo's files at HEAD, less the deny-listed, into
     unset GIT_INDEX_FILE
 }
 copy "$idp" ''
-copy "$rp" "$rp_dir/"
+# In the monorepo the relying party is in this repo's files already.
+[[ $rp == "$idp/$rp_dir" ]] || copy "$rp" "$rp_dir/"
 
 # Rewritten before anything is added, so no object holds a private name.
 cd "$out"

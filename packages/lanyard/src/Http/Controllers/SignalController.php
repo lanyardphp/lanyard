@@ -27,7 +27,7 @@ final readonly class SignalController
     /** The most of a request body read: a SET is a few kilobytes. */
     public const int MAX_BYTES = 16384;
 
-    /** The limits a minute when lanyard.rate_limits doesn't set them (a published config from before phase 5). */
+    /** The limits a minute when lanyard.rate_limits doesn't set them (a published config without the key). */
     private const array LIMITS = ['signals_per_address_per_minute' => 120, 'signals_per_sender_per_minute' => 60];
 
     public function __construct(

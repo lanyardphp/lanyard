@@ -10,7 +10,9 @@
 #       signing in on it;
 #   laravel  the provider plans against a fresh Breeze app with Lanyard
 #       (bin/ci/breeze-app, conformance/laravel/compose.yaml), the bridge
-#       signing in through Breeze's own pages;
+#       signing in through Breeze's own pages; with --dist <dist>, Lanyard
+#       comes from bin/release/dist's folder, mounted read-only at its own
+#       path (its packages.json names the zips by that path);
 #   ssf  the SSF transmitter plan (CAEP interop profile), push and poll,
 #       against the IdP (conformance/ssf/setup.sh), conformance/ssf/trigger.ts
 #       making the CAEP events its interop module asks for; and the receiver
@@ -41,10 +43,15 @@ case ${1:-} in
         ;;
     ssf) setup=conformance/ssf/setup.sh app=$idp plans=conformance/build/ssf/plans bridge=ssf-trigger baseline=conformance/ssf results=conformance-ssf ;;
     *)
-        echo 'usage: bin/ci/conformance op|rp|laravel|ssf' >&2
+        echo 'usage: bin/ci/conformance op|rp|laravel [--dist <dist>]|ssf' >&2
         exit 64
         ;;
 esac
+
+dist=
+if [[ $1 == laravel && ${2:-} == --dist ]]; then
+    dist=$(cd "${3:?usage: bin/ci/conformance laravel --dist <dist>}" && pwd)
+fi
 
 CONFORMANCE_SUITE=$(bin/ci/conformance-suite)
 export CONFORMANCE_SUITE
@@ -79,7 +86,7 @@ mkdir -p "$CONFORMANCE_RESULTS"
 
 tests/e2e/compose/up
 if [[ $app == "$breeze" ]]; then
-    docker compose run --rm php conformance/laravel/prepare
+    docker compose run --rm ${dist:+--volume "$dist:$dist:ro"} php conformance/laravel/prepare ${dist:+--dist "$dist"}
 fi
 docker compose run --rm --env CONFORMANCE_CA_BUNDLE=/ca/ca.crt --env CONFORMANCE_APP=$app php "$setup"
 docker compose up --detach "$bridge"

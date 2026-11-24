@@ -22,9 +22,13 @@ $arguments = $request['arguments'] ?? null;
 $isListOfStrings = is_array($arguments) && array_is_list($arguments)
     && array_filter($arguments, fn ($argument) => ! is_string($argument)) === [];
 
-if (! in_array($repo, ['lanyard', 'test-relying-party'], true) || ! $isListOfStrings) {
+// The apps under /src it may run artisan in: the demo's, or those
+// ARTISAN_REPOS names, comma-separated (bin/ci/release-e2e's).
+$repos = explode(',', getenv('ARTISAN_REPOS') ?: 'lanyard,test-relying-party');
+
+if (! in_array($repo, $repos, true) || ! $isListOfStrings) {
     http_response_code(400);
-    echo 'Send {"repo": "lanyard" or "test-relying-party", "arguments": [strings]}.';
+    echo 'Send {"repo": one of '.implode(', ', $repos).', "arguments": [strings]}.';
 
     return;
 }

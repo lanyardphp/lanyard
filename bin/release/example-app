@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Writes the example app (lanyard/example-app: a GitHub repo, never on
+# Packagist) into <dir> from the test relying party in an export
+# (bin/release/export's <dir>/lanyard/test-relying-party), read from the
+# export's HEAD:
+# - the relying party's files less what the example leaves out (each with its
+#   reason); the second app (app B) and the conformance env are .env files
+#   the export never holds;
+# - bin/release/example-app.d's files over them: README.md, LICENSE (with
+#   Laravel's notice), .env.example (the app's own login on, connect's OIDC_*
+#   variables) and bootstrap/app.php without the second app's host switch;
+# - composer.json as lanyard/example-app, lanyard/connect at
+#   ^<release_version>, no path repository, no composer.lock.
+#
+# Given a clone of the example app's repo (a git repo this didn't make whose
+# composer.json is lanyard/example-app, holding no uncommitted or ignored
+# file), it replaces the tree and commits on top; otherwise
+# <dir> becomes a new repo with one commit and no remote. The commit has the
+# release author and date (bin/release/repos) and is tagged v<release_version>.
+# A repo this makes carries .git/.lanyard-example-app and is replaced on a rerun.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=bin/release/repos
+. "$here/repos"
+
+usage='usage: bin/release/example-app <export>/lanyard/test-relying-party <dir>'
+if [[ $# -ne 2 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+# What the example leaves out of the relying party (paths from its root,
+# shell patterns). Its suite is the relying party's less the tests here.
+leave_out=(
+    # The test clock: no time-shifting code in an app strangers copy.
+    app/Support/TestClock.php app/Console/Commands/TestClockCommand.php app/Listeners/ApplyTestClock.php
+    tests/Feature/TestClockTest.php tests/Feature/ApplyTestClockTest.php
+    # The demo's agent: its client ID is the test relying party's own URL.
+    public/demo-agent.json
+    # Installed fresh, as laravel/laravel ships: the lock pins the connector
+    # to the monorepo's path.
+    composer.lock
+)
+
+in_example() {
+    local pattern
+    # shellcheck disable=SC2254 # shell patterns, on purpose
+    for pattern in "${leave_out[@]}"; do case $1 in $pattern) return 1 ;; esac; done
+    return 0
+}
+
+top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || top=
+rp=$(git -C "$1" rev-parse --show-prefix 2>/dev/null) || rp=
+rp=${rp%/}
+if [[ -z $rp ]] || ! git -C "$top" rev-parse -q --verify HEAD:bin/release/example-app.d >/dev/null; then
+    echo "example-app: $1 is not an export's relying party (a folder in a repo with bin/release/example-app.d at HEAD)" >&2
+    exit 66
+fi
+tag=v$release_version
+# No hooks, and no automatic maintenance.
+git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
+
+if [[ -f $2/.git/.lanyard-example-app ]]; then
+    rm -rf "$2"
+fi
+if [[ -d $2/.git ]]; then
+    clone=1
+    # Only a clone of its own repo (or of an empty one), holding nothing but
+    # what it tracks: the tree is cleared below, ignored files (.env) too.
+    if git -C "$2" rev-parse -q --verify HEAD >/dev/null &&
+        [[ $(git -C "$2" show HEAD:composer.json 2>/dev/null | jq -r .name 2>/dev/null) != "lanyard/$example_app" ]]; then
+        echo "example-app: $2 is not a clone of lanyard/$example_app's repo; refusing to replace its tree" >&2
+        exit 73
+    fi
+    if [[ -n $(git -C "$2" status --porcelain --ignored) ]]; then
+        echo "example-app: $2 has uncommitted or ignored files; refusing to replace its tree" >&2
+        exit 73
+    fi
+    if git -C "$2" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+        echo "example-app: $2 already has $tag; a new app takes a new release_version (bin/release/repos)" >&2
+        exit 73
+    fi
+    find "$2" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+elif [[ -e $2 && -n $(ls -A "$2") ]]; then
+    echo "example-app: $2 is not empty and not a git repo; refusing to replace it" >&2
+    exit 73
+else
+    clone=
+    mkdir "$2"
+    git init -q -b main "$2"
+    : >"$2/.git/.lanyard-example-app"
+fi
+dir=$(cd "$2" && pwd)
+
+# The relying party's files, then example-app.d's over them, from the export's
+# HEAD (a scratch index, so the export's own index and worktree don't count).
+export GIT_INDEX_FILE=$dir/.git/example-source-index
+git -C "$top" read-tree "HEAD:$rp"
+git -C "$top" ls-files -z | while IFS= read -r -d '' path; do
+    in_example "$path" && printf '%s\0' "$path"
+done | git -C "$top" checkout-index -z --stdin --prefix="$dir/"
+git -C "$top" read-tree HEAD:bin/release/example-app.d
+git -C "$top" checkout-index -a -f --prefix="$dir/"
+rm -f "$GIT_INDEX_FILE"
+unset GIT_INDEX_FILE
+# ponytail: bootstrap/app.php is the relying party's less the host switch,
+# kept by hand; the example's suite boots it.
+
+cd "$dir"
+jq --indent 4 --arg v "^$release_version" --arg org "https://github.com/$org" --arg monorepo "$monorepo" --arg app "$example_app" '
+    .name = "lanyard/example-app"
+    | .description = "An example Laravel app signing people in with lanyard/connect, beside a login of its own."
+    | .keywords = ["laravel", "openid connect", "oidc", "sso", "example"]
+    | .homepage = "\($org)/\($monorepo)"
+    | .support = {issues: "\($org)/\($monorepo)/issues", source: "\($org)/\($app)"}
+    | .require["lanyard/connect"] = $v
+    | del(.repositories)' composer.json >composer.json.new
+mv composer.json.new composer.json
+# The second app's env file, which only the test relying party has.
+sed -e '/^\.env\.b$/d' .gitignore >.gitignore.new
+mv .gitignore.new .gitignore
+
+git add -A
+# A clone of an empty repo takes the first commit too.
+if [[ -n $clone ]] && git rev-parse -q --verify HEAD >/dev/null; then
+    message="chore: update to Lanyard $release_version"
+else
+    message='feat: initial import'
+fi
+as_release_author git -c commit.gpgsign=false commit -q -m "$message"
+git tag "$tag"
+printf '%s %s\n' "$(git rev-parse HEAD)" "$dir"

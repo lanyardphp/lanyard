@@ -10,6 +10,9 @@ Requires PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13 (13.32 or later
 
 ## Install
 
+Lanyard is before 1.0: a minor version may break things, and [`UPGRADING.md`](UPGRADING.md) says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below.
+
+<!-- bin/ci/release-e2e runs this block as written in a fresh Laravel app: keep it a complete install. -->
 ```bash
 composer require lanyard/connect
 php artisan vendor:publish --tag=lanyard-connect-config   # optional: the defaults work without it
@@ -27,7 +30,7 @@ For one provider, set the [environment variables](#environment-variables) below.
 
 ### Environment variables
 
-The first five configure the default provider (`providers.default`); another provider's keys go in `config/lanyard-connect.php`.
+The first five configure the default provider (`providers.default`), and `OIDC_DOMAINS` sends people to it; another provider's keys and domains go in `config/lanyard-connect.php`.
 
 | Variable | Sets | Unset |
 |---|---|---|
@@ -37,6 +40,7 @@ The first five configure the default provider (`providers.default`); another pro
 | `OIDC_PROFILE` | `profile`: `standard` for any provider, `lanyard` for a Lanyard IdP ("Profiles") | `standard` |
 | `OIDC_CA_BUNDLE` | `ca_bundle`: a CA bundle for calls to a provider served with a private CA | the system's |
 | `OIDC_MCP_RESOURCE` | `agents.resource`: the MCP server's URL exactly as registered at the provider ("MCP servers") | none: `AuthenticateAgent` throws `ConnectMisconfigured` |
+| `OIDC_DOMAINS` | `domains`: email domains whose people sign in with the default provider only, comma-separated ("SSO required per email domain") | none |
 
 ## Profiles
 
@@ -57,6 +61,15 @@ Every token is checked for `iss`, `aud` (and `azp` with several audiences), `exp
 Several providers: add them under `providers`, by a name of your choosing. `GET /login/{name}` signs in with one; the callback knows which from the state. In code, `Lanyard\Connect\OidcClients::for($name)` gives a provider's client, and `OidcClient` from the container is the default provider's.
 
 Times (token ages, `max_age`, sign ins in flight) are read off a PSR-20 clock: Carbon's, where `travel()` and `Carbon::setTestNow()` put the time, unless the app binds `Psr\Clock\ClockInterface` itself.
+
+## Tested providers
+
+`bin/ci/providers` in the monorepo signs a test app in to each of these, in Docker, with the `standard` profile and its defaults (`tests/e2e/connector-*.spec.ts`): the code flow with PKCE, the ID token's and userinfo's claims, the `acr` map, RP-initiated logout, back-channel logout from the provider, and an SSO-required domain sent there with `login_hint`. None needs a connector option beyond `acr`.
+
+| Provider | Version | What differs |
+|---|---|---|
+| Keycloak | 26.8.2 | `acr` is `1` (signed in just now) or `0` (by Keycloak's session alone, as in a silent sign in), renamed with `acr` (the test maps them to `password` and `sso`). Register your home page as the client's post-logout redirect URI, or RP-initiated logout is refused. `sub` is a UUID. |
+| authentik | 2026.8.5 | `acr` is always `goauthentik.io/providers/oauth2/default`, however the person signed in, renamed with `acr` (the test maps it to `authentik`). The issuer is `https://<authentik>/application/o/<slug>/`, trailing slash included. Give the provider a signing key: without one it signs with HS256, which the connector refuses. Its own email mapping says `email_verified: false` for everyone, so a sign in from an SSO-required domain is refused until a scope mapping of yours says `true` for the addresses you vouch for. RP-initiated logout ends authentik's session only when the provider's invalidation flow logs out (`default-invalidation-flow`; the default provider invalidation flow keeps it). The back-channel logout token comes from authentik's worker a moment after its logout page; behind a private CA the worker needs `REQUESTS_CA_BUNDLE` (it doesn't read `SSL_CERT_FILE`) and a CA certificate with `keyUsage`. `sub` is the user's ID, hashed (64 hex characters). |
 
 ## Routes
 
@@ -119,9 +132,12 @@ It sends them to the provider to sign in, bound to that user and that browser se
 
 - the identity is linked to another user already (one who signed in with SSO before, say: merging two users is the app's job), or this user to another person of that provider;
 - it comes back to another browser session (a link someone else started), or after they signed out or another user signed in there;
-- the user has no password: they can't have confirmed one, whatever their session says (show the button only to users with a password).
+- the user has no password: they can't have confirmed one, whatever their session says (show the button only to users with a password);
+- the user's model implements `MustVerifyEmail` and they haven't verified their address: it may be someone else's, who would find the identity linked to their account.
 
-A user disconnects an identity the same way, the person's next sign in with it being someone new:
+A password reset disconnects every identity linked to the account and ends the sessions each signed in (the connector listens for `Illuminate\Auth\Events\PasswordReset`, which Breeze's and Fortify's resets fire): a reset proves who holds the mailbox, and whoever registered the address before its owner came may have connected their own. The owner connects theirs again.
+
+A user disconnects an identity the same way, the person's next sign in with it being someone new. Every session it signed in ends, in other browsers and this one if it did; a session signed in another way stays:
 
 ```blade
 <form method="POST" action="{{ route('oidc.unlink') }}">
@@ -142,6 +158,8 @@ No identity is ever linked silently to a user with a password. Automatic linking
 ```php
 'domains' => ['company.com' => 'company'],   // domain => provider name
 ```
+
+For the default provider alone, `OIDC_DOMAINS=company.com,eu.company.com` does the same without the config file.
 
 People at such a domain sign in through its provider only, so its policy (access, minimum levels, single logout, signals) holds for them; other domains keep the app's own login. A domain matches in every spelling of it, configured or in an email (NFKC, then IDNA UTS #46 to ASCII, lower case, no trailing dot: `BÜCHER.example.` is `xn--bcher-kva.example`), and only itself: a look-alike is another domain, and so is a subdomain (`eu.company.com` doesn't go to `company.com`'s provider; list it as well).
 
@@ -172,7 +190,7 @@ In detail:
   ```
 
 - **The provider has to vouch for the domain.** A sign in started for a domain only comes back with an email the provider verified (`email_verified` `true`) at that domain, so a provider that signs in people of many domains can't hand back someone else. A sign in or link whose email is at a domain of another provider is refused, and so is one that resolves, through an earlier link, to a user whose stored email is at another provider's domain, whatever email the token carries, or none.
-- **The password path is closed.** A user whose stored email is at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge, and only once the password is right, so a wrong one still reads as wrong. The connector wraps Laravel's `eloquent` and `database` user providers, so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
+- **The password path is closed.** A login with an email at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge. The address typed decides, before anyone is looked up, so the right password, a wrong one and an address nobody has all read the same. Any other password check refuses a user whose stored email is at such a domain once the password is right (a typed address MySQL's collations fold onto theirs). The connector wraps Laravel's `eloquent` and `database` user providers, so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
 
   ```php
   Fortify::authenticateUsing(function (Request $request) {
@@ -185,6 +203,8 @@ In detail:
       }
   });
   ```
+
+  Called first with the address typed as well (`assertMayUsePassword($request->email)`), it refuses before the lookup, so a wrong password reads the same as a right one, as the user providers do.
 
 - **Password resets are closed too.** The connector wraps Laravel's password brokers, so a reset link for an address at a configured domain is refused with the same error, and so is a reset with a token sent before the domain was configured: first by the address typed, whether or not anyone has it, so the answer tells nothing about accounts, then by the stored email of the user it finds. No token is made and nothing is sent. Breeze's and Fortify's reset routes (`Password::sendResetLink()`, `Password::reset()`, `Password::broker()`) need no change. A reset that doesn't go through a broker calls `assertMayUsePassword($user)` before it saves the password.
 - **Registration calls the check.** It's the app's own code, so it calls `assertMayUsePassword()` with the email it was given, before it validates or creates anything: in Fortify's `app/Actions/Fortify/CreateNewUser.php`, first in `create()`; in Breeze's `RegisteredUserController`, first in `store()`, with `$request->string('email')->value()`:
@@ -284,8 +304,8 @@ Known `laravel/mcp` 1.2 caveats:
 ## Tests
 
 ```bash
-composer install && vendor/bin/phpunit
+composer install && vendor/bin/phpunit    # in its split, lanyardphp/lanyard-connect
 vendor/bin/phpstan
 ```
 
-Orchestra Testbench, against a fake provider served through `Http::fake()`. From the repository root, `bin/ci/package-tests connect sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. `tests/Unit/ArchitectureTest.php` fails if anything here references Lanyard's core, Keyring, Passport or `App\` (any name in a docblock included), and on any Foundation helper, facade, service lookup or time read past the injected clock (`docs/dependency-injection.md`): the connector gets what it uses through the container.
+Orchestra Testbench, against a fake provider served through `Http::fake()`. In the monorepo (`lanyardphp/lanyard`), from its root, `bin/ci/package-tests connect sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. `tests/Unit/ArchitectureTest.php` fails if anything here references Lanyard's core, Keyring, Passport or `App\` (any name in a docblock included), and on any Foundation helper, facade, service lookup or time read past the injected clock (`docs/dependency-injection.md`): the connector gets what it uses through the container.

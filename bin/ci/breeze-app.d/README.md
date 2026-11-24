@@ -5,9 +5,11 @@
 ## Pins
 
 - `laravel/laravel` v13.11.0 and `laravel/breeze` v2.4.2, in `bin/ci/breeze-app`.
-- `composer.lock` and `package-lock.json` here: the built app's own, so every other package is the version they name. Composer's leaves out Lanyard's two packages, which come from the checkout through the README's path repositories. A build that would resolve any other version fails. To move them, run `bin/ci/breeze-app --refresh-locks <directory>` (in a directory named `lanyard-breeze`, which npm writes into its lock as the name) and commit the new locks.
+- `composer.lock` and `package-lock.json` here: the built app's own, so every other package is the version they name. Composer's leaves out Lanyard's two packages, which the README's `composer require` takes at the release version from the repository the build adds before it: a path repository to `packages/*`, or with `--dist <dist>` `bin/release/dist`'s folder. A build that would resolve any other version fails. To move them, run `bin/ci/breeze-app --refresh-locks <directory>` (in a directory named `lanyard-breeze`, which npm writes into its lock as the name) and commit the new locks.
 
 ## What the build adds beyond the README
+
+Before the README's block, the one Composer repository above, standing in for Packagist. After it, a check: every key the build added to `.env` or changed from `laravel/laravel`'s `.env.example` (but `APP_KEY`, which `create-project` sets) is a row in the env table of `packages/laravel/README.md` or `packages/lanyard/README.md`.
 
 Copied from `overlay/` after the README's steps, for the tests and the conformance suite only:
 

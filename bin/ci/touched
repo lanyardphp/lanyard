@@ -7,7 +7,8 @@
 # - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
-#   bin/sso-demo): none; any other path is the starter's: php-tests.
+#   bin/sso-demo): none; but conformance/setup.sh, which the starter's
+#   ConformanceSetupTest runs, and any other path are the starter's: php-tests.
 # Lint runs on every pull request regardless. Try it with a sample list:
 #   printf '%s\n' packages/connect/src/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
@@ -45,6 +46,7 @@ every_suite() {
 
 while IFS= read -r path; do
     case $path in
+        conformance/setup.sh) echo php-tests ;;
         *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
         bin/ci/* | .github/*) every_suite ;;
         packages/*/*)

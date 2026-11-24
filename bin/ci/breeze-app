@@ -12,22 +12,78 @@
 # else fails. Refreshing the locks is a deliberate commit:
 # bin/ci/breeze-app --refresh-locks <directory> resolves afresh and writes them.
 #
+# The README's block is the Packagist install, so one line before it stands in
+# for Packagist: with --dist <dist> (bin/release/dist's), the dist as a
+# Composer repository; without, a path repository to packages/* giving each
+# package the release version (bin/release/repos), so CI needs no export,
+# split or dist. Then every key the build added to .env or changed from
+# laravel/laravel's .env.example must be a row in the env table of
+# packages/laravel/README.md or lanyard/lanyard's, which it defers to; APP_KEY
+# alone is Laravel's (create-project's key:generate).
+#
 # What it adds beyond the README is bin/ci/breeze-app.d/overlay/, listed in
 # bin/ci/breeze-app.d/README.md. Needs php, composer, node and npm.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 locks=$repo/bin/ci/breeze-app.d
-usage='usage: bin/ci/breeze-app [--refresh-locks] <directory>'
+usage='usage: bin/ci/breeze-app [--refresh-locks] [--dist <dist>] <directory>'
+# shellcheck source=bin/release/repos
+. "$repo/bin/release/repos"
 
 laravel=13.11.0
 breeze=2.4.2
 
-refresh=false
-if [[ ${1:-} == --refresh-locks ]]; then
-    refresh=true
+refresh=false dist=
+while [[ ${1:-} == --* ]]; do
+    case $1 in
+        --refresh-locks) refresh=true ;;
+        --dist)
+            dist=$(cd "${2:?$usage}" && pwd)
+            [[ -f $dist/packages.json ]] || { echo "$dist has no packages.json: --dist takes bin/release/dist's folder." >&2; exit 1; }
+            shift
+            ;;
+        *) echo "$usage" >&2; exit 64 ;;
+    esac
     shift
-fi
+done
 dir=${1:?$usage}
+
+# The Composer repository the README's composer require finds Lanyard in.
+lanyard_repository() {
+    if [[ -n $dist ]]; then
+        composer config repositories.lanyard-dist composer "$(file_url "$dist")"
+        return
+    fi
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    composer config repositories.lanyard-packages "$(php -r '
+        foreach (glob($argv[1]."/packages/*/composer.json") as $file) {
+            $versions[json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR)["name"]] = $argv[2];
+        }
+        echo json_encode(["type" => "path", "url" => $argv[1]."/packages/*", "options" => ["versions" => $versions]], JSON_UNESCAPED_SLASHES);
+    ' "$repo" "$release_version")"
+}
+
+# The env table rows of a README (the first column under its "Environment
+# variables" heading), a line each; as bin/ci/lint reads them.
+# shellcheck disable=SC2016 # Markdown backticks, not command substitution
+env_rows() {
+    awk '/^#+ Environment variables$/ { on = 1; next } /^#/ { on = 0 } on' "$1" |
+        { grep -oE '^\| `[A-Z][A-Z0-9_]*`' || true; } | cut -d'`' -f2
+}
+
+# Fails on each key of .env that is new or changed from laravel/laravel's
+# .env.example (given) and in neither README's env table.
+check_env() {
+    local rows name missing=0
+    rows=$(env_rows "$repo/packages/laravel/README.md"; env_rows "$repo/packages/lanyard/README.md")
+    for name in $(comm -23 <(grep -E '^[A-Z][A-Z0-9_]*=' .env | sort -u) <(grep -E '^[A-Z][A-Z0-9_]*=' <<<"$1" | sort -u) | cut -d= -f1 | sort -u); do
+        [[ $name == APP_KEY ]] && continue
+        grep -qxF "$name" <<<"$rows" && continue
+        echo "The install set $name in .env, but neither packages/laravel/README.md's env table nor packages/lanyard/README.md's lists it." >&2
+        missing=1
+    done
+    return "$missing"
+}
 
 # A composer.lock's package versions by name, but Lanyard's own.
 composer_versions() {
@@ -75,6 +131,7 @@ fi
 cd "$dir"
 
 composer create-project "laravel/laravel:$laravel" . --no-install --no-scripts --no-interaction --quiet
+stock_env=$(cat .env.example)
 composer require --dev "laravel/breeze:$breeze" --no-update --no-interaction --quiet
 if $refresh; then
     composer update --no-interaction --no-progress --quiet
@@ -106,7 +163,9 @@ if [[ -z $install_block ]]; then
     echo 'No install block in packages/laravel/README.md: the fenced block after its bin/ci/breeze-app comment.' >&2
     exit 1
 fi
-LANYARD=$repo bash -euo pipefail -c "$install_block"
+lanyard_repository
+bash -euo pipefail -c "$install_block"
+check_env "$stock_env"
 
 if $refresh; then
     keep_composer_lock composer.lock "$locks/composer.lock"

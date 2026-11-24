@@ -11,6 +11,7 @@ use Illuminate\Session\CookieSessionHandler;
 use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Psr\Clock\ClockInterface;
 use SessionHandlerInterface;
 use stdClass;
@@ -96,8 +97,21 @@ final readonly class SsoSessions
      */
     public function end(Provider $provider, ?string $sub, ?string $sid, int $before): void
     {
-        $sessionIds = $this->begunBefore($provider, $sub, $sid, $before)->pluck('session_id');
+        $this->destroy($this->begunBefore($provider, $sub, $sid, $before)->pluck('session_id'));
+    }
 
+    /**
+     * The person's identity at the provider (its name) was disconnected:
+     * every local session it signed in ends.
+     */
+    public function endSignedInBy(string $provider, string $sub): void
+    {
+        $this->destroy($this->rows()->where('provider', $provider)->where('sub', $sub)->pluck('session_id'));
+    }
+
+    /** @param  Collection<int, string>  $sessionIds */
+    private function destroy(Collection $sessionIds): void
+    {
         $store = $this->store();
         $sessionIds->each(fn (string $id) => $store->destroy($id));
 

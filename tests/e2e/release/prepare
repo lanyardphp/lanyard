@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Runs in bin/ci/release-e2e's php service, the example app already copied
+# into /src/example-kit, with the dist (bin/release/dist's folder) as its
+# argument. Composer finds Lanyard as a stranger's would, through its own
+# configuration (a throwaway COMPOSER_HOME listing the dist beside Packagist),
+# so no file of an app changes for it. Gets every app ready:
+# - a CA for this run and one certificate for the four hosts;
+# - lanyard/connect: its README's install block as written, in a fresh
+#   Laravel app;
+# - the Breeze app with Lanyard: bin/ci/breeze-app --dist;
+# - the starter kit: its README's first-run block as written, in an empty
+#   folder (composer create-project ... my-idp), up to the kit answering on
+#   php artisan serve;
+# - the example app: composer install, its .env from .env.example, then two
+#   copies, each configured for its provider by connect's OIDC_* variables
+#   alone.
+# Then, as tests/e2e/compose/prepare does for the demo, each app its host
+# and the sync queue, the providers the run's CA, the kit and the example app
+# the test clock (overlaid from the starter and the test relying party: no
+# template holds it), and each provider the example app as a client.
+set -euo pipefail
+dist=${1:?usage: tests/e2e/release/prepare <dist>}
+repo=/repo
+# shellcheck source=bin/release/repos
+. "$repo/bin/release/repos"
+
+# The fenced block after a README's "bin/ci/release-e2e runs this block" comment.
+readme_block() {
+    local block
+    block=$(awk '
+        /<!-- bin\/ci\/release-e2e runs this block/ { found = 1; next }
+        found && /^```/ { if (open) exit; open = 1; next }
+        open
+    ' "$1")
+    if [[ -z $block ]]; then
+        echo "No block in $1: the fenced block after its bin/ci/release-e2e comment." >&2
+        exit 1
+    fi
+    printf '%s\n' "$block"
+}
+
+set_env() { # <file> <key> <value>
+    sed -i "/^$2=/d" "$1"
+    printf '%s=%s\n' "$2" "$3" >>"$1"
+}
+
+# The three files of the test clock (as the starter kit and the example app
+# leave them out); copying them in is the whole overlay.
+overlay_test_clock() { # <from> <to>
+    local file
+    for file in app/Support/TestClock.php app/Console/Commands/TestClockCommand.php app/Listeners/ApplyTestClock.php; do
+        mkdir -p "$2/$(dirname "$file")"
+        cp "$1/$file" "$2/$file"
+    done
+}
+
+# Registers the example app at the provider in the current directory, for
+# <access>; prints lanyard:client's OIDC_CLIENT_ID and OIDC_CLIENT_SECRET lines.
+register_example() { # <url> <access>
+    php artisan lanyard:client 'Example app' --no-interaction --access="$2" \
+        --redirect-uri="$1/auth/callback" --post-logout-redirect-uri="$1" \
+        --backchannel-logout-uri="$1/api/oidc/backchannel-logout" | grep '^OIDC_CLIENT_'
+}
+
+configure_example() { # <dir> <url> <issuer> <client lines> <OIDC_DOMAINS>
+    local env=$1/.env
+    set_env "$env" APP_URL "$2"
+    set_env "$env" OIDC_ISSUER "$3"
+    set_env "$env" OIDC_CLIENT_ID "$(sed -n 's/^OIDC_CLIENT_ID=//p' <<<"$4")"
+    set_env "$env" OIDC_CLIENT_SECRET "$(sed -n 's/^OIDC_CLIENT_SECRET=//p' <<<"$4")"
+    set_env "$env" OIDC_CA_BUNDLE /ca/ca.crt
+    set_env "$env" OIDC_DOMAINS "$5"
+}
+
+echo '== a CA and a certificate for the run'
+cd /ca
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+    -subj '/CN=Lanyard release e2e throwaway CA' -keyout ca.key -out ca.crt 2>/dev/null
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+    -subj '/CN=lanyard-kit.test' -CA ca.crt -CAkey ca.key \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+    -addext 'subjectAltName=DNS:lanyard-breeze.test,DNS:lanyard-kit.test,DNS:example-kit.test,DNS:example-breeze.test' \
+    -keyout server.key -out server.crt 2>/dev/null
+rm ca.key
+
+export COMPOSER_HOME=/tmp/composer-home
+mkdir -p "$COMPOSER_HOME"
+printf '{"config": {"cache-dir": "/composer-cache", "cache-read-only": true}, "repositories": [{"type": "composer", "url": "%s"}]}\n' \
+    "$(file_url "$dist")" >"$COMPOSER_HOME/config.json"
+
+echo '== lanyard/connect: its README install block, in a fresh Laravel app (the version bin/ci/breeze-app builds on)'
+block=$(readme_block "$repo/packages/connect/README.md")
+laravel=$(sed -n 's/^laravel=//p' "$repo/bin/ci/breeze-app")
+composer create-project "laravel/laravel:${laravel:?no laravel= pin in bin/ci/breeze-app}" /tmp/connect-app --no-interaction --no-progress
+(cd /tmp/connect-app && bash -euxo pipefail -c "$block")
+
+echo '== the Breeze app with Lanyard'
+"$repo/bin/ci/breeze-app" --dist "$dist" /src/lanyard-breeze
+cd /src/lanyard-breeze
+set_env .env APP_URL https://lanyard-breeze.test
+set_env .env QUEUE_CONNECTION sync
+set_env .env LANYARD_CA_BUNDLE /ca/ca.crt
+breeze_client=$(register_example https://example-breeze.test everyone)
+
+echo '== the starter kit: its README first-run block, in an empty folder'
+block=$(readme_block "$repo/bin/release/starter-kit.d/README.md")
+cd /src
+# The block ends serving the kit (php artisan serve): in the background, in
+# its own process group, until the kit answers.
+set -m
+bash -euxo pipefail -c "$block" &
+first_run=$!
+set +m
+until curl -fsS -o /dev/null http://127.0.0.1:8000/up 2>/dev/null; do
+    if ! kill -0 "$first_run" 2>/dev/null; then
+        wait "$first_run" || true
+        echo 'The first run ended before the kit answered on php artisan serve.' >&2
+        exit 1
+    fi
+    sleep 1
+done
+kill -- "-$first_run"
+cd /src/my-idp
+overlay_test_clock "$repo" .
+set_env .env APP_URL https://lanyard-kit.test
+set_env .env QUEUE_CONNECTION sync
+set_env .env LANYARD_CA_BUNDLE /ca/ca.crt
+kit_client=$(register_example https://example-kit.test staff)
+
+echo '== the example app'
+cd /src/example-kit
+composer install --no-interaction --no-progress
+cp .env.example .env && php artisan key:generate
+touch database/database.sqlite && php artisan migrate --no-interaction
+overlay_test_clock /rp .
+cp -a . /src/example-breeze/
+(cd /src/example-breeze && php artisan key:generate --force)
+# The kit's first account (you@example.com, in its README) is at a domain
+# that signs in with SSO only.
+configure_example /src/example-kit https://example-kit.test https://lanyard-kit.test "$kit_client" example.com
+configure_example /src/example-breeze https://example-breeze.test https://lanyard-breeze.test "$breeze_client" ''

@@ -21,8 +21,8 @@ use Lanyard\Models\Client;
  * Flat groups of people, which clients can be assigned to (Assignments). A
  * group's name never changes, since the groups claim sends it; a rename
  * changes its display name. Each change takes who made it (a person's ID,
- * or null for an operator or the host's code) and checks no role: admin
- * roles come with phase 7's console.
+ * or null for an operator or the host's code) and checks no role: the
+ * host decides who may change groups.
  */
 final readonly class Groups
 {

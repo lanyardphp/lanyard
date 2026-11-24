@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# What a stranger installs, signed in to in a browser (tests/e2e/release-*.spec.ts),
+# in docker compose (tests/e2e/release): the example app (<example-app>, a repo
+# bin/release/example-app made) signs in to a fresh Breeze app with Lanyard
+# (bin/ci/breeze-app --dist) and to the starter kit (composer create-project),
+# Lanyard and the kit coming from <dist> (bin/release/dist's folder, made
+# with the kit). On the way it runs two README blocks as written, each after
+# its "bin/ci/release-e2e runs this block" comment: lanyard/connect's install
+# in a fresh Laravel app, and the starter kit's first run
+# (bin/release/starter-kit.d/README.md); tests/e2e/release/prepare says the
+# rest. Playwright runs from this checkout's node_modules (npm ci first).
+#
+# The prepare log, and after a failure the apps' Laravel logs, land in
+# test-results/release/ (cleared at the start, if it is this script's), the
+# failed tests' traces in its playwright/. Always removes its containers and
+# volumes.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+usage='usage: bin/ci/release-e2e <dist> <example-app>'
+dist=$(cd "${1:?$usage}" && pwd)
+example=$(cd "${2:?$usage}" && pwd)
+[[ -f $dist/packages.json ]] || { echo "$dist has no packages.json: bin/release/dist's folder, made with the kit." >&2; exit 1; }
+[[ -z $(git -C "$example" status --porcelain) ]] || { echo "$example has uncommitted changes: the example app is tested as committed." >&2; exit 1; }
+[[ -d node_modules/@playwright/test ]] || { echo 'No node_modules/@playwright/test: run npm ci first.' >&2; exit 1; }
+
+export COMPOSE_FILE=tests/e2e/release/compose.yaml
+RELEASE_DIST=$dist RELEASE_RP=$(cd "$(bin/ci/sso-app-path)" && pwd) COMPOSER_CACHE=$(composer config -g cache-dir)
+export RELEASE_DIST RELEASE_RP COMPOSER_CACHE
+mkdir -p "$COMPOSER_CACHE"
+
+out=test-results/release
+marker=$out/.lanyard-release-e2e
+if [[ -e $out && ! -f $marker ]]; then
+    echo "$out isn't bin/ci/release-e2e's (no $marker): move it away first." >&2
+    exit 73
+fi
+rm -rf "$out"
+# Playwright's own folder (it empties it), made here: on Linux, Docker's bind
+# mount would make it owned by root.
+mkdir -p "$out/playwright"
+: >"$marker"
+
+tear_down() {
+    local status=$?
+    if (( status != 0 )); then
+        docker compose logs --no-color --tail=50 >&2 || true
+        docker compose cp web:/src/lanyard-breeze/storage/logs/laravel.log "$out/breeze.log" || true
+        docker compose cp web:/src/my-idp/storage/logs/laravel.log "$out/kit.log" || true
+        docker compose cp web:/src/example-kit/storage/logs/laravel.log "$out/example-kit.log" || true
+        docker compose cp web:/src/example-breeze/storage/logs/laravel.log "$out/example-breeze.log" || true
+    fi
+    docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1 || true
+    exit "$status"
+}
+
+docker compose --profile tools down --volumes --remove-orphans --timeout 1 >/dev/null 2>&1
+trap tear_down EXIT
+
+docker compose build --quiet
+# The example app as committed: its tracked files.
+git -C "$example" ls-files -z |
+    docker compose run --rm -T --volume "$example:/mnt/repo:ro" php sh -c \
+        'tar -C /mnt/repo --null --verbatim-files-from --files-from=- -cf - | tar -C /src/example-kit -xf -'
+echo "Getting the apps ready (log: $out/prepare.log)"
+if ! docker compose run --rm php tests/e2e/release/prepare "$dist" >"$out/prepare.log" 2>&1; then
+    tail -n 40 "$out/prepare.log" >&2
+    exit 1
+fi
+docker compose up --detach --wait --wait-timeout 180
+docker compose run --rm playwright npx playwright test -c playwright.release.config.ts --output=/results

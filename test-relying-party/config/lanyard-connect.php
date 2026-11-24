@@ -50,8 +50,9 @@ return [
             // The provider's acr values, mapped to the names this app uses
             // (['urn:example:mfa' => 'mfa']). A value the map doesn't name is
             // dropped. Null: the lanyard profile keeps aal1 to aal3, and the
-            // standard profile keeps every value as it is.
-            'acr' => null,
+            // standard profile keeps every value as it is. OIDC_ACR sets it, as
+            // a JSON object ({"urn:example:mfa":"mfa"}).
+            'acr' => json_decode((string) env('OIDC_ACR', 'null'), true),
 
             // Lanyard profile only: the directory API, under the issuer.
             'directory' => [
@@ -60,6 +61,12 @@ return [
             ],
         ],
     ],
+
+    // SSO required per email domain: domain => provider name. People at one
+    // sign in through its provider only, and the app's own login, password
+    // reset and registration are closed for them. OIDC_DOMAINS lists the
+    // default provider's, comma-separated.
+    'domains' => array_fill_keys(array_filter(array_map(trim(...), explode(',', (string) env('OIDC_DOMAINS', '')))), 'default'),
 
     // Where people land after signing in or out, and where a refused sign in
     // is explained (the 'error' flash message).
@@ -135,8 +142,8 @@ return [
     'agents' => [
         // The MCP server's resource: the https URL registered for it at the
         // provider (Lanyard: lanyard:client-settings --resource=…). Only
-        // tokens bound to exactly this are let in. App A's routes/ai.php
-        // serves its MCP server only when this is set.
+        // tokens bound to exactly this are let in. routes/ai.php serves the
+        // MCP server only when this is set.
         'resource' => env('OIDC_MCP_RESOURCE'),
     ],
 ];

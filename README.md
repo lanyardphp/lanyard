@@ -4,7 +4,7 @@ Lanyard is an OpenID Connect identity provider for Laravel. Install it into the 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
-Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in the packages that have changed) say how. It isn't on Packagist yet; until it is, install it from a clone of this repository through Composer path repositories, as [`lanyard/laravel`'s README](packages/laravel/README.md) shows.
+Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in the packages that have changed) say how. It isn't on Packagist yet; until it is, add a Composer repository that serves the packages before a README's `composer require`, as [the install docs](docs/install.md#before-packagist) say.
 
 ## Packages
 
@@ -19,6 +19,8 @@ Lanyard is before 1.0: a minor version may break things, and the upgrade notes (
 Each package is MIT licensed and has its own README and test suite. They're released together, at the same version.
 
 ## Three ways in
+
+[The install docs](docs/install.md) take each in turn.
 
 ```bash
 composer require lanyard/lanyard lanyard/laravel     # embed it into an app on Laravel's own auth
@@ -42,7 +44,7 @@ composer require lanyard/connect                     # an app that signs in thro
 | `conformance/` | the OpenID conformance suite's plans, baselines and sign-in bridges, for the provider and the connector |
 | `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call |
 | `bin/release/` | the release scripts and what they name |
-| `docs/` | [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md) and [dependency injection in the packages](docs/dependency-injection.md) |
+| `docs/` | [installing](docs/install.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md) and [dependency injection in the packages](docs/dependency-injection.md) |
 
 ## Development
 
@@ -70,4 +72,4 @@ Seeded by `database/seeders/DatabaseSeeder.php`, and shown on the welcome page, 
 
 ## Licence
 
-MIT, every package; each has its `LICENSE`.
+MIT. Each package has its `LICENSE`; the identity provider at the root, `test-relying-party/`, `conformance/` and the tooling are under the root's [`LICENSE`](LICENSE), with the upstream notices of keyring-example and Laravel.

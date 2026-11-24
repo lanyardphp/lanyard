@@ -3,17 +3,24 @@
 # (bin/ci/breeze-app) in a temporary directory, then runs its test suite,
 # Breeze's own tests and Lanyard's (tests/Feature/LanyardConformanceTest.php,
 # from bin/ci/breeze-app.d/overlay), on each database given: SQLite,
-# PostgreSQL or MySQL (bin/ci/with-database), SQLite when none is.
+# PostgreSQL or MySQL (bin/ci/with-database), SQLite when none is. With
+# --dist <dist>, Lanyard comes from bin/release/dist's folder instead of
+# packages/ (bin/ci/breeze-app --dist).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 with_database=$PWD/bin/ci/with-database
+dist=()
+if [[ ${1:-} == --dist ]]; then
+    dist=(--dist "${2:?usage: bin/ci/breeze-tests [--dist <dist>] [sqlite] [pgsql] [mysql]}")
+    shift 2
+fi
 databases=("${@:-sqlite}")
 
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 app=$build/lanyard-breeze
 
-bin/ci/breeze-app "$app"
+bin/ci/breeze-app ${dist[@]+"${dist[@]}"} "$app"
 cd "$app"
 for database in "${databases[@]}"; do
     printf '\n==> the Breeze app on %s\n' "$database"

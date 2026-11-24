@@ -2,26 +2,66 @@
 
 A standalone OpenID Connect identity provider: a Laravel app (React and Inertia) whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
 
-Lanyard is before 1.0: a minor version may break things, and the upgrade notes say how.
+Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in `vendor/lanyard/lanyard`) say how.
 
-Requires PHP 8.5 or later (tested on 8.5 and 8.6), Composer, Node and a database.
+Requires PHP 8.5 or later (tested on 8.5 and 8.6), Composer, Node and a database: SQLite as it comes, MySQL or PostgreSQL for real use.
 
 ## First run
 
+On your own machine, with SQLite and emails written to the log:
+
+<!-- bin/ci/release-e2e runs this block as written in an empty folder: keep it a complete first run. -->
 ```bash
-composer create-project lanyard/starter-kit my-idp   # .env from .env.example, and APP_KEY
+composer create-project lanyard/starter-kit my-idp   # .env from .env.example, APP_KEY, the SQLite database migrated
 cd my-idp
-# In .env: APP_URL (the issuer apps are configured with: https), the database, mail
+# Another database or mail than .env.example's: set them in .env now, then php artisan migrate
 echo "LANYARD_SECRETS=1:$(openssl rand -base64 32)" >> .env   # Lanyard's own secret, never APP_KEY
-php artisan migrate
 php artisan lanyard:keys:rotate                                # the first signing keys
 npm ci && npm run build
 php artisan lanyard:group create staff                         # who may use your apps
+php artisan invite you@example.com                             # the first account: prints your invitation link
+php artisan serve                                              # http://localhost:8000, APP_URL in .env
+```
+
+Open the link and register; Keyring then has you confirm your address (the link in its email, in `storage/logs/laravel.log`) and add a second factor (a passkey, a security key or an authenticator app) as you sign in. Then, in another terminal:
+
+```bash
+php artisan lanyard:member add staff you@example.com
 php artisan lanyard:client "Your app" --redirect-uri=https://your-app.example/auth/callback \
     --backchannel-logout-uri=https://your-app.example/api/oidc/backchannel-logout --access=staff
 ```
 
-Then run a queue worker (`php artisan queue:work`: logout tokens and invitations) and the scheduler (`php artisan schedule:run` every minute: the sweep, the clean-up and the key rotation).
+The last command prints the app's `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (shown once; the IdP keeps a hash).
+
+### The first account
+
+Registration takes an invitation (`OIDC_REGISTRATION=invite`, the default), and on a fresh install nobody can send one yet. `php artisan invite <email>` prints an invitation link for that address: it works for 7 days and for that address alone, and nothing is emailed, so open it yourself. Registering sends a verification email, so mail has to work first (`.env.example`'s `MAIL_MAILER=log` writes it to `storage/logs/laravel.log`). Invite the next people the same way, or from an app through the directory; `OIDC_REGISTRATION_DOMAINS` lets every address at your own domains register without one.
+
+## Connecting an app
+
+An app finds everything from the issuer, `APP_URL` (or `LANYARD_ISSUER`): discovery is at `<issuer>/.well-known/openid-configuration`. Register each app with `php artisan lanyard:client`, as above: its redirect URI exactly, and its back-channel logout URI so signing out of the IdP ends its sessions too. A Laravel app connects with `lanyard/connect` (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_PROFILE=lanyard`), whose routes are the ones above (`/auth/callback`, `/api/oidc/backchannel-logout`); any other app with its own OpenID Connect client. Who may use an app is its `--access` (groups, `everyone`, or those assigned to it); `php artisan list lanyard` has the rest (groups, members, access requests, signing keys, security event streams).
+
+## Running it for real
+
+- `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL` on https: apps compare the issuer exactly, so it never changes once they're configured.
+- A database server (`DB_*`) and `php artisan migrate --force`; a cache shared by every server (`CACHE_STORE`) when there's more than one.
+- Mail that delivers (`MAIL_*`): registration, verification codes and the security emails depend on it.
+- A queue worker (`php artisan queue:work`): back-channel logout tokens, security events and invitations go through the queue.
+- The scheduler (`php artisan schedule:run` every minute): the sweep every minute, the clean-up hourly, the signing key rotation monthly.
+- Behind a proxy or load balancer, `TRUSTED_PROXIES`, so the IdP sees https and the visitor's address.
+- Octane works (`laravel/octane` is installed; the `OCTANE_*` variables below).
+
+## Tests
+
+```bash
+php artisan test
+```
+
+The app's suite, on SQLite in memory (`phpunit.xml`). `composer test` also runs Pint and PHPStan.
+
+## Upgrading
+
+`composer update "lanyard/*" keyring/keyring`, then `php artisan migrate`. Read each package's `UPGRADING.md` first: before 1.0, a minor version may need changes here.
 
 ## Environment variables
 
@@ -58,3 +98,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the kit reads these:
 | `OCTANE_STATE_FILE` | where Octane keeps its server's state | `storage/logs/octane-server-state.json` |
 | `OCTANE_ROADRUNNER_COMMAND` | RoadRunner's worker command | `vendor/bin/roadrunner-worker` |
 | `OCTANE_ROADRUNNER_HTTP_MIDDLEWARE` | RoadRunner's HTTP middleware | `static` |
+
+## Licence
+
+MIT. The kit began as [keyring-example](https://github.com/entity/keyring-example), itself Laravel's [React starter kit](https://github.com/laravel/react-starter-kit); `LICENSE` holds all three notices.

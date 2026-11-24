@@ -101,29 +101,33 @@ class SecurityEventsTest extends TestCase
         $this->assertSame(self::EVERYONE, $this->remaining());
     }
 
-    /** @param  array<string, mixed>  $claims */
+    /** @param  Closure(int): array<string, mixed>  $claims  given the time the test runs */
     #[Test]
     #[DataProvider('lateSets')]
-    public function a_late_set_doesnt_end_a_newer_session(array $claims): void
+    public function a_late_set_doesnt_end_a_newer_session(Closure $claims): void
     {
         $idp = new FakeIdp;
         $this->localSession('newer', 'idp-session-1');
 
-        $this->push($idp->securityEvent($claims))->assertStatus(202);
+        $this->push($idp->securityEvent($claims(time())))->assertStatus(202);
 
         $this->assertSame(['newer', 's3', 's4'], $this->remaining());
     }
 
-    /** @return array<string, array{array<string, mixed>}> */
+    /**
+     * Times relative to the test's own: PHPUnit calls a data provider before
+     * the run, which can be a minute before the test.
+     *
+     * @return array<string, array{Closure(int): array<string, mixed>}>
+     */
     public static function lateSets(): array
     {
-        $at = time() - 45;
-        $revoked = fn (array $event) => ['iat' => $at, 'events' => [SecurityEventController::SESSION_REVOKED => $event]];
+        $revoked = fn (int $now, array $event) => ['iat' => $now - 45, 'events' => [SecurityEventController::SESSION_REVOKED => $event]];
 
         return [
-            'by its event_timestamp' => [['iat' => time()] + $revoked(['event_timestamp' => $at])],
-            'by its iat without one' => [$revoked([])],
-            'by its iat when its event_timestamp is later' => [$revoked(['event_timestamp' => time() + 60])],
+            'by its event_timestamp' => [fn (int $now) => ['iat' => $now] + $revoked($now, ['event_timestamp' => $now - 45])],
+            'by its iat without one' => [fn (int $now) => $revoked($now, [])],
+            'by its iat when its event_timestamp is later' => [fn (int $now) => $revoked($now, ['event_timestamp' => $now + 60])],
         ];
     }
 
@@ -442,26 +446,26 @@ class SecurityEventsTest extends TestCase
         $this->get('/danger')->assertOk();
     }
 
-    /** @param  array<string, mixed>  $change  over a decrease in the session the person signed in with */
+    /** @param  Closure(int): array<string, mixed>  $change  over a decrease in the session the person signed in with, given the time the test runs */
     #[Test]
     #[DataProvider('changesThatLeaveTheStepUp')]
-    public function an_assurance_change_that_leaves_the_step_up(array $change): void
+    public function an_assurance_change_that_leaves_the_step_up(Closure $change): void
     {
         $idp = new FakeIdp;
         $this->signIn($idp, ['auth_time' => time() - 200]);
 
-        $this->push($this->assuranceChange($idp, ...$change))->assertStatus(202);
+        $this->push($this->assuranceChange($idp, ...$change(time())))->assertStatus(202);
 
         $this->get('/danger')->assertOk();
     }
 
-    /** @return array<string, array{array<string, mixed>}> */
+    /** @return array<string, array{Closure(int): array<string, mixed>}> */
     public static function changesThatLeaveTheStepUp(): array
     {
         return [
-            'an increase' => [['direction' => 'increase']],
-            'a fall in another provider session' => [['sid' => 'idp-session-2']],
-            'a fall from before the sign in, though its verification is older' => [['at' => time() - 100]],
+            'an increase' => [fn () => ['direction' => 'increase']],
+            'a fall in another provider session' => [fn () => ['sid' => 'idp-session-2']],
+            'a fall from before the sign in, though its verification is older' => [fn (int $now) => ['at' => $now - 100]],
         ];
     }
 

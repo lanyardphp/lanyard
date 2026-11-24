@@ -1,0 +1,39 @@
+# Changelog
+
+The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) and the starter kit (`lanyard/starter-kit`) are released together, at one version, so this one changelog covers them. Before 1.0 a minor version may break things; `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says how to move to it.
+
+## 0.1.0 (2026-11-24)
+
+The first release.
+
+### `lanyard/lanyard`
+
+- An OpenID Connect provider inside an existing Laravel app, on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host's Laravel Passport keeps working beside it.
+- Authorization code with PKCE (S256), ID tokens, userinfo, discovery, and signing keys rotated on a schedule; `prompt=none`, `max_age`, `acr_values` and the `claims` parameter; a different `sub` for each app by default.
+- RP-initiated and back-channel logout, the logout tokens delivered from the queue and retried.
+- Access governance: groups, who may use which app, access requests, expiry, minimum assurance levels for the provider, an app or a group, claims mapped from the user model, a `groups` claim, and a launcher listing the apps a person may open.
+- Opt-in: refresh tokens with reuse detection, public clients, revocation (RFC 7009).
+- Opt-in: Shared Signals, an SSF 1.0 transmitter sending CAEP events (push and poll), and a receiver for signals from senders you register.
+- Opt-in: tokens for agents at your apps' MCP servers: resource indicators, introspection (RFC 7662), consent, client ID metadata documents.
+- A shared conformance suite an adapter runs against itself.
+
+### `lanyard/keyring`
+
+- The adapter for an app that signs in with Keyring (`keyring/keyring` `^0.3`): its sessions, assurance levels and step-up, signing out everywhere, credential changes, and governance changes in Keyring's security log.
+
+### `lanyard/laravel`
+
+- The adapter for an app on Laravel's own auth (Breeze, Fortify, or code of its own on the session guard): its sign ins and sign outs as host sessions, `acr`, `amr` and `auth_time` from what the app says was proved, with hooks for Fortify's two-factor login and `laravel/passkeys`.
+
+### `lanyard/directory`
+
+- An opt-in directory API: an app looks up the names and email addresses of the people who signed in to it, and invites people by email, without learning whether an address has an account.
+
+### `lanyard/connect`
+
+- The app side, for any OpenID provider: sign in with PKCE, back-channel logout, step-up, security events (CAEP), tokens for an MCP server, and the directory with a Lanyard IdP. Tested against Lanyard, Keycloak and authentik.
+- Beside the app's own login: an SSO button, a local account linked to its SSO identity (by the person, after confirming their password; automatic linking only on a verified email from a trusted provider, off by default), and SSO required per email domain, which closes the password login, reset and registration for that domain.
+
+### `lanyard/starter-kit`
+
+- A standalone identity provider: a Laravel app (React and Inertia) signing in with Keyring (passwords, passkeys, security keys, two-factor), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed, and `php artisan invite` for the first account.

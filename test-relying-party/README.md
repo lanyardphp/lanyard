@@ -38,14 +38,14 @@ The OpenID Connect side is **`lanyard/connect`**, the connector package in the I
 
 ## Setup
 
-PHP 8.5 or 8.6, Composer, and Laravel Valet with the folder that holds both checkouts parked, the IdP next to this repo (`composer install` takes `lanyard/connect` from `../packages/connect`). From that folder:
+PHP 8.5 or 8.6, Composer, and Laravel Valet serving the IdP (park the folder that holds its checkout). `composer install` takes `lanyard/connect` from `../packages/connect`. In this folder:
 
 ```bash
-cd test-relying-party
 composer install
 cp .env.example .env && php artisan key:generate
 touch database/a.sqlite database/b.sqlite
-ln -s "$PWD" ~/.config/valet/Sites/test-relying-party-b   # what `valet link` does, without sudo
+ln -s "$PWD" ~/.config/valet/Sites/test-relying-party     # app A; what `valet link` does, without sudo
+ln -s "$PWD" ~/.config/valet/Sites/test-relying-party-b   # app B
 curl -sI http://test-relying-party-b.test
 ```
 
@@ -53,7 +53,7 @@ In `.env`: `APP_NAME="App A"`, `APP_URL=http://test-relying-party.test`, `DB_DAT
 
 Copy it to `.env.b` and change `APP_NAME="App B"`, `APP_URL=http://test-relying-party-b.test`, `DB_DATABASE=…/database/b.sqlite`, `SESSION_COOKIE=sso_app_b_session`, `APP_COLOR="#16a34a"`, and give it its own `APP_KEY`. Keep `APP_ENV=local`, as in `.env`: the browser tests move both apps' clock forward together (`php artisan test-clock`, local only).
 
-Then run `bin/sso-demo` in the IdP repo. It registers both apps there, writes `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (plus `APP_URL`, `OIDC_ISSUER` and `OIDC_CA_BUNDLE`, following how Valet serves each host) into `.env` and `.env.b`, and rebuilds all three databases.
+Then run `bin/sso-demo` in the IdP's checkout, which finds this app as `bin/ci/sso-app-path` does. It registers both apps there, writes `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (plus `APP_URL`, `OIDC_ISSUER` and `OIDC_CA_BUNDLE`, following how Valet serves each host) into `.env` and `.env.b`, and rebuilds all three databases.
 
 Use the Valet hostnames, never `localhost:port`: cookies aren't scoped by port, so ports would share a session and fake the single sign-on.
 

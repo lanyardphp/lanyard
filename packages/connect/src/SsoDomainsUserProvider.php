@@ -8,13 +8,15 @@ use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
 
 /**
- * The app's user provider with the password path closed for SSO domains:
- * every password check made through it (a guard's, or Fortify's login,
- * whose two-factor step checks it here and never through the guard)
- * refuses a user whose stored email is at a configured domain. Only a
- * right password is refused, so a wrong one still reads as wrong and the
- * refusal tells no more than the person knows. The rest is the app's
- * provider's, its own methods (getModel()) included.
+ * The app's user provider with the password path closed for SSO domains,
+ * for every password check made through it (a guard's, or Fortify's login,
+ * whose two-factor step checks it here and never through the guard). A
+ * login typed with an email at a configured domain is refused before anyone
+ * is looked up, so the right password, a wrong one and an address nobody
+ * has read the same. A user whose stored email is at such a domain is
+ * refused once the password is right (a typed address MySQL's collations
+ * fold onto theirs), so a wrong one still reads as wrong. The rest is the
+ * app's provider's, its own methods (getModel()) included.
  *
  * @mixin UserProvider
  */
@@ -56,9 +58,19 @@ final readonly class SsoDomainsUserProvider implements UserProvider
         $this->provider->updateRememberToken($user, $token);
     }
 
-    /** @param  array<string, mixed>  $credentials */
+    /**
+     * @param  array<string, mixed>  $credentials  a login's hold a password
+     *
+     * @throws ValidationException for a login with an email at an SSO domain, as SsoDomains::assertMayUsePassword()
+     */
     public function retrieveByCredentials(#[SensitiveParameter] array $credentials): ?Authenticatable
     {
+        $typed = $credentials[$this->domains->emailColumn()] ?? null;
+
+        if (array_key_exists('password', $credentials) && is_string($typed)) {
+            $this->domains->assertMayUsePassword($typed);
+        }
+
         return $this->provider->retrieveByCredentials($credentials);
     }
 
