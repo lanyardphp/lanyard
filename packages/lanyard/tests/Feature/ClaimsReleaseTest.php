@@ -59,7 +59,10 @@ final class ClaimsReleaseTest extends TestCase
             $this->assertSame(['low', ['pwd'], $client->id], [$idToken['acr'], $idToken['amr'], $idToken['azp']], $kind);
             $this->assertNotSame('resolver-sid', $idToken['sid'], $kind);
             $stored = AccessToken::query()->where('client_id', $client->id)->sole()->claims_request;
-            $this->assertSame(['userinfo' => ['acr', 'sub'], 'id_token' => ['acr']], array_map(array_keys(...), $stored ?? []), "{$kind}: only sub and acr, which Lanyard checks, are stored");
+            // In key order: MySQL's JSON column keeps an object's keys sorted, not as written.
+            $storedNames = array_map(fn (array $member) => collect($member)->keys()->sort()->values()->all(), $stored ?? []);
+            ksort($storedNames);
+            $this->assertSame(['id_token' => ['acr'], 'userinfo' => ['acr', 'sub']], $storedNames, "{$kind}: only sub and acr, which Lanyard checks, are stored");
         }
     }
 
