@@ -113,7 +113,7 @@ class PushSecurityEvent implements ShouldQueue
                 ->when($config->get('lanyard.ca_bundle'), fn (PendingRequest $request, string $ca) => $request->withOptions(['verify' => $ca]))
                 ->post($delivery->endpoint_url);
         } catch (ConnectionException|RequestException $exception) {
-            if (($stopped = $cap->withoutBody()) !== null) {
+            if (($stopped = $cap->stoppedWithoutBody()) !== null) {
                 $response = $stopped;
             } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, null, $connection->refusal()->getMessage());

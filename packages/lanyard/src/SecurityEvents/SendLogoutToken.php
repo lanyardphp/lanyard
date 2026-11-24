@@ -103,7 +103,7 @@ class SendLogoutToken implements ShouldQueue
         try {
             $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $cap);
         } catch (ConnectionException|RequestException $exception) {
-            if (($stopped = $cap->withoutBody()) !== null) {
+            if (($stopped = $cap->stoppedWithoutBody()) !== null) {
                 $response = $stopped;
             } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, $connection->refusal());

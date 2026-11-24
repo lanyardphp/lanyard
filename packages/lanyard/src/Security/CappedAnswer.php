@@ -17,7 +17,7 @@ use Psr\Http\Message\ResponseInterface;
  * ConnectionException, or a RequestException for an error status) and
  * isOver() says why. One per request: the sink holds that answer's body.
  * A caller that acts on such an answer's status and headers alone takes
- * them from withoutBody(); the part of the body that was read is no more
+ * them from stoppedWithoutBody(); the part of the body that was read is no more
  * the answer than the rest, so it's left out.
  * Under Http::fake() Laravel's sink stub fwrite()s a faked answer to the
  * sink, which isn't a resource: the TypeError is swallowed in a promise
@@ -60,10 +60,11 @@ final class CappedAnswer
 
     /**
      * The answer as its status and headers alone, with an empty body, when
-     * its read was stopped for being over the limit after they came; null
-     * otherwise.
+     * its read was stopped for being over the limit after they came. Null
+     * when it wasn't stopped (read it as usual) or was stopped before its
+     * headers came (there's no answer to act on).
      */
-    public function withoutBody(): ?Response
+    public function stoppedWithoutBody(): ?Response
     {
         return $this->over && $this->headers !== null ? new Response($this->headers->withBody(Utils::streamFor(''))) : null;
     }

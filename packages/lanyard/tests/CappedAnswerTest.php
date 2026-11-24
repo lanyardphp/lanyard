@@ -14,7 +14,7 @@ final class CappedAnswerTest extends TestCase
         $options = $cap->options();
         $options['on_headers'](new Response(400, ['Retry-After' => '5'], 'partly read'));
         $this->assertTrue($options['progress'](0, 11));
-        $answer = $cap->withoutBody();
+        $answer = $cap->stoppedWithoutBody();
 
         $this->assertNotNull($answer);
         $this->assertSame(400, $answer->status());
@@ -29,7 +29,7 @@ final class CappedAnswerTest extends TestCase
         $options['on_headers'](new Response(400));
 
         $this->assertFalse($options['progress'](10, 10));
-        $this->assertNull($cap->withoutBody());
+        $this->assertNull($cap->stoppedWithoutBody());
     }
 
     public function test_an_answer_stopped_before_its_headers_came_has_none(): void
@@ -38,6 +38,6 @@ final class CappedAnswerTest extends TestCase
         $cap->options()['progress'](11, 0);
 
         $this->assertTrue($cap->isOver());
-        $this->assertNull($cap->withoutBody());
+        $this->assertNull($cap->stoppedWithoutBody());
     }
 }
