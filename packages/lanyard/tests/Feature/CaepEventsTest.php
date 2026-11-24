@@ -227,6 +227,25 @@ final class CaepEventsTest extends TestCase
         $this->assertSame([$sub($member)], array_map(fn (array $set) => $set['sub_id']['user']['sub'] ?? $set['sub_id']['sub'], array_slice($this->setsTo($app), $before)));
     }
 
+    public function test_withdrawing_consent_at_an_app_the_person_was_removed_from_tells_its_stream_nothing_more(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        $userId = (string) $user->getAuthIdentifier();
+        app(Assignments::class)->assignPerson($app, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($app);
+
+        app(Assignments::class)->unassignPerson($app, $user->email, null);
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($app), 'The removal itself is told once.');
+
+        app(SecurityEvents::class)->consentWithdrawn($userId, $app);
+
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($app));
+        $this->assertSame(2, DB::table('lanyard_security_events')->where('client_id', $app->id)->where('user_id', $userId)->count(), 'The withdrawal is still recorded.');
+    }
+
     public function test_an_assignment_that_expired_before_the_sweep_ended_it_stops_the_person_wide_events_at_once(): void
     {
         $app = $this->appWithStream('app');

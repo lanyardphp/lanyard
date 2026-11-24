@@ -268,10 +268,11 @@ final readonly class SecurityEvents
      * though their IdP sessions go on: their access tokens at that client
      * stop working, and the client is owed a logout token for each of their
      * live IdP sessions it is in. Signing in to it again starts afresh,
-     * under a new sid. Its stream is told (session-revoked) unless a raised
-     * minimum reached someone who may no longer use it ("apply now" reads
-     * grants, which outlive access): a client someone lost is told once,
-     * by the removal, and nothing more (CaepEvents). A caller that revokes
+     * under a new sid. Its stream is told (session-revoked) for a removal,
+     * and otherwise only about someone who may still use it ("apply now"
+     * reads grants, which outlive access, and a former member may still
+     * withdraw their consent): a client someone lost is told once, by the
+     * removal, and nothing more (CaepEvents). A caller that revokes
      * the tokens its own way passes revokingTokens false.
      */
     private function signOutOf(string $userId, Client $client, string $type, bool $revokingTokens = true): void
@@ -298,7 +299,7 @@ final readonly class SecurityEvents
                 [$eventId],
             );
 
-            if ($type !== self::MINIMUM_RAISED || $this->access->mayUse($userId, $client)) {
+            if ($type === self::ACCESS_REMOVED || $this->access->mayUse($userId, $client)) {
                 $this->caep->signedOutOf($eventId, $userId, $client);
             }
 

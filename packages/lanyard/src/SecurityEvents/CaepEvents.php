@@ -20,7 +20,7 @@ use stdClass;
  * goes on beside it, whether a client has a stream or not.
  *
  * - session.ended: session-revoked, with the client's sid in that session;
- * - access.removed, minimum.raised and consent.withdrawn: session-revoked, person-wide at that client;
+ * - access.removed, minimum.raised and consent.withdrawn: session-revoked, person-wide at that client (the last two only while the person may still use it);
  * - signal.received that signs the person out: session-revoked, person-wide, to every client they have a grant at, may still use and have no live session at;
  * - credential.changed: credential-change, to every client the person has a grant at and may still use;
  * - assurance.changed: assurance-level-change, to each other client in the session.
