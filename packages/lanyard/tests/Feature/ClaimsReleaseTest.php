@@ -10,6 +10,7 @@ use Lanyard\Access\Members;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
 use Lanyard\Contracts\ClaimsResolver;
+use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Signing\Tokens;
 use Lanyard\Support\Base64Url;
@@ -57,7 +58,32 @@ final class ClaimsReleaseTest extends TestCase
             $this->assertSame(['sub' => $idToken['sub']], $userinfo, $kind);
             $this->assertSame(['low', ['pwd'], $client->id], [$idToken['acr'], $idToken['amr'], $idToken['azp']], $kind);
             $this->assertNotSame('resolver-sid', $idToken['sid'], $kind);
+            $stored = AccessToken::query()->where('client_id', $client->id)->sole()->claims_request;
+            $this->assertSame(['userinfo' => ['acr', 'sub'], 'id_token' => ['acr']], array_map(array_keys(...), $stored ?? []), "{$kind}: only sub and acr, which Lanyard checks, are stored");
         }
+    }
+
+    public function test_a_mapped_claim_comes_only_from_its_path_and_a_forced_protocol_or_standard_name_in_the_map_changes_nothing(): void
+    {
+        $this->app->bind(ClaimsResolver::class, fn () => new class implements ClaimsResolver
+        {
+            public function claims(Authenticatable $user, Client $client, array $scopes): array
+            {
+                return ['email' => 'ada@example.test', 'name' => 'Ada', 'department' => 'resolver-department', 'acr' => 'resolver-acr'];
+            }
+        });
+        $client = $this->register('hr', ['openid', 'email', 'profile']);
+        // Written straight to the row: Clients::mapClaims() refuses acr and email, and checks the path.
+        $client->forceFill(['claim_map' => ['department' => 'no_such_attribute', 'acr' => 'email', 'email' => 'no_such_attribute']])->save();
+        $this->host()->signIn(User::fixture('Ada'));
+
+        $ask = ['email' => null, 'name' => null, 'department' => null, 'acr' => null];
+        $tokens = $this->authorizeAndRedeem($client->fresh(), 'openid profile', ['id_token' => $ask, 'userinfo' => $ask]);
+        $idToken = $this->idTokenClaims($tokens['id_token']);
+
+        $this->assertSame(['email' => 'ada@example.test', 'name' => 'Ada'], $this->personal($tokens['id_token']), 'email is still the email scope\'s, from the resolver');
+        $this->assertSame('low', $idToken['acr']);
+        $this->assertSame(['email' => 'ada@example.test', 'name' => 'Ada'], $this->userinfo($tokens['access_token']));
     }
 
     public function test_a_stored_claims_request_stops_releasing_claims_once_the_client_loses_their_scopes(): void
@@ -80,6 +106,7 @@ final class ClaimsReleaseTest extends TestCase
         $this->travel(1)->minutes();
 
         $this->assertSame([], $this->userinfo($signedIn['access_token']), 'The access token issued before.');
+        $this->assertSame([], $this->userinfo($signedIn['access_token'], post: true), 'The same, posted.');
 
         $refreshed = $this->refresh($client, $signedIn['refresh_token']);
         $this->assertSame([], $this->personal($refreshed['id_token']));
@@ -90,6 +117,7 @@ final class ClaimsReleaseTest extends TestCase
     {
         $client = $this->register('partner', ['openid', 'email', 'profile']);
         app(Clients::class)->setFirstParty($client, false);
+        app(Clients::class)->setRefreshTokens($client, true);
         $client = $client->fresh();
         $this->host()->signIn(User::fixture('Ada'));
 
@@ -98,8 +126,14 @@ final class ClaimsReleaseTest extends TestCase
         $this->assertSame(['email', 'name'], array_keys($this->personal($tokens['id_token'])));
 
         $this->register('partner', ['openid', 'email'], $client->id);
+        $client = $client->fresh();
+        $this->travel(1)->minutes();
 
         $this->assertSame(['email', 'email_verified'], array_keys($this->userinfo($tokens['access_token'])), 'No name: profile is no longer registered.');
+
+        $refreshed = $this->refresh($client, $tokens['refresh_token']);
+        $this->assertSame(['email'], array_keys($this->personal($refreshed['id_token'])));
+        $this->assertSame(['email', 'email_verified'], array_keys($this->userinfo($refreshed['access_token'], post: true)));
     }
 
     /** @param  list<string>  $scopes */
@@ -176,8 +210,10 @@ final class ClaimsReleaseTest extends TestCase
     }
 
     /** @return array<string, mixed> userinfo's answer but sub */
-    private function userinfo(string $accessToken): array
+    private function userinfo(string $accessToken, bool $post = false): array
     {
-        return array_diff_key($this->withToken($accessToken)->getJson(route('lanyard.userinfo'))->assertOk()->json(), ['sub' => true]);
+        $response = $post ? $this->withToken($accessToken)->postJson(route('lanyard.userinfo')) : $this->withToken($accessToken)->getJson(route('lanyard.userinfo'));
+
+        return array_diff_key($response->assertOk()->json(), ['sub' => true]);
     }
 }

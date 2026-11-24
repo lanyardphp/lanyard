@@ -59,11 +59,16 @@ final readonly class UserClaims
     }
 
     /**
+     * The claims no scope lists that a claims request may still name: sub
+     * and acr, for ClaimsRequest::acceptsSubject() and essentialAcrValues().
+     * Lanyard sets them itself; release() never takes them.
+     */
+    private const array CHECKED_BY_REQUEST = ['sub', 'acr'];
+
+    /**
      * Whether a claims request may name the claim, with these scopes: one of
-     * them asks for it, or no scope does (sub, acr, auth_time...), so that a
-     * request for sub or acr is kept for ClaimsRequest::acceptsSubject() and
-     * essentialAcrValues(). Lanyard sets those itself: release() never takes
-     * a claim no scope lists.
+     * them asks for it, or it's sub or acr (CHECKED_BY_REQUEST). Any other
+     * name is dropped before the request is stored.
      *
      * @param  list<string>  $scopes
      */
@@ -75,7 +80,7 @@ final readonly class UserClaims
             }
         }
 
-        return true;
+        return in_array($claim, self::CHECKED_BY_REQUEST, true);
     }
 
     /**
@@ -100,15 +105,26 @@ final readonly class UserClaims
      */
     private static function byScope(Client $client): array
     {
-        $mapped = array_values(array_filter(array_map('strval', array_keys($client->claim_map ?? [])), MappedClaims::mayMap(...)));
+        return [...self::BY_SCOPE, 'profile' => [...self::BY_SCOPE['profile'], ...self::mapped($client)]];
+    }
 
-        return [...self::BY_SCOPE, 'profile' => [...self::BY_SCOPE['profile'], ...$mapped]];
+    /**
+     * The names of the client's mapped claims MappedClaims may map: never a
+     * protocol or standard claim's.
+     *
+     * @return list<string>
+     */
+    private static function mapped(Client $client): array
+    {
+        return array_values(array_filter(array_map('strval', array_keys($client->claim_map ?? [])), MappedClaims::mayMap(...)));
     }
 
     /**
      * Those of the names a scope lists that the client may have now
      * (scopesFor(), against its registration as it is, not as it was when
-     * the claims request was stored), with the person's values.
+     * the claims request was stored), with the person's values. A mapped
+     * claim's value comes only from its path (MappedClaims), never from the
+     * resolver, even when the path gives nothing.
      *
      * @param  list<string>  $scopes  the granted ones
      * @param  array<string>  $names
@@ -120,7 +136,7 @@ final readonly class UserClaims
         $names = array_values(array_intersect($names, Arr::flatten(Arr::only(self::byScope($client), self::scopesFor($client, $scopes)))));
 
         $claims = [
-            ...$this->resolver->claims($user, $client, $scopes),
+            ...Arr::except($this->resolver->claims($user, $client, $scopes), self::mapped($client)),
             ...$this->mappedClaims->of($user, Arr::only($client->claim_map ?? [], $names)),
             ...$this->groups($user, $client, $names),
         ];
