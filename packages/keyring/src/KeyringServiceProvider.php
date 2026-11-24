@@ -22,6 +22,7 @@ use Lanyard\Keyring\Listeners\RecordInSecurityLog;
 use Lanyard\Keyring\Listeners\ReportCredentialChanges;
 use Lanyard\Keyring\Listeners\RequirePasswordChange;
 use Lanyard\Keyring\Responses\StatusResponse;
+use LogicException;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -82,7 +83,35 @@ final class KeyringServiceProvider extends PackageServiceProvider
         // Once every provider has booted, the app's own included, so an app
         // that sets either list in a provider of its own keeps Lanyard's
         // entries.
-        $this->app->booted(fn () => $this->addLanyardsEntriesToKeyringsLists($config));
+        $this->app->booted(function () use ($config) {
+            $this->requireOneUserProvider($config);
+            $this->addLanyardsEntriesToKeyringsLists($config);
+        });
+    }
+
+    /**
+     * Keyring's guard (keyring.guard) and Lanyard's (lanyard.guard) on one
+     * user provider: Keyring's sessions, sign outs and credential changes
+     * name people by their ID among Keyring's users, and Lanyard finds them
+     * by that ID through its own guard, so two tables would make one
+     * person's events another's.
+     */
+    private function requireOneUserProvider(Repository $config): void
+    {
+        $keyrings = $config->get('auth.guards.'.$config->get('keyring.guard').'.provider');
+        $lanyards = $config->get('auth.guards.'.$config->get('lanyard.guard').'.provider');
+
+        if ($keyrings !== $lanyards) {
+            throw new LogicException(sprintf(
+                'lanyard/keyring needs Keyring\'s guard and Lanyard\'s on one user provider, and keyring.guard ("%s") uses "%s" while lanyard.guard ("%s") uses "%s". Set lanyard.guard in config/lanyard.php to Keyring\'s guard.',
+                self::text($config->get('keyring.guard')), self::text($keyrings), self::text($config->get('lanyard.guard')), self::text($lanyards),
+            ));
+        }
+    }
+
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     /** Keyring's credential changes, as CAEP credential-change to apps with a stream. */

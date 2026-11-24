@@ -23,6 +23,7 @@ use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
 use Lanyard\Keyring\KeyringAssurance;
 use Lanyard\Keyring\KeyringPeople;
+use Lanyard\Keyring\KeyringServiceProvider;
 use Lanyard\Keyring\KeyringSessions;
 use Lanyard\Keyring\Listeners\EndIdpSessions;
 use Lanyard\Keyring\Listeners\RecordInSecurityLog;
@@ -31,6 +32,7 @@ use Lanyard\Keyring\Tests\TestCase;
 use Lanyard\LanyardServiceProvider;
 use Lanyard\Sessions\IdpSessions;
 use Lanyard\Testing\FakeHost;
+use LogicException;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
@@ -292,5 +294,21 @@ final class AdapterTest extends TestCase
         session([SessionAssurance::ACTIVE => $now - $seconds]);
 
         $assurance->touch();
+    }
+
+    /** Keyring's credential changes and sessions name people by ID among Keyring's users, so Lanyard's guard has to find them in the same table. */
+    public function test_keyrings_guard_and_lanyards_must_share_one_user_provider(): void
+    {
+        config(['auth.providers.staff' => ['driver' => 'eloquent', 'model' => User::class], 'auth.guards.staff' => ['driver' => 'session', 'provider' => 'staff']]);
+        config(['auth.guards.keyring' => ['driver' => 'session', 'provider' => 'users'], 'keyring.guard' => 'keyring']);
+
+        (new KeyringServiceProvider($this->app))->packageBooted();
+
+        config(['lanyard.guard' => 'staff']);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('keyring.guard ("keyring") uses "users" while lanyard.guard ("staff") uses "staff"');
+
+        (new KeyringServiceProvider($this->app))->packageBooted();
     }
 }
