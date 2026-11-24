@@ -6,8 +6,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Lanyard\Http\Responses\BearerChallenge;
 use Lanyard\Models\AccessToken;
+use Lanyard\OAuth\LiveToken;
 use Lanyard\OAuth\OpaqueAccessToken;
-use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 
@@ -61,8 +61,7 @@ final readonly class BearerToken
 
         return $id === null ? null : AccessToken::query()
             ->whereKey($id)
-            ->where('revoked', false)
-            ->where('expires_at', '>', UtcDateTime::now($this->clock))
+            ->tap(new LiveToken($this->clock->now()))
             ->whereIn('client_id', fn ($clients) => $clients->select('id')->from($this->tables->name('clients'))->where('revoked', false))
             ->first();
     }

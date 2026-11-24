@@ -14,8 +14,8 @@ use Lanyard\Clients\Clients;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
+use Lanyard\OAuth\LiveToken;
 use Lanyard\Security\Secrets;
-use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -157,7 +157,7 @@ final readonly class Streams
     {
         $client = Clients::sharedLocked($token->client_id)->first();
         // Locked, so a revocation that committed while this waited on the client is seen, whatever snapshot the transaction began with.
-        $live = AccessToken::query()->whereKey($token->id)->where('revoked', false)->where('expires_at', '>', UtcDateTime::now($this->clock))->sharedLock()->first(['id']) !== null;
+        $live = AccessToken::query()->whereKey($token->id)->tap(new LiveToken($this->clock->now()))->sharedLock()->first(['id']) !== null;
 
         if (! $live || $client === null || ! $client->confidential() || ! $client->handlesGrant('client_credentials') || ! $client->hasScope('ssf.manage')) {
             throw new AuthenticationException('The token no longer lets the client manage a stream.');
