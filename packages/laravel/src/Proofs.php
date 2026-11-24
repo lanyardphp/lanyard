@@ -12,8 +12,12 @@ use Psr\Clock\ClockInterface;
  * counts: a second factor, a passkey. The host resolves it from the
  * container and calls it in the request that proved it, on Laravel's
  * clock. A proof lands only on this browser's live session of the person
- * it names, and only while that person is the guard's user; nothing a
- * request sends records one.
+ * it names, and only while that person is the guard's user, given as the
+ * guard's provider loads them now (LaravelSessions::isGuards()): any other
+ * user is dropped without a word, so one of another guard's provider
+ * (Fortify or laravel/passkeys on a guard of their own), whose ID may be
+ * one of the guard's people's too, proves nothing. Nothing a request sends
+ * records one.
  */
 final readonly class Proofs
 {
@@ -36,7 +40,10 @@ final readonly class Proofs
      * code asked for before Auth::login(), as Fortify does, or a host's own
      * sign in of someone signed in already, whose new session takes the
      * proof from the one it replaces. Forgotten when the request ends
-     * without one.
+     * without one. Pass the person as the guard's provider loads them now:
+     * any other user (another model, connection or table; for a provider
+     * that isn't Eloquent, a record that differs from what it loads) is
+     * dropped without a word.
      */
     public function record(Authenticatable $user, Proof $proof): void
     {
@@ -62,6 +69,10 @@ final readonly class Proofs
      */
     public function passwordChecked(Authenticatable $user): void
     {
+        if (! $this->sessions->isGuards($user)) {
+            return;
+        }
+
         $this->session->driver()->put(self::PASSWORD_CHECKED, [
             'user' => (string) $user->getAuthIdentifier(),
             'at' => $this->clock->now()->getTimestamp(),
@@ -95,18 +106,31 @@ final readonly class Proofs
         return [$proofs, $checkedEarlier ? (int) $passwordChecked['at'] : $this->clock->now()->getTimestamp()];
     }
 
+    /**
+     * Nothing for someone who isn't one of the guard's people
+     * (LaravelSessions::isGuards()): another table's user with the same ID
+     * is someone else. What stands in for a password stands in for a
+     * confirmation in this request whoever it's for, so a passkey
+     * confirmation of another guard's user never counts as this browser's
+     * person's password either.
+     */
     private function prove(Authenticatable $user, Proof $proof, bool $insteadOfPassword): void
     {
         $session = $this->session->driver();
+
+        if ($insteadOfPassword) {
+            $this->sessions->confirmedWithoutPassword($session);
+        }
+
+        if (! $this->sessions->isGuards($user)) {
+            return;
+        }
+
         $verification = new Verification($proof, $this->clock->now()->getTimestamp());
         $hostSession = $this->sessions->liveIn($session);
 
         if ($hostSession?->isOf($user) === true) {
             $this->sessions->prove($hostSession, $verification);
-
-            if ($insteadOfPassword) {
-                $this->sessions->confirmedWithoutPassword($session);
-            }
         }
 
         $session->now(self::HELD, [...(array) $session->get(self::HELD, []), [

@@ -5,6 +5,7 @@ namespace Lanyard\Models;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Lanyard\Lanyard;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * A refresh token's row, written by RefreshTokenRepository with every
@@ -15,7 +16,7 @@ use Lanyard\Lanyard;
  * @property string|null $idp_session_id
  * @property string|null $resource
  * @property bool $revoked
- * @property CarbonInterface $expires_at
+ * @property CarbonInterface $expires_at stored in UTC (UtcDateTime), read in the app's zone
  * @property string $chain_id
  * @property string $client_id
  * @property string $user_id
@@ -39,6 +40,6 @@ class RefreshToken extends Model
 
     protected function casts(): array
     {
-        return ['revoked' => 'boolean', 'expires_at' => 'datetime', 'scopes' => 'array', 'used_at' => 'datetime'];
+        return ['revoked' => 'boolean', 'expires_at' => UtcDateTime::class, 'scopes' => 'array', 'used_at' => 'datetime'];
     }
 }

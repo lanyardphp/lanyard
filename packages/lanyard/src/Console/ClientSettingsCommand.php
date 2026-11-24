@@ -13,6 +13,7 @@ use Lanyard\Access\Assignments;
 use Lanyard\Access\ClaimGroups;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\RaisedMinimums;
+use Lanyard\Access\Removals;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\Client;
@@ -43,19 +44,23 @@ final class ClientSettingsCommand extends Command
 {
     use AppliesClientSettings;
     use AppliesMinimumNow;
+    use PrintsStoredText;
     use ReportsRefusals;
 
     /** The stream's options, by the API's word for what each names (Streams), for ReportsRefusals. */
     private const array STREAM_OPTIONS = ['endpoint_url' => '--ssf-push', 'subject_format' => '--ssf-subjects'];
 
-    public function handle(Clients $clients, Assignments $assignments, AccessRequests $requests, Access $access, RaisedMinimums $minimums, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db, Streams $streams): int
+    public function handle(Clients $clients, Assignments $assignments, AccessRequests $requests, Access $access, RaisedMinimums $minimums, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db, Streams $streams, Removals $removals): int
     {
         $id = $this->argument('client-id');
 
         try {
             $client = $clients->find($id) ?? throw ValidationException::withMessages(['client-id' => "There is no client \"{$id}\" (client-id)."]);
             $appliesNow = $this->appliesNow();
-            [$losing, $signedOut] = $db->transaction(function () use ($clients, $assignments, $requests, $minimums, $claimGroups, $resources, $client, $appliesNow, $streams) {
+            [$losing, $signedOut] = $db->transaction(function () use ($clients, $assignments, $requests, $minimums, $claimGroups, $resources, $client, $appliesNow, $streams, $removals) {
+                // Before anything is read: --access and --apply-now sign out
+                // whoever they reach from what this transaction reads.
+                $removals->lockFirst($client);
                 $this->applyRequestable($requests, $client);
                 $this->applyMinimumAcr($clients, $client);
                 $this->applyClaims($clients, $client);
@@ -73,9 +78,10 @@ final class ClientSettingsCommand extends Command
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::STREAM_OPTIONS]);
         }
 
+        $app = self::printable($client->name);
         $this->components->info($client->access === ClientAccess::Everyone
-            ? "Everyone may use \"{$client->name}\"."
-            : "Only those assigned to \"{$client->name}\" may use it (lanyard:assign list {$client->id})."
+            ? "Everyone may use \"{$app}\"."
+            : "Only those assigned to \"{$app}\" may use it (lanyard:assign list ".self::printable($client->id).').'
         );
         $this->reportMinimumAcr($client);
         $this->reportClaims($client);
@@ -145,16 +151,17 @@ final class ClientSettingsCommand extends Command
         }
 
         $stream = $streams->of($client);
+        $app = self::printable($client->name);
 
         if ($stream === null) {
-            $this->line("\"{$client->name}\" has no security event stream.");
+            $this->line("\"{$app}\" has no security event stream.");
 
             return;
         }
 
         $this->line($stream->delivery_method === Stream::PUSH
-            ? "\"{$client->name}\" is pushed security events at {$stream->endpoint_url}, naming people by {$stream->subject_format} subjects."
-            : "\"{$client->name}\" polls for security events, naming people by {$stream->subject_format} subjects.");
+            ? "\"{$app}\" is pushed security events at ".self::printable($stream->endpoint_url).", naming people by {$stream->subject_format} subjects."
+            : "\"{$app}\" polls for security events, naming people by {$stream->subject_format} subjects.");
     }
 
     private function changesStream(): bool

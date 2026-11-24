@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
+use Lanyard\Access\ExpiredAccess;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
 use Lanyard\Access\Models\ClientAssignment;
@@ -192,6 +193,106 @@ final class RemovalTest extends TestCase
         $lockedForUpdate = $this->firstOf($removal, fn (array $query) => str_contains($query['sql'], 'lanyard_clients') && str_ends_with($query['sql'], $locks['update']));
         $revoked = $this->firstOf($removal, fn (array $query) => str_starts_with($query['sql'], 'update') && str_contains($query['sql'], 'lanyard_access_tokens'));
         $this->assertLessThan($revoked, $lockedForUpdate, 'The client is locked before anyone is signed out of it.');
+    }
+
+    /**
+     * Every removal locks its clients before it reads anything in its
+     * transaction, the assignment, membership or clients it changes too: on
+     * MySQL's repeatable read a plain read first would fix the snapshot the
+     * removal later reads who lost access from, and a first sign in that
+     * committed before the lock would be missed, its tokens left unrevoked
+     * and no logout token owed. Run on every database: the order shows on
+     * SQLite too, the locks themselves on PostgreSQL and MySQL only.
+     */
+    public function test_every_removal_locks_its_clients_before_it_reads_anything(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $bob = User::fixture('Bob');
+        $this->assignGroup('staff', $this->appA, $this->appB);
+        $this->assignGroup('ops', $this->appA);
+        app(Assignments::class)->assignPerson($this->appA, $bob->email, null, null);
+        $this->signIn($ada, $this->appA, $this->appB);
+
+        $this->assertLocksFirst(fn () => app(Assignments::class)->unassignPerson($this->appA, $bob->email, null), [$this->appA], 'Unassigning a person');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->unassignGroup($this->appA, 'ops', null), [$this->appA], 'Unassigning a group');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->replaceGroups($this->appA, ['staff'], null), [$this->appA], 'Replacing the groups');
+        $this->assertLocksFirst(fn () => app(Members::class)->remove('staff', $ada->email, null), [$this->appA, $this->appB], 'Removing a member');
+        app(Members::class)->add('staff', $ada->email, null, null);
+        $this->assertLocksFirst(fn () => app(Groups::class)->delete('staff', null), [$this->appA, $this->appB], 'Deleting a group');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->setAccess($this->openApp, ClientAccess::Assigned, null), [$this->openApp], 'Closing a client');
+        app(Assignments::class)->setAccess($this->openApp, ClientAccess::Everyone, null);
+        $this->assertLocksFirst(fn () => app(Clients::class)->register(app(ClientRegistrations::class)->make(
+            name: 'open-app',
+            redirectUris: ['https://open-app.example/callback'],
+            backchannelLogoutUri: 'https://open-app.example/backchannel',
+            id: $this->openApp->id,
+            secret: $this->secretOf('open-app'),
+            access: ClientAccess::Assigned,
+        )), [$this->openApp], 'Registering a client again, closed');
+        app(Assignments::class)->setAccess($this->openApp, ClientAccess::Everyone, null);
+        $this->assertLocksFirst(fn () => Artisan::call('lanyard:client-settings', ['client-id' => $this->openApp->id, '--access' => 'ops']), [$this->openApp], 'lanyard:client-settings --access');
+
+        $cy = User::fixture('Cy');
+        app(Groups::class)->create('staff', null, null);
+        $this->assignGroup('staff', $this->appA, $this->appB);
+        app(Members::class)->add('staff', $cy->email, '+10 minutes', null);
+        app(Assignments::class)->assignPerson($this->appA, $cy->email, '+10 minutes', null);
+        $this->travel(11)->minutes();
+        $this->assertLocksFirst(fn () => app(ExpiredAccess::class)->end(), [$this->appA, $this->appB], 'The sweep ending a membership');
+        $this->assertSame([], ClientAssignment::query()->whereNotNull('user_id')->whereNull('ended_at')->pluck('id')->all(), 'And the assignment, under its own lock.');
+    }
+
+    /**
+     * Assigning a group locks the client and then the group, the order a
+     * removal of a member takes them in (clients, then group, then what it
+     * reads): an assignment can't commit after the removal read the group's
+     * clients and leave a sign in there it doesn't see.
+     */
+    public function test_assigning_a_group_and_removing_a_member_lock_the_clients_then_the_group(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $outside = DB::transactionLevel();
+        $inside = fn (array $queries) => array_values(array_map(fn (array $query) => str_replace(['"', '`'], '', $query['sql']), array_filter($queries, fn (array $query) => $query['level'] > $outside)));
+
+        $assigning = $inside($this->queriesDuring(fn () => $this->assignGroup('staff', $this->appA)));
+        $this->assertStringStartsWith('select * from lanyard_clients where id in (', $assigning[0]);
+        $this->assertStringStartsWith('select * from lanyard_groups where', $assigning[1]);
+        $this->assertStringStartsWith('insert into lanyard_client_assignments', $assigning[2]);
+
+        $removing = $inside($this->queriesDuring(fn () => app(Members::class)->remove('staff', $ada->email, null)));
+        $this->assertStringStartsWith('select * from lanyard_clients where id in (', $removing[0]);
+        $this->assertStringStartsWith('select * from lanyard_groups where', $removing[1]);
+    }
+
+    /**
+     * A client assigned to the group after the read before the transaction
+     * (here, as the locks are taken) is locked too: the transaction begins
+     * again with it, so its snapshot still comes after every lock.
+     */
+    public function test_a_client_assigned_to_the_group_while_a_member_is_removed_is_locked_before_anything_is_read(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $this->assignGroup('staff', $this->appA);
+        $this->signIn($ada, $this->appA);
+        $outside = DB::transactionLevel();
+        $assigning = false;
+        DB::listen(function (QueryExecuted $query) use (&$assigning, $outside) {
+            if (! $assigning && $query->connection->transactionLevel() > $outside && $this->isLockOfClients($query)) {
+                $assigning = true;
+                ClientAssignment::query()->insert(['client_id' => $this->appB->id, 'group_id' => GroupMember::query()->value('group_id')]);
+            }
+        });
+        $locked = [];
+        DB::listen(function (QueryExecuted $query) use (&$locked, $outside) {
+            if ($query->connection->transactionLevel() > $outside && $this->isLockOfClients($query)) {
+                $locked[] = $query->bindings;
+            }
+        });
+
+        $this->assertTrue(app(Members::class)->remove('staff', $ada->email, null));
+
+        $this->assertSame([[$this->appA->id], [$this->appA->id, $this->appB->id]], array_slice($locked, 0, 2), 'Begun again with app B locked too.');
+        $this->assertSame([['Ada', 'app-a']], $this->accessRemoved());
     }
 
     public function test_taking_a_group_off_an_apps_list_signs_its_members_out_of_it(): void
@@ -568,6 +669,41 @@ final class RemovalTest extends TestCase
         }
 
         $this->fail('No such query among: '.implode("\n", array_column($queries, 'sql')));
+    }
+
+    /**
+     * The first query the closure runs inside its transaction locks these
+     * clients for update, by ID, in ID order.
+     *
+     * @param  list<Client>  $clients
+     */
+    private function assertLocksFirst(Closure $run, array $clients, string $what): void
+    {
+        $outside = DB::transactionLevel();
+        $bindings = [];
+        DB::listen(function (QueryExecuted $query) use (&$bindings, $outside) {
+            if ($query->connection->transactionLevel() > $outside) {
+                $bindings[] = $query->bindings;
+            }
+        });
+        $queries = array_values(array_filter($this->queriesDuring($run), fn (array $query) => $query['level'] > $outside));
+
+        $this->assertNotSame([], $queries, "{$what} runs in a transaction of its own.");
+        $first = str_replace(['"', '`'], '', $queries[0]['sql']);
+        $this->assertStringStartsWith('select * from lanyard_clients where id in (', $first, "{$what} locks its clients before it reads anything else.");
+        $this->assertSame(array_map(fn (Client $client) => $client->id, $clients), $bindings[0], "{$what} locks its clients in ID order.");
+
+        if (in_array(DB::connection()->getDriverName(), ['pgsql', 'mysql', 'mariadb'], true)) {
+            $this->assertStringEndsWith(' for update', $first, "{$what} locks its clients for update.");
+        }
+    }
+
+    /** Removals::lockFirst()'s query, not Groups::clientsOf()'s, which has the same start. */
+    private function isLockOfClients(QueryExecuted $query): bool
+    {
+        $sql = str_replace(['"', '`'], '', strtolower($query->sql));
+
+        return str_starts_with($sql, 'select * from lanyard_clients where id in (') && ! str_contains($sql, 'lanyard_client_assignments');
     }
 
     private function sweep(): void

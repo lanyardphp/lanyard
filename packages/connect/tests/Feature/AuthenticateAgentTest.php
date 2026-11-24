@@ -170,12 +170,14 @@ class AuthenticateAgentTest extends TestCase
     {
         $this->answers = [$this->active(['scope' => 'openid mcp:use']), $this->active(['client_id' => 'agent-2'])];
 
-        $first = $this->callMcp('token-1')->assertOk()->assertExactJson(['user' => 1, 'agent' => ['client_id' => 'agent-1', 'scopes' => ['openid', 'mcp:use']]]);
+        $first = $this->callMcp('token-1')->assertOk();
+        $shadow = User::query()->sole()->getKey();
+        $first->assertExactJson(['user' => $shadow, 'agent' => ['client_id' => 'agent-1', 'scopes' => ['openid', 'mcp:use']]]);
         $this->app['auth']->forgetGuards();
-        $this->callMcp('token-2')->assertOk()->assertExactJson(['user' => 1, 'agent' => ['client_id' => 'agent-2', 'scopes' => ['mcp:use']]]);
+        $this->callMcp('token-2')->assertOk()->assertExactJson(['user' => $shadow, 'agent' => ['client_id' => 'agent-2', 'scopes' => ['mcp:use']]]);
 
         $this->assertSame(1, User::count());
-        $this->assertEquals($first->json('user'), app(ShadowUsers::class)->idOf(app(Providers::class)->named(), 'pairwise-sub-1'));
+        $this->assertEquals($shadow, app(ShadowUsers::class)->idOf(app(Providers::class)->named(), 'pairwise-sub-1'));
         $this->assertSame([], session()->all(), 'nothing goes into a session');
     }
 

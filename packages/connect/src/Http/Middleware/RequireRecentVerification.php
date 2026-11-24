@@ -4,7 +4,6 @@ namespace Lanyard\Connect\Http\Middleware;
 
 use Closure;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
@@ -35,7 +34,6 @@ class RequireRecentVerification
         private readonly Repository $config,
         private readonly ClockInterface $clock,
         private readonly Redirector $redirector,
-        private readonly UrlGenerator $urls,
         private readonly SsoSessions $sessions,
     ) {}
 
@@ -53,8 +51,10 @@ class RequireRecentVerification
 
         $session->put(self::SENT, ['url' => $request->fullUrl(), 'at' => $now]);
 
-        return $this->redirector->away($this->client($request)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $this->client($request);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $this->clients->callbackUrl($oidc),
             ['max_age' => $maxAge],
             intended: $request->fullUrl(),
         ));

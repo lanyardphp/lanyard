@@ -74,6 +74,14 @@ final class MemberCommandTest extends TestCase
         $this->assertSame([0, ["INFO  \"{$this->ada->email}\" wasn't in \"staff\"."]], $this->runCommand('lanyard:member', ['action' => 'remove', 'group' => 'staff', 'person' => $this->ada->email]));
     }
 
+    public function test_list_prints_a_user_id_as_data(): void
+    {
+        app(Members::class)->add('staff', $this->ada->email, null, null);
+        GroupMember::query()->update(['user_id' => "<fg=red>ada</>\e[8m"]);
+
+        $this->assertContains('| <fg=red>ada</>\u{001B}[8m |         |', $this->runCommand('lanyard:member', ['action' => 'list', 'group' => 'staff'])[1]);
+    }
+
     public function test_list_shows_the_members_by_user_id_with_their_expiry_in_the_order_they_were_added(): void
     {
         $this->assertSame([0, ['INFO  Nobody is in "staff".']], $this->runCommand('lanyard:member', ['action' => 'list', 'group' => 'staff']));

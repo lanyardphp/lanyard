@@ -3,6 +3,9 @@
 namespace Lanyard\Connect;
 
 use DateInterval;
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\DatabaseManager;
@@ -22,6 +25,12 @@ use stdClass;
  * any session driver, and only among the rows of the provider that signed
  * it. Works with any OpenID client: call remember() once the person is
  * signed in.
+ *
+ * created_at and updated_at are written, and compared, in UTC (utc()),
+ * whatever app.timezone is: the column holds no zone and the database
+ * compares it as written, so in a zone with daylight saving a session begun
+ * in the hour the clocks repeat would read as newer than a logout up to an
+ * hour after it, or older than one before it.
  */
 final readonly class SsoSessions
 {
@@ -48,7 +57,7 @@ final readonly class SsoSessions
     {
         $session->put('oidc.provider', $provider);
         $session->put('oidc.claims', Arr::only($claims, self::CLAIMS));
-        $now = $this->clock->now();
+        $now = self::utc($this->clock->now());
 
         $this->rows()->insert([
             'provider' => $provider,
@@ -142,7 +151,7 @@ final readonly class SsoSessions
 
         $store = $this->store();
         $ended = $this->rows()
-            ->where('created_at', '<', $this->clock->now()->sub(new DateInterval('PT'.(int) $this->config->get('session.lifetime', 120).'M')))
+            ->where('created_at', '<', self::utc($this->clock->now())->sub(new DateInterval('PT'.(int) $this->config->get('session.lifetime', 120).'M')))
             ->lazyById()
             ->filter(fn (stdClass $row) => $store->read($row->session_id) === '')
             ->pluck('id');
@@ -184,7 +193,7 @@ final readonly class SsoSessions
     {
         return $this->rows()
             ->where('provider', $provider->name)
-            ->where('created_at', '<=', $this->clock->now()->setTimestamp($before + $provider->leeway))
+            ->where('created_at', '<=', self::utc($this->clock->now()->setTimestamp($before + $provider->leeway)))
             ->when($sid !== null,
                 fn (Builder $rows) => $rows->where('sid', $sid),
                 fn (Builder $rows) => $rows->where(fn (Builder $rows) => $rows
@@ -201,6 +210,12 @@ final readonly class SsoSessions
             ->when(is_string($sid),
                 fn (Builder $rows) => $rows->where('sid', $sid),
                 fn (Builder $rows) => $rows->where('session_id', $session->getId()));
+    }
+
+    /** The moment in UTC, as created_at is kept: the query builder writes a date in its own zone. */
+    private static function utc(DateTimeInterface $at): DateTimeImmutable
+    {
+        return DateTimeImmutable::createFromInterface($at)->setTimezone(new DateTimeZone('UTC'));
     }
 
     private function rows(): Builder

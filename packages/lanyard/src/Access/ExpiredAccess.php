@@ -6,8 +6,10 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Collection;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -39,12 +41,12 @@ final readonly class ExpiredAccess
 
     private function endMembership(GroupMember $membership, DateTimeInterface $now): void
     {
-        $this->db->transaction(function () use ($membership, $now) {
+        $this->groups->withClientsLocked($membership->group, function (Collection $clients) use ($membership, $now) {
             if (! $this->claim($membership, $now)) {
                 return;
             }
 
-            foreach ($this->groups->clientsOf($membership->group) as $client) {
+            foreach ($clients as $client) {
                 $this->removals->afterRemoving($client, $membership->user_id);
             }
         });
@@ -53,6 +55,8 @@ final readonly class ExpiredAccess
     private function endAssignment(ClientAssignment $assignment, DateTimeInterface $now): void
     {
         $this->db->transaction(function () use ($assignment, $now) {
+            $this->removals->lockFirst($assignment->client);
+
             if (! $this->claim($assignment, $now)) {
                 return;
             }
@@ -74,14 +78,14 @@ final readonly class ExpiredAccess
      */
     private function claim(GroupMember|ClientAssignment $row, DateTimeInterface $now): bool
     {
-        return $row->newQuery()->whereKey($row->getKey())->tap($this->due($now))->update(['ended_at' => $now]) === 1;
+        return $row->newQuery()->whereKey($row->getKey())->tap($this->due($now))->update(['ended_at' => UtcDateTime::of($now)]) === 1;
     }
 
     /** @return Closure(Builder): void for tap(): the rows whose expiry has come that nothing has ended */
     private function due(DateTimeInterface $now): Closure
     {
         return function (Builder $query) use ($now) {
-            $query->tap(new NotEnded)->where('expires_at', '<=', $now);
+            $query->tap(new NotEnded)->where('expires_at', '<=', UtcDateTime::of($now));
         };
     }
 }

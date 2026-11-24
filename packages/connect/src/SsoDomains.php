@@ -109,7 +109,8 @@ final readonly class SsoDomains
     /**
      * The password path is closed for a user whose email is at an SSO
      * domain. The connector runs this on every password check made through
-     * Laravel's eloquent and database user providers (SsoDomainsUserProvider:
+     * Laravel's eloquent and database user providers
+     * (SsoDomainsEloquentUserProvider, SsoDomainsDatabaseUserProvider:
      * Auth::attempt(), validate(), once(), Fortify's login) and its guards
      * (the Validated event), and on every reset through Laravel's password
      * brokers (SsoDomainsPasswordBroker); a login that checks the password

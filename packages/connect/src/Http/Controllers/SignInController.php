@@ -40,8 +40,10 @@ class SignInController
     /** Send the browser to the provider to sign in. */
     public function redirect(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             intended: $this->safeIntended($request->session()->pull('url.intended')),
         ));
     }
@@ -55,8 +57,10 @@ class SignInController
      */
     public function link(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             intended: $this->safeIntended($this->urls->previous()),
             linkTo: (string) $request->user()?->getAuthIdentifier(),
         ));
@@ -98,8 +102,10 @@ class SignInController
             return $this->redirector->back()->withInput(['email' => $email]);
         }
 
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             ['login_hint' => $email],
             intended: $this->safeIntended($request->session()->pull('url.intended')),
             domain: SsoDomains::domainOf($email),
@@ -128,19 +134,35 @@ class SignInController
 
         $loginHint = $this->text($request, 'login_hint');
 
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             $loginHint === '' ? [] : ['login_hint' => $loginHint],
             intended: $target,
         ));
     }
 
-    public function callback(Request $request, OidcClients $clients, LoggerInterface $log): RedirectResponse
+    /**
+     * The provider's answer, at its own redirect URI (OidcClients::callbackUrl()).
+     * One anywhere else is refused before anything else, an error too: the
+     * flow's provider could have sent the browser on to another provider,
+     * and would be handed that one's code (a mix-up, OAuth 2.0 Security BCP
+     * 4.4), which iss only catches when the provider sends it. With more
+     * than one provider that includes the route's path alone.
+     */
+    public function callback(Request $request, OidcClients $clients, LoggerInterface $log, ?string $provider = null): RedirectResponse
     {
         $flow = $clients->takeFlow($request->session(), $this->text($request, 'state'));
 
         if ($flow === null) {
             return $this->redirector->to($this->home())->with('error', 'That sign in link expired or was not started here. Try again.');
+        }
+
+        if ($clients->callbackSegment($flow['provider']) !== $provider) {
+            $log->warning('Refused an authorization response at another redirect URI than its provider\'s.', ['provider' => $flow['provider'], 'at' => $provider]);
+
+            return $this->refuse($request, 'Sign in failed: the answer did not come from the identity provider.');
         }
 
         $oidc = $clients->for($flow['provider']);
@@ -211,8 +233,9 @@ class SignInController
     /**
      * RP-initiated logout: end the local session, then have the provider end
      * its own (which logs out every other app that shares it, by back-channel).
-     * A provider without an end-session endpoint, or a session the app's own
-     * login signed in, only gets the local half.
+     * A provider without an end-session endpoint, or with one that isn't
+     * https outside local and testing, or a session the app's own login
+     * signed in, only gets the local half.
      */
     public function logout(Request $request, OidcClients $clients): RedirectResponse
     {
@@ -231,12 +254,12 @@ class SignInController
         $oidc = $clients->for($provider);
 
         try {
-            $endSession = $oidc->discovery()['end_session_endpoint'] ?? null;
+            $endSession = $oidc->endSessionEndpoint();
         } catch (ProviderUnreachable) {
             return $this->redirector->to($this->home())->with('error', 'You are signed out here, but the identity provider can’t be reached to sign you out there.');
         }
 
-        if (! is_string($endSession) || $endSession === '') {
+        if ($endSession === null) {
             return $this->redirector->to($this->home());
         }
 

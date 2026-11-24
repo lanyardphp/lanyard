@@ -5,17 +5,20 @@ namespace Lanyard\Subjects;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Lanyard\People\UserProviderPeople;
 
 /**
  * Forgets a user's subjects, grants and access once the user is really
  * gone: on delete, or on force delete for a model that soft deletes, so a
  * restored user is still the same person to every client, with the same
  * access. Nothing points at the users table, so nothing else would.
- * LanyardServiceProvider listens with it to the guard's user model.
+ * LanyardServiceProvider listens with it to the guard's user model, whose
+ * event comes for that class on any connection or table: only a record of
+ * the guard's provider is one of its people (UserProviderPeople::isOwnModel()).
  */
 final readonly class ForgetDeletedUsers
 {
-    public function __construct(private Subjects $subjects) {}
+    public function __construct(private Subjects $subjects, private UserProviderPeople $people) {}
 
     /**
      * The Eloquent event that says a user of this model is really gone.
@@ -31,6 +34,10 @@ final readonly class ForgetDeletedUsers
 
     public function handle(Authenticatable $user): void
     {
+        if (! $this->people->isOwnModel($user)) {
+            return;
+        }
+
         $this->subjects->forget((string) $user->getAuthIdentifier());
     }
 }

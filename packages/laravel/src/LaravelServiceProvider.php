@@ -3,6 +3,7 @@
 namespace Lanyard\Laravel;
 
 use Closure;
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -108,6 +109,7 @@ final class LaravelServiceProvider extends PackageServiceProvider
         $events->listen(Login::class, [SignIns::class, 'started']);
         $events->listen([Logout::class, CurrentDeviceLogout::class], [SignIns::class, 'ended']);
         $events->listen(OtherDeviceLogout::class, [SignIns::class, 'endedElsewhere']);
+        $events->listen(Authenticated::class, [SignIns::class, 'authenticated']);
 
         $config = $this->app->make(Repository::class);
         $provider = $config->get('auth.guards.'.$config->get('lanyard.guard').'.provider');

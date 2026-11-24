@@ -37,7 +37,7 @@ The ID token says how strongly the person was verified, and an app can ask for m
 
 **On Keyring** these come from what Keyring itself verified, and a level lapses after its idle and absolute limits: at `aal1`, `amr` never names a second factor that stopped counting when `aal2` lapsed, and with no level left it names none.
 
-**On plain Laravel** the adapter assumes nothing beyond the password. A sign in on the guard counts it, and so does a password confirmation. The host records anything else through `Lanyard\Laravel\Proofs`, only on this browser's live session of the guard's user, and never from request input; Fortify's two-factor sign in records `otp` and `laravel/passkeys` records `hwk` or `swk` through the adapter's hooks, each only while its package is installed. `acr` is the strongest level the host declares that the proofs reach. Every proof counts for the life of the host session. The rules, the proof API and the hooks are in [its README](../laravel/README.md#assurance).
+**On plain Laravel** the adapter assumes nothing beyond the password. A sign in on the guard counts it, and so does a password confirmation. The host records anything else through `Lanyard\Laravel\Proofs`, only on this browser's live session of the guard's user and only for a user of the guard's own provider, and never from request input; Fortify's two-factor sign in records `otp` and `laravel/passkeys` records `hwk` or `swk` through the adapter's hooks, each only while its package is installed. `acr` is the strongest level the host declares that the proofs reach. Every proof counts for the life of the host session. The rules, the proof API and the hooks are in [its README](../laravel/README.md#assurance).
 
 **Claims about the person** come from Lanyard's `ClaimsResolver` with either adapter, by default `AttributeClaims`: `email` and `email_verified`, `name` and `updated_at` from the user model. So they're as full as the host's users: `email_verified` is there only when the user model implements `MustVerifyEmail`, which the starter's Keyring users do and a fresh Breeze app's don't. A host with more profile claims binds its own resolver, as the starter's `ProfileClaims` does.
 
@@ -86,7 +86,7 @@ When an app sends the person to Lanyard's `logout` endpoint, Lanyard signs the b
 
 ## Credential changes
 
-Apps with a stream are sent CAEP credential-change when one of the person's credentials changes ("Security event streams" in [Lanyard's README](../lanyard/README.md#security-event-streams-ssf)). **Keyring** reports every one it makes: a password changed or reset, an authenticator app, security key or passkey added or removed. **Plain Laravel** hears Laravel's `PasswordReset` (Breeze's and Fortify's resets), and while each is installed Fortify's password update and two-factor and `laravel/passkeys`' passkeys; the host reports anything else, such as Breeze's profile password update, with `SecurityEvents::credentialChanged()` ([its README](../laravel/README.md#credential-changes)).
+Apps with a stream are sent CAEP credential-change when one of the person's credentials changes ("Security event streams" in [Lanyard's README](../lanyard/README.md#security-event-streams-ssf)). **Keyring** reports every one it makes: a password changed or reset, an authenticator app, security key or passkey added or removed. **Plain Laravel** hears Laravel's `PasswordReset` (Breeze's and Fortify's resets), and while each is installed Fortify's password update and two-factor and `laravel/passkeys`' passkeys, each only about a user of the guard's own provider (a second user table's reset or Fortify on another guard is about someone else); the host reports anything else, such as Breeze's profile password update, with `SecurityEvents::credentialChanged()` ([its README](../laravel/README.md#credential-changes)).
 
 ## Signing out everywhere
 
@@ -144,6 +144,8 @@ A change to a group or a client as a whole (a group created, a minimum level set
 ## Finding people
 
 A `login_hint` finds the account by Keyring's username attribute on Keyring, normalised the way Keyring normalises it at sign in (`AdapterTest::test_a_login_finds_the_person_as_keyring_does_at_sign_in`). On plain Laravel it's Lanyard's default, the guard's user provider by its credentials.
+
+On Keyring, Keyring's guard (`keyring.guard`), its password broker (`keyring.passwords.broker`) and Lanyard's guard (`lanyard.guard`) must share one user provider (compared by its config, a missing name being Laravel's default), since Keyring's sessions and credential changes name people by an ID that Lanyard looks up through its own guard: the adapter refuses to boot when they don't.
 
 ## Where Keyring's API stops
 

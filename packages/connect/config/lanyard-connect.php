@@ -17,7 +17,8 @@ return [
             'profile' => env('OIDC_PROFILE', 'standard'),
 
             // Its discovery document must name exactly this issuer, and every
-            // token it signs must carry it.
+            // token it signs must carry it. https outside the local and testing
+            // environments, as every endpoint it publishes must be.
             'issuer' => env('OIDC_ISSUER'),
             'client_id' => env('OIDC_CLIENT_ID'),
             'client_secret' => env('OIDC_CLIENT_SECRET'),
@@ -98,7 +99,13 @@ return [
         // GET, named oidc.initiate-login; a POST is sent on as that GET by a
         // 303, outside these middleware (no session, no CSRF check).
         'initiate_login' => 'auth/initiate-login',
-        'callback' => 'auth/callback',                           // GET, named oidc.callback
+        // The redirect URI, with one provider. With more, each provider's
+        // is this path and its name (auth/callback/default,
+        // auth/callback/other), and this path alone is refused. Register
+        // each provider's exact URI there, never a wildcard or a parent
+        // path. Every entry under providers counts, one left empty too.
+        // GET, named oidc.callback.
+        'callback' => 'auth/callback',
         'sign_out' => 'logout',                                  // POST, named logout
         // A signed-in user connects their SSO identity to their account here,
         // and disconnects it: form buttons the app shows (README, "Linking
@@ -167,7 +174,8 @@ return [
 
     // False: migrate runs none of the connector's own migrations, only the
     // copies published with php artisan vendor:publish
-    // --tag=lanyard-connect-migrations (the README's Migrations section).
+    // --tag=lanyard-connect-migrations (docs/host-operations.md, "Running
+    // your own copies of the migrations").
     'run_migrations' => true,
 
     // Shadow users: the app's own user for each person, holding nothing but

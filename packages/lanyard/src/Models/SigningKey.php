@@ -8,6 +8,7 @@ use Lanyard\Lanyard;
 use Lanyard\Security\Secrets;
 use Lanyard\Signing\SigningKeyState;
 use Lanyard\Support\Base64Url;
+use Lanyard\Support\UtcDateTime;
 use RuntimeException;
 
 /**
@@ -36,7 +37,7 @@ class SigningKey extends Model
 
     protected function casts(): array
     {
-        return ['state' => SigningKeyState::class, 'retired_at' => 'datetime'];
+        return ['state' => SigningKeyState::class, 'retired_at' => UtcDateTime::class];
     }
 
     /** A new 2048-bit RSA key, not yet saved, to be the next one. */

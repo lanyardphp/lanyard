@@ -3,12 +3,14 @@
 namespace Lanyard\Models;
 
 use Carbon\CarbonInterface;
+use DateTimeInterface;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Lanyard;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -70,7 +72,7 @@ class Client extends Model
     protected function casts(): array
     {
         return [
-            'previous_secret_expires_at' => 'datetime',
+            'previous_secret_expires_at' => UtcDateTime::class,
             'redirect_uris' => 'array',
             'post_logout_redirect_uris' => 'array',
             'grant_types' => 'array',
@@ -83,8 +85,8 @@ class Client extends Model
             'claim_groups_named' => 'boolean',
             'first_party' => 'boolean',
             'metadata_document' => 'boolean',
-            'metadata_document_fetched_at' => 'datetime',
-            'metadata_document_expires_at' => 'datetime',
+            'metadata_document_fetched_at' => UtcDateTime::class,
+            'metadata_document_expires_at' => UtcDateTime::class,
         ];
     }
 
@@ -100,13 +102,30 @@ class Client extends Model
      */
     public function acceptsSecret(Hasher $hasher, ClockInterface $clock, #[SensitiveParameter] string $secret): bool
     {
-        if ($this->secret !== null && $hasher->check($secret, $this->secret)) {
-            return true;
+        foreach ($this->workingSecrets($clock->now()) as $hashed) {
+            if ($hasher->check($secret, $hashed)) {
+                return true;
+            }
         }
 
-        return $this->previous_secret !== null
-            && $this->previous_secret_expires_at?->greaterThan($clock->now()) === true
-            && $hasher->check($secret, $this->previous_secret);
+        return false;
+    }
+
+    /**
+     * The hashes of the secrets it accepts at that moment: its secret, and
+     * the one it replaced until its window closes. Comparing them before and
+     * after a registration tells whether one stopped working (Clients).
+     *
+     * @return list<string>
+     */
+    public function workingSecrets(DateTimeInterface $at): array
+    {
+        return [
+            ...($this->secret === null ? [] : [$this->secret]),
+            // Compared as any DateTimeInterface: just after a registration
+            // fills it, the cast hands back the time it was given.
+            ...($this->previous_secret !== null && $this->previous_secret_expires_at !== null && $this->previous_secret_expires_at > $at ? [$this->previous_secret] : []),
+        ];
     }
 
     /**
@@ -114,6 +133,16 @@ class Client extends Model
      * when redeeming a code, while for a public client PKCE is the only
      * thing that stops someone else redeeming a stolen one.
      */
+    /**
+     * Which secrets it has now, as a digest of their hashes: what a request
+     * authenticated with, to tell later whether they were replaced in
+     * between (AccessTokenRepository). Not a secret itself.
+     */
+    public function secretsDigest(): string
+    {
+        return hash('sha256', ($this->secret ?? '')."\n".($this->previous_secret ?? ''));
+    }
+
     public function requiresPkce(): bool
     {
         return $this->require_pkce || ! $this->confidential();

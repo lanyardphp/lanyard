@@ -13,12 +13,15 @@ use Lanyard\Models\Stream;
  */
 trait WarnsWithoutBackChannel
 {
+    use PrintsStoredText;
+
     private function warnIfOnlyTokensCanBeRevoked(Client $client): void
     {
         if ($client->access === ClientAccess::Everyone || $client->backchannel_logout_uri !== null || Stream::revokesSessionsAt($client)) {
             return;
         }
 
-        $this->components->warn("\"{$client->name}\" has no back-channel logout URI (lanyard:client --backchannel-logout-uri): removing someone's access can only revoke their tokens, and they stay signed in to it until its own session ends.");
+        $app = self::printable($client->name);
+        $this->components->warn("\"{$app}\" has no back-channel logout URI (lanyard:client --backchannel-logout-uri): removing someone's access can only revoke their tokens, and they stay signed in to it until its own session ends.");
     }
 }

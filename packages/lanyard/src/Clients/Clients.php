@@ -6,6 +6,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -13,7 +14,10 @@ use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Claims\MappedClaims;
 use Lanyard\Models\Client;
+use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
+use Lanyard\SecurityEvents\Streams;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -38,18 +42,38 @@ class Clients
         private readonly Revocations $revocations,
         private readonly Resources $resources,
         private readonly MetadataDocuments $metadataDocuments,
+        private readonly Streams $streams,
+        private readonly MetadataDocumentFetches $fetches,
     ) {}
 
     /**
      * The client with this ID, unless it's revoked: one an operator
      * registered, or one known by its metadata document (fromMetadataDocument()).
+     * For a caller that has authenticated, or runs outside a request; one
+     * that hasn't asks findFor().
      */
     public function find(string $id): ?Client
+    {
+        return $this->resolve($id, null);
+    }
+
+    /**
+     * The client a request that hasn't authenticated names, as find()
+     * finds it, except that a metadata document it makes the IdP fetch
+     * counts against its address (MetadataDocumentFetches), and past that
+     * limit nothing is fetched: null, as for a fetch that fails.
+     */
+    public function findFor(Request $request, string $id): ?Client
+    {
+        return $this->resolve($id, $request);
+    }
+
+    private function resolve(string $id, ?Request $counted): ?Client
     {
         $client = Client::query()->whereKey($id)->first();
 
         if ($client === null || $client->metadata_document) {
-            return $this->fromMetadataDocument($id, $client);
+            return $this->fromMetadataDocument($id, $client, $counted);
         }
 
         return $client->revoked ? null : $client;
@@ -58,7 +82,8 @@ class Clients
     /**
      * Whether find() would fetch the client's metadata document now: an
      * allowed URL that isn't stored, or whose document's lifetime has run
-     * out. What ThrottleMetadataDocumentFetches counts at the browser endpoints.
+     * out. What findFor() counts, and ThrottleMetadataDocumentFetches
+     * checks the address's limit for at the browser endpoints.
      */
     public function fetchesOnFind(string $id): bool
     {
@@ -101,9 +126,12 @@ class Clients
      * only those assigned to it, nobody may ask, and it has no minimum level,
      * mapped claims or initiate login URI of its own. Its resources are
      * replaced when the registration lists them (Resources::set()), and a
-     * new client has none otherwise. Its sector can't change once someone
+     * new client has none otherwise, nor does one registered again as public. Its sector can't change once someone
      * has signed in to it: everyone the client knows would become someone
-     * else to it.
+     * else to it. What its own client credentials did under a registration
+     * that no longer holds goes in the same transaction
+     * (narrowClientCredentials()): its client credentials tokens, and a
+     * stream it made with one.
      *
      * ponytail: checked, then saved; an admin changing the sector at the very
      * moment of the client's first sign in isn't handled. A conditional
@@ -115,7 +143,14 @@ class Clients
     {
         $this->registrations->check($registration);
 
-        return $this->db->transaction(fn () => $this->store($registration));
+        return $this->db->transaction(function () use ($registration) {
+            // Locked before anything is read, as a removal locks its client
+            // (Removals::lockFirst()), since closing the client signs out
+            // whoever loses access.
+            Client::query()->whereIn('id', [$registration->id])->lockForUpdate()->get();
+
+            return $this->store($registration);
+        });
     }
 
     /**
@@ -130,8 +165,18 @@ class Clients
      */
     private function store(ClientRegistration $registration, array $document = []): Client
     {
-        $client = Client::query()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
+        // Locked, so a client credentials token being minted or a stream
+        // being made under the registration as it was (which read it with a
+        // shared lock: AccessTokenRepository, Streams::create()) either
+        // commits first, and is revoked or removed below, or waits and finds
+        // the registration changed.
+        $client = Client::query()->lockForUpdate()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
+        [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
+        // One instant for both sides, so a previous secret whose window closes
+        // in between doesn't count as stopped by the registration.
+        $now = $this->clock->now();
+        $workingBefore = $client->workingSecrets($now);
 
         if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
             throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
@@ -153,11 +198,16 @@ class Clients
         ])->save();
 
         if ($registered) {
+            $secretStopped = array_diff($workingBefore, $client->workingSecrets($now)) !== [];
+            $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
             $this->changeSettings($client, $registration);
         }
 
         if ($registration->resources !== null) {
             $this->resources->set($client, $registration->resources);
+        } elseif ($secretBefore !== null && ! $client->confidential()) {
+            // A public client owns none (Resources::set()), so one that was confidential gives up its own.
+            $this->resources->set($client, []);
         }
 
         return $client;
@@ -289,11 +339,12 @@ class Clients
      * and with refresh tokens while its document lists the grant
      * (grantRefreshTokens(), so dropping it revokes them; no operator sets
      * either). Null while the feature is off or its host isn't allowed, once it
-     * is revoked, and when the fetch fails, which the next call tries again. An
+     * is revoked, when the fetch fails, which the next call tries again, and
+     * when the request it's counted against is over its limit (findFor()). An
      * ID that matches a stored one only without regard to case (MySQL's
      * collation) isn't that client.
      */
-    private function fromMetadataDocument(string $id, ?Client $stored): ?Client
+    private function fromMetadataDocument(string $id, ?Client $stored, ?Request $counted): ?Client
     {
         if (! $this->mayFetch($id, $stored)) {
             return null;
@@ -301,6 +352,10 @@ class Clients
 
         if ($this->isKept($stored)) {
             return $stored;
+        }
+
+        if ($counted !== null && ! $this->fetches->take($counted)) {
+            return null;
         }
 
         $document = $this->metadataDocuments->fetch($id);
@@ -403,13 +458,56 @@ class Clients
     }
 
     /**
+     * A registered client's client credentials, once its registration
+     * changed. When a secret that worked before no longer does (its secret
+     * replaced with no overlap, which is what a leak needs, or taken away: a
+     * public client; or a previous secret still in its window replaced or
+     * dropped, as rotating again with an overlap does), it no longer has
+     * client_credentials, or it lost a scope, the client
+     * credentials tokens it holds are revoked: they were minted with that
+     * secret, by that grant or with that scope, and the bearer check reads
+     * the scopes stored on the token, so one carrying ssf.manage would
+     * otherwise make a stream again within its hour. A stream it made itself
+     * (Stream::RECEIVER) goes, with the SETs still owed on it
+     * (Streams::remove()), when a secret stopped working or it may
+     * no longer manage one (client_credentials and ssf.manage): whoever held
+     * the old secret chose where it pushes to. A public client keeps no
+     * stream at all, an operator's included (Streams::checkMayHaveOne()). A
+     * secret replaced with an overlap (routine rotation) keeps both, as does
+     * a previous secret replaced once its window had closed. Neither a token
+     * nor a stream records which secret it was made with, so a stopped
+     * secret takes them all.
+     *
+     * @param  bool  $secretStopped  whether a secret it accepted before no longer works
+     * @param  list<string>  $scopesBefore  the scopes it was registered with before
+     * @param  bool  $clientCredentialsBefore  whether it had the grant before
+     */
+    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): void
+    {
+        $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
+
+        if ($secretStopped || ($clientCredentialsBefore && ! $client->handlesGrant('client_credentials')) || array_diff($scopesBefore, $client->scopes) !== []) {
+            $this->revocations->clientTokensAt($client);
+        }
+
+        // Locked: a plain read would see the snapshot MySQL's repeatable read
+        // took at the transaction's first read, which may come before the
+        // client's lock and miss a stream made while this waited for it.
+        $stream = Stream::query()->where('client_id', $client->id)->lockForUpdate()->first();
+
+        if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
+            $this->streams->remove($client);
+        }
+    }
+
+    /**
      * Forget the secrets clients replaced once they stop working.
      *
      * @return int how many
      */
     public function forgetExpiredPreviousSecrets(): int
     {
-        return Client::query()->where('previous_secret_expires_at', '<=', $this->clock->now())
+        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::of($this->clock->now()))
             ->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
     }
 
@@ -436,7 +534,7 @@ class Clients
         return [
             'secret' => $this->hasher->make($registration->secret),
             'previous_secret' => $overlap === null ? null : $client->secret,
-            'previous_secret_expires_at' => $overlap === null ? null : $this->clock->now()->add($overlap),
+            'previous_secret_expires_at' => $overlap === null ? null : UtcDateTime::of($this->clock->now()->add($overlap)),
         ];
     }
 }

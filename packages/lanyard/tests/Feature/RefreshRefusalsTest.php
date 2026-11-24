@@ -18,6 +18,7 @@ use Lanyard\Clients\Clients;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
+use Lanyard\Support\Base64Url;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
@@ -117,6 +118,36 @@ final class RefreshRefusalsTest extends TestCase
         }
 
         $this->refresh($refreshToken)->assertOk();
+    }
+
+    /**
+     * A chain is held to the minimums by the level the session met, not by
+     * its acr: an app asking for the weakest level as essential gets that
+     * acr back from a session that met a higher minimum, and still
+     * refreshes, again after the token it got is refreshed in turn.
+     */
+    public function test_a_chain_whose_essential_acr_is_below_the_minimum_its_session_met_still_refreshes(): void
+    {
+        $this->raise('client', 'high');
+        $this->host()->signIn($this->ada, 'high');
+        $location = (string) $this->get(route('lanyard.authorize', [
+            'response_type' => 'code',
+            'client_id' => $this->client->id,
+            'redirect_uri' => $this->client->redirect_uris[0],
+            'scope' => 'openid email profile',
+            'state' => 'the-state',
+            'claims' => json_encode(['id_token' => ['acr' => ['essential' => true, 'values' => ['low']]]]),
+            'code_challenge' => Base64Url::encode(hash('sha256', self::VERIFIER, true)),
+            'code_challenge_method' => 'S256',
+        ]))->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertIsString($query['code'] ?? null);
+        $refreshToken = (string) $this->redeem($this->client, $query['code'])->assertOk()->json('refresh_token');
+        $this->assertSame('low', RefreshToken::query()->sole()->acr, 'The chain\'s acr answers what the app asked.');
+
+        $next = (string) $this->refresh($refreshToken)->assertOk()->json('refresh_token');
+
+        $this->refresh($next)->assertOk();
     }
 
     public function test_a_floor_the_host_doesnt_declare_refuses_every_chain(): void

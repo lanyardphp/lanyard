@@ -4,6 +4,7 @@ namespace Lanyard\SecurityEvents;
 
 use DateInterval;
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Bus\Dispatcher as Bus;
 use Illuminate\Contracts\Config\Repository;
@@ -16,6 +17,7 @@ use Illuminate\Support\Str;
 use Lanyard\Events\LogoutDelivered;
 use Lanyard\Events\LogoutFailed;
 use Lanyard\Subjects\Subjects;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -71,7 +73,7 @@ final readonly class LogoutDeliveries
      */
     public function owe(Builder $sessionClients): void
     {
-        $now = $this->clock->now();
+        $now = $this->now();
 
         $this->db->table($this->tables->name('event_deliveries'))->insertUsing(
             ['event_id', 'client_id', 'session_client_id', 'channel', 'status', 'created_at', 'updated_at'],
@@ -114,7 +116,7 @@ final readonly class LogoutDeliveries
             return null;
         }
 
-        if ($delivery->next_attempt_at !== null && new DateTimeImmutable($delivery->next_attempt_at, $this->clock->now()->getTimezone()) > $this->clock->now()) {
+        if ($delivery->next_attempt_at !== null && new DateTimeImmutable($delivery->next_attempt_at, new DateTimeZone('UTC')) > $this->now()) {
             return null;
         }
 
@@ -124,7 +126,7 @@ final readonly class LogoutDeliveries
 
         $taken = $this->deliveries()
             ->where(['id' => $delivery->id, 'status' => LogoutDeliveryState::Pending, 'attempts' => $delivery->attempts])
-            ->update(['attempts' => $attempt->attempts, 'jti' => $attempt->jti, 'updated_at' => $this->clock->now()]) === 1;
+            ->update(['attempts' => $attempt->attempts, 'jti' => $attempt->jti, 'updated_at' => $this->now()]) === 1;
 
         return $taken ? $attempt : null;
     }
@@ -132,7 +134,7 @@ final readonly class LogoutDeliveries
     /** An attempt failed: the next one is due in this many seconds, when the queue runs the job's released copy. */
     public function retryLater(stdClass $delivery, int $seconds): void
     {
-        $this->deliveries()->where('id', $delivery->id)->update(['next_attempt_at' => $this->clock->now()->add(new DateInterval("PT{$seconds}S"))]);
+        $this->deliveries()->where('id', $delivery->id)->update(['next_attempt_at' => $this->now()->add(new DateInterval("PT{$seconds}S"))]);
     }
 
     /** The client has its logout token, or takes none any more: the delivery goes, with the session row it was for. */
@@ -155,7 +157,7 @@ final readonly class LogoutDeliveries
         $failed = $this->deliveries()->where('id', $delivery->id)->where('status', LogoutDeliveryState::Pending)->update([
             'status' => LogoutDeliveryState::Failed,
             'last_error' => $error,
-            'updated_at' => $this->clock->now(),
+            'updated_at' => $this->now(),
         ]) === 1;
 
         if ($failed) {
@@ -217,7 +219,7 @@ final readonly class LogoutDeliveries
             'attempts' => 0,
             'next_attempt_at' => null,
             'last_error' => null,
-            'updated_at' => $this->clock->now(),
+            'updated_at' => $this->now(),
         ]);
 
         $ids->each($this->dispatch(...));
@@ -238,7 +240,7 @@ final readonly class LogoutDeliveries
 
         $this->withSessionClients()
             ->where("{$deliveries}.status", LogoutDeliveryState::Pending)
-            ->where("{$deliveries}.updated_at", '<=', $this->clock->now()->sub(new DateInterval('PT'.self::OVERDUE_AFTER_MINUTES.'M')))
+            ->where("{$deliveries}.updated_at", '<=', $this->now()->sub(new DateInterval('PT'.self::OVERDUE_AFTER_MINUTES.'M')))
             ->lazyById(column: "{$deliveries}.id", alias: 'id')
             ->each(function (stdClass $delivery) {
                 if ($delivery->attempts >= SendLogoutToken::ATTEMPTS) {
@@ -251,7 +253,7 @@ final readonly class LogoutDeliveries
                     return;
                 }
 
-                $this->deliveries()->where('id', $delivery->id)->update(['next_attempt_at' => $this->clock->now(), 'updated_at' => $this->clock->now()]);
+                $this->deliveries()->where('id', $delivery->id)->update(['next_attempt_at' => $this->now(), 'updated_at' => $this->now()]);
                 $this->dispatch($delivery->id);
             });
     }
@@ -281,7 +283,7 @@ final readonly class LogoutDeliveries
      */
     private function dispatch(int $id): void
     {
-        $retryUntil = DateTimeImmutable::createFromInterface($this->clock->now())->add(new DateInterval('PT'.self::RETRY_HOURS.'H'));
+        $retryUntil = $this->now()->add(new DateInterval('PT'.self::RETRY_HOURS.'H'));
         $job = (new SendLogoutToken($id, $retryUntil))
             ->onConnection($this->config->get('lanyard.queue.connection'))
             ->onQueue($this->config->get('lanyard.queue.name'));
@@ -291,5 +293,14 @@ final readonly class LogoutDeliveries
         } catch (Throwable $exception) {
             $this->handler->report($exception);
         }
+    }
+
+    /**
+     * The clock's now in UTC, as the outbox's times (event_deliveries) and
+     * security events' are written and compared: UtcDateTime.
+     */
+    private function now(): DateTimeImmutable
+    {
+        return UtcDateTime::of($this->clock->now());
     }
 }

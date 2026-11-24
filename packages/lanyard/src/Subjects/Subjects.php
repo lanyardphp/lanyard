@@ -72,6 +72,16 @@ final readonly class Subjects
         return $sub;
     }
 
+    /** The user's subject in the client's sector if they have one yet, made by nothing: of() without its insert. */
+    public function existing(Client $client, Authenticatable $user): ?string
+    {
+        $sub = $this->db->table($this->tables->name('subjects'))
+            ->where(['sector' => $client->subjectSector(), 'user_id' => self::userId($user)])
+            ->value('sub');
+
+        return is_string($sub) ? $sub : null;
+    }
+
     /** Whether the client knows the user by this subject. */
     public function matches(Client $client, Authenticatable $user, string $sub): bool
     {

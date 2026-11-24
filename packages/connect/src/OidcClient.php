@@ -29,8 +29,11 @@ use Throwable;
  * authorization code flow with PKCE (S256), state and nonce,
  * client_secret_basic at the token endpoint, and complete validation of
  * every token the provider signs (RS256 only, whatever the profile).
- * Endpoints come from the provider's discovery document. Built by
- * OidcClients.
+ * Endpoints come from the provider's discovery document, https outside
+ * local and testing as the issuer is, no call follows a redirect, and no
+ * answer is read past MAX_BYTES (the directory API's past API_MAX_BYTES)
+ * or inflated.
+ * Built by OidcClients.
  */
 class OidcClient
 {
@@ -44,6 +47,16 @@ class OidcClient
 
     /** What a client credentials token asks for: Lanyard's directory. */
     private const string API_SCOPES = 'directory.read directory.invite';
+
+    /**
+     * The most of an answer read from the provider (discovery, the SSF
+     * configuration, its keys, the token, userinfo and introspection
+     * endpoints), in bytes as sent; the directory API's has API_MAX_BYTES.
+     */
+    public const int MAX_BYTES = 65536;
+
+    /** The most of an answer read from the provider's API (the directory), in bytes as sent: a lookup's people. */
+    public const int API_MAX_BYTES = 2097152;
 
     /** How long a started sign in may take before its state is refused. */
     public const int FLOW_TTL = 600;
@@ -63,6 +76,7 @@ class OidcClient
         private readonly LoggerInterface $log,
         private readonly Http $http,
         private readonly SessionManager $sessions,
+        private readonly HttpsRequirement $https,
     ) {}
 
     public function clientId(): string
@@ -89,12 +103,41 @@ class OidcClient
         });
     }
 
+    /** An endpoint the discovery document names: https outside local and testing, as the issuer is. */
     public function endpoint(string $name): string
     {
         $url = $this->discovery()[$name] ?? null;
 
         if (! is_string($url) || $url === '') {
             throw new ProviderUnavailable("The identity provider has no {$name}.");
+        }
+
+        if (! $this->https->allows($url)) {
+            throw new ProviderUnavailable("The identity provider's {$name} isn't https.");
+        }
+
+        return $url;
+    }
+
+    /**
+     * Where the browser goes to end the provider's session (RP-Initiated
+     * Logout 1.0), or null when it names none, or one that isn't https
+     * outside local and testing: the ID token goes there as a hint, so it
+     * isn't sent in cleartext, and only the local half of a sign out
+     * happens.
+     */
+    public function endSessionEndpoint(): ?string
+    {
+        $url = $this->discovery()['end_session_endpoint'] ?? null;
+
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+
+        if (! $this->https->allows($url)) {
+            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name]);
+
+            return null;
         }
 
         return $url;
@@ -123,7 +166,7 @@ class OidcClient
         }
 
         $url = (string) preg_replace('#^(https?://[^/]+)#', '$1/.well-known/ssf-configuration', rtrim($this->provider->issuer, '/'));
-        $document = $this->reaching(fn () => $this->http()->timeout(5)->get($url)->throw()->json());
+        $document = $this->reaching(fn () => self::notRedirected($this->capped()->timeout(5)->get($url))->throw()->json());
 
         if (! is_array($document) || ($document['issuer'] ?? null) !== $this->provider->issuer) {
             throw new ProviderUnavailable('The SSF configuration names a different issuer.');
@@ -131,6 +174,10 @@ class OidcClient
 
         if (! is_string($document['jwks_uri'] ?? null) || $document['jwks_uri'] === '') {
             throw new ProviderUnavailable('The SSF configuration has no jwks_uri.');
+        }
+
+        if (! $this->https->allows($document['jwks_uri'])) {
+            throw new ProviderUnavailable('The SSF configuration\'s jwks_uri isn\'t https.');
         }
 
         $cache->put($this->cacheKey('ssf-configuration'), $document, $this->provider->cacheTtl);
@@ -251,7 +298,7 @@ class OidcClient
      */
     private function userinfo(string $accessToken, string $sub): array
     {
-        $response = $this->reaching(fn () => $this->http()->timeout(10)->withToken($accessToken)->get($this->endpoint('userinfo_endpoint')));
+        $response = $this->reaching(fn () => $this->capped()->timeout(10)->withToken($accessToken)->get($this->endpoint('userinfo_endpoint')));
         $claims = $response->json();
 
         if ($response->tooManyRequests()) {
@@ -502,13 +549,14 @@ class OidcClient
 
     /**
      * A call to the provider's API as this client (client credentials). A
-     * token the provider no longer takes is replaced once.
+     * token the provider no longer takes is replaced once. Its answer is
+     * read at most API_MAX_BYTES as sent, as capped() reads the others'.
      *
      * @param  array<string, mixed>  $data  query for GET, JSON body otherwise
      */
     public function callApi(string $method, string $path, array $data = []): Response
     {
-        $send = fn () => $this->http()->timeout(10)->withToken($this->clientToken())
+        $send = fn () => $this->capped(self::API_MAX_BYTES)->timeout(10)->withToken($this->clientToken())
             ->send($method, rtrim($this->provider->issuer, '/').$path, [$method === 'GET' ? 'query' : 'json' => $data]);
 
         $response = $send();
@@ -524,8 +572,9 @@ class OidcClient
     /**
      * A client credentials access token for the provider's API (Lanyard's
      * directory), reused until shortly before it expires. A provider that
-     * can't be reached or answers with a 5xx is ProviderUnreachable, as on
-     * the sign-in paths; a refusal (a 4xx) stays a RequestException.
+     * can't be reached or answers with a 5xx or a redirect is
+     * ProviderUnreachable, as on the sign-in paths; a refusal (a 4xx) stays
+     * a RequestException.
      */
     public function clientToken(): string
     {
@@ -534,10 +583,10 @@ class OidcClient
 
     private function fetchClientToken(): string
     {
-        $response = $this->reaching(fn () => $this->tokenRequest()->post($this->endpoint('token_endpoint'), [
+        $response = $this->reaching(fn () => self::notRedirected($this->tokenRequest()->post($this->endpoint('token_endpoint'), [
             'grant_type' => 'client_credentials',
             'scope' => self::API_SCOPES,
-        ])->throwIfServerError())->throw();
+        ]))->throwIfServerError())->throw();
 
         $token = $response->json('access_token');
 
@@ -553,18 +602,19 @@ class OidcClient
     /**
      * What the provider's introspection endpoint (RFC 7662) says about a
      * token, asked as this client. A provider that can't be reached or
-     * answers with a 5xx is ProviderUnreachable, and a refusal (a 4xx: this
-     * client's credentials, a rate limit) a RequestException: neither says
-     * anything about the token. AgentTokens caches the answers.
+     * answers with a 5xx or a redirect is ProviderUnreachable, and a refusal
+     * (a 4xx: this client's credentials, a rate limit) a RequestException:
+     * neither says anything about the token. AgentTokens caches the
+     * answers.
      *
      * @return array<string, mixed>
      */
     public function introspect(string $token): array
     {
-        $response = $this->reaching(fn () => $this->tokenRequest()->post($this->endpoint('introspection_endpoint'), [
+        $response = $this->reaching(fn () => self::notRedirected($this->tokenRequest()->post($this->endpoint('introspection_endpoint'), [
             'token' => $token,
             'token_type_hint' => 'access_token',
-        ])->throwIfServerError())->throw();
+        ]))->throwIfServerError())->throw();
 
         return (array) $response->json();
     }
@@ -714,10 +764,10 @@ class OidcClient
 
     /**
      * A document the provider publishes (discovery, its keys). One it can't
-     * be reached for, or that it answers with an error, isn't asked for again
-     * for UNREACHABLE_FOR seconds: until then every caller is told at once,
-     * so an outage can't hold a worker per request (the back-channel route
-     * takes requests from anyone).
+     * be reached for, or that it answers with an error or a redirect, isn't
+     * asked for again for UNREACHABLE_FOR seconds: until then every caller
+     * is told at once, so an outage can't hold a worker per request (the
+     * back-channel route takes requests from anyone).
      */
     private function published(string $url): mixed
     {
@@ -728,7 +778,7 @@ class OidcClient
         }
 
         try {
-            return $this->reaching(fn () => $this->http()->timeout(5)->get($url)->throw()->json());
+            return $this->reaching(fn () => self::notRedirected($this->capped()->timeout(5)->get($url))->throw()->json());
         } catch (ProviderUnreachable $exception) {
             $this->cache()->put($unreachable, true, self::UNREACHABLE_FOR);
 
@@ -759,14 +809,50 @@ class OidcClient
     /** A request to the token endpoint, the client authenticated with HTTP Basic (RFC 6749 2.3.1). */
     private function tokenRequest(): PendingRequest
     {
-        return $this->http()->asForm()->timeout(10)
+        return $this->capped()->asForm()->timeout(10)
             ->withBasicAuth(urlencode($this->provider->clientId), urlencode($this->provider->clientSecret));
     }
 
+    /**
+     * Every call to the provider: redirects never followed, so none reaches
+     * a host it didn't name. A 3xx comes back as the answer: the sign-in
+     * calls refuse it as they refuse any answer but a 2xx, and every other
+     * call through notRedirected(), as the provider being unreachable.
+     */
     private function http(): PendingRequest
     {
-        return $this->http->acceptJson()
+        return $this->http->acceptJson()->withoutRedirecting()
             ->when($this->provider->caBundle, fn (PendingRequest $http, string $ca) => $http->withOptions(['verify' => $ca]));
+    }
+
+    /**
+     * A call to the provider whose answer is read at most $maxBytes, as
+     * core's MetadataDocuments and SenderKeys read theirs: curl stops once
+     * the answer announces or reaches more (CappedAnswer), so it's a failed
+     * connection and the provider can't be reached. Counted as sent and
+     * never inflated, so a small compressed answer can't grow past it: asked
+     * for as it is (identity), and one compressed anyway isn't JSON as sent,
+     * so it's refused. One request per call: the cap holds that answer.
+     */
+    private function capped(int $maxBytes = self::MAX_BYTES): PendingRequest
+    {
+        $cap = new CappedAnswer($maxBytes, function () use ($maxBytes): void {
+            $this->log->warning("The identity provider's answer is over {$maxBytes} bytes, so it isn't read.", ['provider' => $this->provider->name]);
+        });
+
+        return $this->http()
+            ->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions($cap->options());
+    }
+
+    /**
+     * The answer, unless it's a redirect, which is thrown as an error answer
+     * (a RequestException, so reaching() makes the provider unreachable):
+     * its body is never read as the document or answer asked for.
+     */
+    private static function notRedirected(Response $response): Response
+    {
+        return $response->redirect() ? throw new RequestException($response) : $response;
     }
 
     /** The app's default cache store, as it is configured now. */

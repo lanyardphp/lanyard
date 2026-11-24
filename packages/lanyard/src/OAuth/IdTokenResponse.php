@@ -32,7 +32,8 @@ final class IdTokenResponse extends BearerTokenResponse
 
     protected function getExtraParams(#[SensitiveParameter] AccessTokenEntityInterface $accessToken): array
     {
-        $grantType = (string) $this->request->input('grant_type');
+        // The form body's, as league reads it (TokenController takes no other).
+        $grantType = (string) $this->request->request->get('grant_type');
         $codeId = $this->request->attributes->get(AuthCodeRepository::REDEEMING);
         $context = null;
         $extra = [];

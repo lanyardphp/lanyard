@@ -16,6 +16,8 @@ use Lanyard\Connect\Tests\Fixtures\User;
 use Orchestra\Testbench\TestCase as Testbench;
 use Symfony\Component\HttpFoundation\Response;
 
+use function Orchestra\Testbench\load_migration_paths;
+
 /**
  * The connector in a bare Laravel app: users with nothing but an ID, a page
  * for guests and signed-in people, and one behind step-up.
@@ -41,9 +43,16 @@ abstract class TestCase extends Testbench
         $app['config']->set('lanyard-connect.providers.other', []);
     }
 
+    /**
+     * Registered for RefreshDatabase's one migration per run, as lanyard's
+     * and laravel's suites do. loadMigrationsFrom() would also roll them back
+     * after each test, through an artisan command that asks to confirm once a
+     * test has switched the app to production (pgsql and mysql only: Testbench
+     * skips that on SQLite in memory).
+     */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom(__DIR__.'/Fixtures/migrations');
+        load_migration_paths($this->app, [__DIR__.'/Fixtures/migrations']);
     }
 
     protected function defineRoutes($router): void
@@ -131,7 +140,8 @@ abstract class TestCase extends Testbench
             'id_token' => $idp->idToken(['nonce' => $query['nonce'], ...$claims]),
         ];
 
-        return $this->get('/auth/callback?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => $idp->issuer, ...$response]));
+        // At the redirect URI the request named, as the provider sends it.
+        return $this->get($query['redirect_uri'].'?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => $idp->issuer, ...$response]));
     }
 
     /**

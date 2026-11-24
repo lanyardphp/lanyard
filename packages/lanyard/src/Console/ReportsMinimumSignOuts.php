@@ -12,6 +12,8 @@ use Lanyard\Models\Stream;
  */
 trait ReportsMinimumSignOuts
 {
+    use PrintsStoredText;
+
     /**
      * How many were signed out of each client, and where only their tokens
      * could go.
@@ -28,10 +30,11 @@ trait ReportsMinimumSignOuts
 
         foreach (Client::query()->findMany(array_keys($signedOut))->sortBy('name') as $client) {
             $people = $signedOut[$client->id] === 1 ? '1 person' : "{$signedOut[$client->id]} people";
-            $this->line("Signed {$people} out of \"{$client->name}\": each keeps their IdP session and meets the new minimum at their next sign in there.");
+            $app = self::printable($client->name);
+            $this->line("Signed {$people} out of \"{$app}\": each keeps their IdP session and meets the new minimum at their next sign in there.");
 
             if ($client->backchannel_logout_uri === null && ! Stream::revokesSessionsAt($client)) {
-                $this->components->warn("\"{$client->name}\" has no back-channel logout URI (lanyard:client --backchannel-logout-uri): only their tokens there were revoked, and they stay signed in to it until its own session ends.");
+                $this->components->warn("\"{$app}\" has no back-channel logout URI (lanyard:client --backchannel-logout-uri): only their tokens there were revoked, and they stay signed in to it until its own session ends.");
             }
         }
     }

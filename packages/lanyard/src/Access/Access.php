@@ -17,8 +17,8 @@ use Psr\Clock\ClockInterface;
 /**
  * Who may use which client now, answered here for every check that asks.
  * Access is a client open to everyone, a live assignment to the person, or
- * a live assignment of a group they're a live member of; live means no
- * expiry, or one after the clock's now (Live).
+ * a live assignment of a group they're a live member of; live means not
+ * ended by the sweep, and no expiry or one after the clock's now (Live).
  */
 final readonly class Access
 {

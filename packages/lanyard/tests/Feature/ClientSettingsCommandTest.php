@@ -85,6 +85,22 @@ final class ClientSettingsCommandTest extends TestCase
         $this->assertSame(ClientAccess::Assigned, $this->client()->access);
     }
 
+    public function test_the_clients_name_is_printed_as_data(): void
+    {
+        $shown = '"<fg=red>app</>\u{000A}\u{202E}"';
+
+        [, $lines] = $this->runCommand('lanyard:client', [...$this->registration(), 'name' => "<fg=red>app</>\n\u{202E}"]);
+        $this->assertSame("INFO  Client {$shown} is ready.", $lines[0]);
+
+        $this->assertSame([0, [
+            "INFO  Only those assigned to {$shown} may use it (lanyard:assign list ".self::ID.').',
+            "{$shown} has no minimum level of its own.",
+            "{$shown} gets no refresh tokens, and those it had are revoked.",
+            "WARN  Nobody can sign in to {$shown} yet: assign a group or a person to it (lanyard:assign), or open it to everyone (--access=everyone).",
+            "WARN  {$shown} has no back-channel logout URI (lanyard:client --backchannel-logout-uri): removing someone's access can only revoke their tokens, and they stay signed in to it until its own session ends.",
+        ]], $this->runCommand('lanyard:client-settings', ['client-id' => self::ID, '--min-acr' => 'none', '--no-refresh-tokens' => true]));
+    }
+
     public function test_a_new_client_gets_the_access_it_is_given(): void
     {
         $this->assertSame([0, [self::READY, self::CLIENT_ID]], $this->runCommand('lanyard:client', [...$this->registration(), '--access' => 'everyone']));

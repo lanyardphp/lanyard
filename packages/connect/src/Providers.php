@@ -6,7 +6,8 @@ use Illuminate\Contracts\Config\Repository;
 
 /**
  * The OpenID providers in config/lanyard-connect.php, each read when it's
- * asked for, so a changed config is never served stale.
+ * asked for, so a changed config is never served stale. Outside local and
+ * testing an issuer has to be https.
  */
 final readonly class Providers
 {
@@ -23,7 +24,7 @@ final readonly class Providers
         'link_by_verified_email' => false,
     ];
 
-    public function __construct(private Repository $config) {}
+    public function __construct(private Repository $config, private HttpsRequirement $https) {}
 
     /** The provider by this name; the default one without a name. */
     public function named(?string $name = null): Provider
@@ -41,6 +42,10 @@ final readonly class Providers
             if (! is_string($config[$key] ?? null) || $config[$key] === '') {
                 throw ConnectMisconfigured::incompleteProvider($name);
             }
+        }
+
+        if (! $this->https->allows($config['issuer'])) {
+            throw ConnectMisconfigured::insecureIssuer($name);
         }
 
         $profile = is_string($config['profile']) ? Profile::tryFrom($config['profile']) : null;

@@ -13,7 +13,9 @@ use Lanyard\Clients\MetadataDocuments;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
+use Lanyard\Signing\Tokens;
 use Lanyard\Support\Base64Url;
+use Lanyard\Tests\AnswersOverTheWire;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\SignsIn;
@@ -28,6 +30,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class MetadataDocumentsTest extends TestCase
 {
+    use AnswersOverTheWire;
     use RunsCommands;
     use SignsIn;
 
@@ -75,16 +78,21 @@ final class MetadataDocumentsTest extends TestCase
         $this->assertSame(1, Client::query()->count());
     }
 
-    public function test_it_is_fetched_with_accept_json_without_redirects_within_5_kb_and_a_short_timeout(): void
+    public function test_it_is_fetched_with_accept_json_uncompressed_without_redirects_within_5_kb_and_a_short_timeout(): void
     {
         Http::fake(function (Request $request, array $options) {
             $this->assertSame('GET', $request->method());
             $this->assertSame(self::URL, $request->url());
             $this->assertTrue($request->hasHeader('Accept', 'application/json'));
+            $this->assertTrue($request->hasHeader('Accept-Encoding', 'identity'), 'Asked for uncompressed, as it is never inflated.');
+            $this->assertFalse($options['decode_content']);
             $this->assertFalse($options['allow_redirects']);
             $this->assertTrue($options['progress'](MetadataDocuments::MAX_BYTES + 1, 0), 'An announced size over the limit stops it.');
             $this->assertTrue($options['progress'](0, MetadataDocuments::MAX_BYTES + 1), 'So does reading past it.');
             $this->assertFalse($options['progress'](MetadataDocuments::MAX_BYTES, MetadataDocuments::MAX_BYTES));
+            // Guzzle 7 reads on whatever progress answers: the sink takes nothing past the limit, which stops curl.
+            $this->assertSame(MetadataDocuments::MAX_BYTES, $options['sink']->write(str_repeat('x', MetadataDocuments::MAX_BYTES)));
+            $this->assertSame(0, $options['sink']->write('x'), 'Writing past the limit stops it on any Guzzle.');
             $this->assertLessThanOrEqual(5, $options['timeout']);
 
             return Http::response(self::document());
@@ -168,6 +176,26 @@ final class MetadataDocumentsTest extends TestCase
         }
 
         $log->shouldHaveReceived('warning')->with("Lanyard refused the client metadata document at http://127.0.0.1:{$port}/client.json: it answered 404, not 200 (redirects aren't followed).");
+    }
+
+    public function test_on_a_real_connection_a_compressed_document_is_never_inflated_past_5_kb(): void
+    {
+        // About a kilobyte as sent, a mebibyte inflated: curl isn't asked to inflate it, so it stays a kilobyte, which isn't JSON.
+        $inflated = (string) gzencode(str_repeat(' ', 1 << 20), 9);
+        $this->assertLessThan(MetadataDocuments::MAX_BYTES, strlen($inflated));
+        [$server, $port] = $this->answeringOnce(self::rawAnswer('200 OK', $inflated, "Content-Encoding: gzip\r\n"));
+        $sizes = [];
+        $this->recordBufferedSizes($sizes);
+        $log = Log::spy();
+
+        try {
+            $this->assertNull(app(MetadataDocuments::class)->fetch("http://127.0.0.1:{$port}/client.json"));
+        } finally {
+            proc_close($server);
+        }
+
+        $this->assertSame([strlen($inflated)], $sizes, 'The answer was inflated');
+        $log->shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'it isn\'t a JSON object of at most 5120 bytes'));
     }
 
     public function test_a_redirect_is_refused_never_followed(): void
@@ -585,6 +613,39 @@ final class MetadataDocumentsTest extends TestCase
         $this->travel(60)->seconds();
         $this->get(route('lanyard.logout', ['client_id' => 'https://agent.example/six.json']))->assertRedirect();
         Http::assertSentCount(4);
+    }
+
+    /**
+     * The fetch is counted where it happens, so every way a request that
+     * hasn't authenticated names a client is held to its address's limit:
+     * logout's confirmation form, a JSON body on GET logout, a hint naming
+     * a client whose document has run out, the token and revocation
+     * endpoints (which answer 429 past it). Code outside a request (a
+     * command) isn't counted.
+     */
+    public function test_every_fetch_a_request_that_hasnt_authenticated_makes_counts_against_its_address_however_it_names_the_client(): void
+    {
+        config(['lanyard.rate_limits.metadata_document_fetches_per_address_per_minute' => 2]);
+        $this->serve(self::document());
+        $this->assertNotNull($this->find());
+        $hint = app(Tokens::class)->idToken(self::URL, 'a-sub', 'a-sid', [], ['acr' => '1', 'amr' => ['pwd'], 'auth_time' => time()]);
+        $this->travel(self::MAXIMUM + 1)->seconds();
+        Http::fake(['*' => Http::response('', 404)]);
+
+        $this->post(route('lanyard.logout.confirm'), ['client_id' => 'https://agent.example/confirm-1.json'])->assertRedirect();
+        $this->call('GET', route('lanyard.logout'), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['client_id' => 'https://agent.example/json-1.json'], JSON_THROW_ON_ERROR))->assertRedirect();
+        Http::assertSentCount(2);
+
+        $this->post(route('lanyard.logout.confirm'), ['client_id' => 'https://agent.example/confirm-2.json'])->assertTooManyRequests()->assertViewIs('lanyard::error');
+        $this->call('GET', route('lanyard.logout'), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['client_id' => 'https://agent.example/json-2.json'], JSON_THROW_ON_ERROR))->assertTooManyRequests();
+        $this->get(route('lanyard.logout', ['id_token_hint' => $hint]))->assertRedirect();
+        // 429, not invalid_client: a client behind a shared address would take that as its own failure.
+        $this->post(route('lanyard.token'), $this->redemption('https://agent.example/token.json'))->assertTooManyRequests()->assertHeader('Retry-After')->assertJson(['error' => 'invalid_request']);
+        $this->post(route('lanyard.revoke'), ['token' => 'a-token', 'client_id' => 'https://agent.example/revoke.json'])->assertTooManyRequests()->assertHeader('Retry-After');
+        Http::assertSentCount(2);
+
+        $this->assertNull(app(Clients::class)->find('https://agent.example/command.json'));
+        Http::assertSentCount(3);
     }
 
     public function test_introspection_never_fetches_a_document_a_public_client_cant_introspect(): void

@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Lanyard\Connect\SsoDomainsEloquentUserProvider;
 use Lanyard\Connect\SsoDomainsPasswordBroker;
-use Lanyard\Connect\SsoDomainsUserProvider;
 use Tests\FakeIdp;
 use Tests\WithLocalLogin;
 
@@ -46,7 +46,7 @@ function theIdpAnswers($test, array $query, array $claims = [])
     ];
     $test->idp->userinfo = ['sub' => $claims['sub'] ?? 'pairwise-sub-1', ...array_intersect_key($claims, array_flip(['email', 'email_verified', 'name']))];
 
-    return $test->get('/auth/callback?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => FakeIdp::ISSUER]));
+    return $test->get($query['redirect_uri'].'?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => FakeIdp::ISSUER]));
 }
 
 /** Signs a password user in through the app's own login and confirms the password, as the link routes want. */
@@ -137,7 +137,7 @@ it('lets them disconnect it, after which that company account signs in as someon
 });
 
 it('closes the password path where lanyard/connect says a host must: its user provider and password broker in place, and registration asking first', function () {
-    expect(Auth::guard('web')->getProvider())->toBeInstanceOf(SsoDomainsUserProvider::class)
+    expect(Auth::guard('web')->getProvider())->toBeInstanceOf(SsoDomainsEloquentUserProvider::class)
         ->and(Password::broker())->toBeInstanceOf(SsoDomainsPasswordBroker::class);
 
     // The app has no Fortify::authenticateUsing(). Registration asks before it validates anything else.

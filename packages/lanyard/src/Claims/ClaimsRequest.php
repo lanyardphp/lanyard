@@ -5,7 +5,6 @@ namespace Lanyard\Claims;
 use Closure;
 use InvalidArgumentException;
 use JsonException;
-use Lanyard\Consent\Consents;
 use Lanyard\Models\Client;
 
 /**
@@ -76,14 +75,15 @@ final readonly class ClaimsRequest
     /**
      * Only the claims the client may have with the scopes it's registered
      * for (UserClaims::mayGoTo()); a third party's only with those of them
-     * this request asks for, which its consent covers (Consents): the
-     * consent page lists scopes, not single claims.
+     * this request asks for, which its consent covers (UserClaims::scopesFor()):
+     * the consent page lists scopes, not single claims. UserClaims checks
+     * the stored request again at every release.
      *
      * @param  list<string>  $requested  the scopes this request asks for
      */
     public function forClient(Client $client, array $requested): self
     {
-        $scopes = Consents::isThirdParty($client) ? array_values(array_intersect($requested, $client->scopes)) : $client->scopes;
+        $scopes = UserClaims::scopesFor($client, $requested);
 
         return new self(array_filter(array_map(
             fn (array $requests) => array_filter($requests, fn (string $claim) => UserClaims::mayGoTo($claim, $client, $scopes), ARRAY_FILTER_USE_KEY),
@@ -94,14 +94,22 @@ final readonly class ClaimsRequest
     /**
      * Whether the subject is the one every request for sub asks for: a
      * mismatch fails the request (5.5.1). The subject is only looked up
-     * when something asks for it.
+     * when something asks for it, and null (the person has none at the
+     * client yet) is no value a request asks for.
      *
-     * @param  Closure(): string  $subject
+     * @param  Closure(): ?string  $subject
      */
     public function acceptsSubject(Closure $subject): bool
     {
         foreach ($this->claims as $requests) {
-            if (isset($requests['sub']) && ! self::matches($subject(), $requests['sub'])) {
+            if (! isset($requests['sub'])) {
+                continue;
+            }
+
+            $sub = $subject();
+            $asksForOne = array_key_exists('value', $requests['sub']) || array_key_exists('values', $requests['sub']);
+
+            if ($sub === null ? $asksForOne : ! self::matches($sub, $requests['sub'])) {
                 return false;
             }
         }

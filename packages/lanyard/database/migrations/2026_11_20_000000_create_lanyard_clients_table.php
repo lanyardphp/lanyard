@@ -21,6 +21,10 @@ use Lanyard\Lanyard;
  * from the metadata document its ID is the URL of
  * (Lanyard\Clients\MetadataDocuments), fetched at
  * metadata_document_fetched_at and kept until metadata_document_expires_at.
+ *
+ * previous_secret_expires_at and the metadata document's times are in UTC
+ * (Lanyard\Support\UtcDateTime), as dateTime columns, which no database
+ * converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -31,7 +35,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('secret')->nullable();
             $table->string('previous_secret')->nullable();
-            $table->timestamp('previous_secret_expires_at')->nullable();
+            $table->dateTime('previous_secret_expires_at')->nullable();
             $table->json('redirect_uris');
             $table->json('post_logout_redirect_uris');
             $table->string('backchannel_logout_uri')->nullable();
@@ -48,8 +52,8 @@ return new class extends Migration
             $table->string('initiate_login_uri')->nullable();
             $table->boolean('first_party')->default(true);
             $table->boolean('metadata_document')->default(false);
-            $table->timestamp('metadata_document_fetched_at')->nullable();
-            $table->timestamp('metadata_document_expires_at')->nullable();
+            $table->dateTime('metadata_document_fetched_at')->nullable();
+            $table->dateTime('metadata_document_expires_at')->nullable();
             $table->timestamps();
         });
     }

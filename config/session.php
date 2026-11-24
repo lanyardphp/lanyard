@@ -2,6 +2,18 @@
 
 use Illuminate\Support\Str;
 
+// Secure outside local development (and the browser tests' server), which is
+// served over plain http: Safari keeps no Secure cookie from http://localhost.
+// A Secure cookie for the whole host, on no other, gets the __Host- prefix
+// (OWASP ASVS 5.0 V3.3.1), so nothing on a sibling or parent domain, nor a
+// plain-http page, can set one that stands in for it.
+// SESSION_SECURE_COOKIE= (empty) counts as unset.
+$secure = env('SESSION_SECURE_COOKIE');
+$secure = $secure === null || $secure === ''
+    ? ! in_array(env('APP_ENV', 'production'), ['local', 'e2e'], true)
+    : (bool) $secure;
+$hostOnly = $secure && (string) env('SESSION_DOMAIN') === '' && env('SESSION_PATH', '/') === '/';
+
 return [
 
     /*
@@ -129,7 +141,7 @@ return [
 
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session',
+        ($hostOnly ? '__Host-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-session',
     ),
 
     /*
@@ -166,10 +178,11 @@ return [
     | By setting this option to true, session cookies will only be sent back
     | to the server if the browser has a HTTPS connection. This will keep
     | the cookie from being sent to you when it can't be done securely.
+    | On unless APP_ENV is local or e2e, which are served over plain http.
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => $secure,
 
     /*
     |--------------------------------------------------------------------------

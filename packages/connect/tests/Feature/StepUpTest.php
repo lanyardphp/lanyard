@@ -5,6 +5,7 @@ namespace Lanyard\Connect\Tests\Feature;
 use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\Tests\FakeIdp;
 use Lanyard\Connect\Tests\TestCase;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\Test;
 
 class StepUpTest extends TestCase
@@ -20,6 +21,21 @@ class StepUpTest extends TestCase
 
         $this->answer($idp, $query, ['auth_time' => time() - 5])->assertRedirect(url('/danger'));
         $this->get('/danger')->assertOk()->assertSee('Danger zone');
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function a_step_up_goes_to_the_session_providers_own_redirect_uri(): void
+    {
+        new FakeIdp;
+        $other = new FakeIdp('other', 'https://other.example');
+        $this->signIn($other, ['auth_time' => time() - 400]);
+
+        $query = $this->authorizeQuery($this->get('/danger'), $other->issuer);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+
+        $this->answer($other, $query, ['auth_time' => time() - 5])->assertRedirect(url('/danger'));
+        $this->assertSame(url('/auth/callback/other'), $other->tokenRequests[1]['redirect_uri']);
     }
 
     #[Test]

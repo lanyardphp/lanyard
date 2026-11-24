@@ -11,6 +11,8 @@ use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
 use stdClass;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /** lanyard:deliveries lists the logout tokens clients never took, and sends them again. */
 final class DeliveriesCommandTest extends TestCase
@@ -94,6 +96,45 @@ final class DeliveriesCommandTest extends TestCase
         $this->assertSame('failed', $this->deliveryTo($this->refusing)?->status);
     }
 
+    public function test_what_a_receiver_answered_and_its_name_are_printed_as_data_on_one_row(): void
+    {
+        $this->assertSame('failed', $this->deliveryTo($this->refusing)?->status);
+        $sent = "e\e]0;TITLE\x07\e[1A\e[2K\r| 777 | forged |\n<fg=red>TAG</>\u{202E}x";
+        DB::table('lanyard_event_deliveries')->where('client_id', $this->refusing->id)->update(['last_error' => $sent]);
+        Client::query()->whereKey($this->refusing->id)->update(['name' => "<bg=red>refusing</>\e[8m"]);
+
+        foreach ([$this->deliveries(), $this->decorated()] as $output) {
+            $this->assertDoesNotMatchRegularExpression('/[\x00-\x09\x0B-\x1F\x7F\x{202E}]/u', preg_replace('/\e\[[0-9;]*m/', '', $output), 'Nothing but the table\'s own line breaks and colours reaches the terminal.');
+            $this->assertStringContainsString('e\u{001B}]0;TITLE\u{0007}\u{001B}[1A\u{001B}[2K\u{000D}| 777 | forged |\u{000A}<fg=red>TAG</>\u{202E}x', $output);
+            $this->assertStringContainsString("<bg=red>refusing</>\\u{001B}[8m ({$this->refusing->id})", $output);
+            $this->assertCount(5, array_filter(explode("\n", $output)), 'A header, one row and three borders.');
+        }
+    }
+
+    public function test_a_long_error_is_cut_to_200_columns_once_its_code_points_are_spelled_out(): void
+    {
+        DB::table('lanyard_event_deliveries')->where('client_id', $this->refusing->id)->update(['last_error' => str_repeat("\n", 100).str_repeat('x', 400)]);
+
+        $output = $this->deliveries();
+
+        $this->assertStringContainsString(' '.str_repeat('\u{000A}', 24).'\u{000A…'." |\n", $output);
+        $this->assertStringNotContainsString('x', $output, 'What a long error says past the cut can\'t wrap into place as a row of its own.');
+    }
+
+    public function test_a_back_channel_answers_line_breaks_and_markup_stay_in_its_row(): void
+    {
+        DB::table('lanyard_event_deliveries')->delete();
+        $this->answer(refusing: Http::response("ok\n| 777 | forged |\n<fg=red>TAG</>", 400), down: Http::response('', 204));
+        $this->host()->signIn(User::fixture());
+        $this->signInTo($this->refusing);
+        $this->host()->endTheHostsWay();
+
+        $output = $this->deliveries();
+
+        $this->assertStringContainsString('status code 400:\u{000A}ok\u{000A}| 777 | forged |\u{000A}<fg=red>TAG</>', $output);
+        $this->assertCount(5, array_filter(explode("\n", $output)));
+    }
+
     public function test_it_says_so_when_nothing_failed(): void
     {
         DB::table('lanyard_event_deliveries')->where('status', 'failed')->delete();
@@ -114,6 +155,15 @@ final class DeliveriesCommandTest extends TestCase
         $this->assertSame($exitCode, Artisan::call('lanyard:deliveries', $parameters));
 
         return Artisan::output();
+    }
+
+    /** The table as a terminal that shows colours gets it. */
+    private function decorated(): string
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
+        $this->assertSame(0, Artisan::call('lanyard:deliveries', [], $output));
+
+        return $output->fetch();
     }
 
     private function deliveryTo(Client $client): ?stdClass

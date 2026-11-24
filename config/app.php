@@ -74,7 +74,16 @@ return [
     |
     | A proxy in front of the app, like `tailscale serve` or a load balancer,
     | is only believed about the visitor's address and HTTPS when it's listed
-    | here: comma-separated addresses, or * for any.
+    | here: comma-separated addresses or CIDR ranges, every hop's. The proxy
+    | must replace any X-Forwarded-Host, -Proto and -Port the visitor sent.
+    | A catch-all (*, ** or a range of prefix length 0) trusts every hop, which
+    | lets the visitor choose their address behind a proxy that appends to
+    | X-Forwarded-For: the app refuses to start with one unless APP_ENV is
+    | local. REMOTE_ADDR trusts whichever peer connected: right only behind
+    | exactly one proxy hop, with the app unreachable except through it.
+    | Left unset on Laravel Cloud, Forge or Vapor, Laravel trusts * itself,
+    | which this check doesn't see: name the proxy there. Nor does it see
+    | ranges that only add up to every address (0.0.0.0/1,128.0.0.0/1).
     |
     */
 

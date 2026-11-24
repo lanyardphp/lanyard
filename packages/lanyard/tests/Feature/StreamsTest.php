@@ -2,6 +2,11 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Carbon\CarbonInterval;
+use Closure;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Clients\ClientRegistrations;
@@ -10,11 +15,14 @@ use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\Security\Secrets;
+use Lanyard\SecurityEvents\SecurityEvents;
+use Lanyard\SecurityEvents\SsfDeliveries;
 use Lanyard\SecurityEvents\Streams;
 use Lanyard\Support\Base64Url;
 use Lanyard\Testing\FakeHost;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\PremadeSigningKeys;
+use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,6 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class StreamsTest extends TestCase
 {
+    use RunsCommands;
+
     private const string PUSH = 'https://receiver.example/ssf/events';
 
     private const string VERIFIER = 'a-code-verifier-long-enough-for-rfc-7636-forty-three-at-least';
@@ -179,6 +189,37 @@ final class StreamsTest extends TestCase
         $this->verify($app, ['stream_id' => $id, 'state' => ['not' => 'a string']])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
     }
 
+    /**
+     * Verification is limited per client: a receiver that deletes its
+     * stream and makes another gets a new stream ID, never a fresh limit.
+     * Another client isn't held back, and a minute later it may ask again.
+     */
+    public function test_verification_is_limited_per_client_so_a_new_stream_doesnt_reset_it(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $first = $this->streamOf($app)->id;
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->verify($app, ['stream_id' => $first])->assertNoContent();
+        }
+        $this->verify($app, ['stream_id' => $first])->assertTooManyRequests()->assertHeader('Retry-After');
+
+        $this->withToken($this->tokenFor($app))->deleteJson(route('lanyard.ssf.stream.delete', ['stream_id' => $first]))->assertNoContent();
+        $this->create($app, [])->assertCreated();
+        $second = $this->streamOf($app)->id;
+        $this->assertNotSame($first, $second);
+
+        $this->verify($app, ['stream_id' => $second])->assertTooManyRequests()->assertJsonPath('error', 'too_many_requests');
+
+        $other = $this->registerReceiver('other');
+        $this->create($other, [])->assertCreated();
+        $this->verify($other, ['stream_id' => $this->streamOf($other)->id])->assertNoContent();
+
+        $this->travel(61)->seconds();
+        $this->verify($app, ['stream_id' => $second])->assertNoContent();
+    }
+
     public function test_another_clients_stream_is_answered_as_one_that_doesnt_exist_and_stays_as_it_is(): void
     {
         $app = $this->registerReceiver('app');
@@ -292,6 +333,267 @@ final class StreamsTest extends TestCase
         $this->assertSame(0, Stream::query()->count());
     }
 
+    public function test_a_secret_replaced_with_no_overlap_takes_the_stream_its_holder_made_and_the_tokens_minted_with_it(): void
+    {
+        $app = $this->registerReceiver('app');
+        $old = $this->tokenFor($app);
+        $this->withToken($old)->postJson(route('lanyard.ssf.stream.create'), ['events_requested' => Streams::EVENTS])->assertCreated();
+        $owed = $this->oweOneSet($app);
+
+        $this->registerAgain($app, secret: $this->secretOf('rotated'));
+
+        $this->assertNull(app(Streams::class)->of($app));
+        $this->assertSame(['cancelled', 'Its stream was removed.'], array_values((array) DB::table('lanyard_event_deliveries')->where('id', $owed)->sole(['status', 'last_error'])));
+        $this->withToken($old)->postJson(route('lanyard.ssf.stream.create'), [])->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        $this->assertNull(app(Streams::class)->of($app));
+        $this->withToken($this->tokenFor($app, secret: $this->secretOf('rotated')))->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+    }
+
+    public function test_a_secret_replaced_with_an_overlap_keeps_the_stream_and_the_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $token = $this->tokenFor($app);
+        $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+
+        $this->registerAgain($app, secret: $this->secretOf('rotated'), keepPreviousSecretFor: CarbonInterval::hour());
+
+        $this->assertNotNull(app(Streams::class)->of($app));
+        $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
+    }
+
+    public function test_a_previous_secret_replaced_inside_its_window_takes_the_stream_its_holder_made_and_the_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->registerAgain($app, secret: $this->secretOf('rotated'), keepPreviousSecretFor: CarbonInterval::hour());
+        $leaked = $this->tokenFor($app);
+        $this->withToken($leaked)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+        $current = $this->tokenFor($app, secret: $this->secretOf('rotated'));
+
+        // The old secret leaks: rotating again, with an overlap, keeps the
+        // current one working but stops the leaked one at once.
+        $this->registerAgain($app, secret: $this->secretOf('rotated-again'), keepPreviousSecretFor: CarbonInterval::hour());
+
+        $this->assertNull(app(Streams::class)->of($app));
+        $this->withToken($leaked)->postJson(route('lanyard.ssf.stream.create'), [])->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        $this->withToken($current)->getJson(route('lanyard.ssf.stream.read'))->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        $this->assertSame(0, AccessToken::query()->where('client_id', $app->id)->where('revoked', false)->count());
+        $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app'), 'scope' => 'ssf.read'])->assertUnauthorized();
+        $this->withToken($this->tokenFor($app, secret: $this->secretOf('rotated')))->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+    }
+
+    public function test_a_previous_secret_replaced_after_its_window_closed_keeps_the_stream_and_the_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->registerAgain($app, secret: $this->secretOf('rotated'), keepPreviousSecretFor: CarbonInterval::hour());
+        $this->travel(2)->hours();
+        $token = $this->tokenFor($app, secret: $this->secretOf('rotated'));
+        $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+
+        $this->registerAgain($app, secret: $this->secretOf('rotated-again'), keepPreviousSecretFor: CarbonInterval::hour());
+
+        $this->assertNotNull(app(Streams::class)->of($app));
+        $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
+        $this->assertSame(0, AccessToken::query()->where('client_id', $app->id)->where('revoked', true)->count());
+    }
+
+    public function test_a_client_registered_again_as_public_keeps_no_stream_an_operators_included(): void
+    {
+        foreach ([Stream::RECEIVER, Stream::OPERATOR] as $i => $createdBy) {
+            $app = $this->registerReceiver("app-{$i}");
+            $token = $this->tokenFor($app);
+            $createdBy === Stream::RECEIVER
+                ? $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated()
+                : app(Streams::class)->setByOperator($app, Stream::POLL, null);
+
+            $app = $this->registerAgain($app, scopes: ['openid'], clientCredentials: false, secret: null, public: true);
+
+            $this->assertFalse($app->confidential());
+            $this->assertNull(app(Streams::class)->of($app), "A public client keeps its {$createdBy} stream.");
+            $this->assertTrue(AccessToken::query()->where('client_id', $app->id)->sole()->revoked);
+        }
+    }
+
+    public function test_a_client_that_may_no_longer_manage_a_stream_loses_the_one_it_made_and_its_tokens(): void
+    {
+        foreach (['without ssf.manage' => [['openid', 'ssf.read'], true], 'without client credentials' => [['openid', 'ssf.read', 'ssf.manage'], false]] as $case => [$scopes, $clientCredentials]) {
+            $app = $this->registerReceiver(Str::slug($case));
+            $token = $this->tokenFor($app);
+            $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+
+            $this->registerAgain($app, scopes: $scopes, clientCredentials: $clientCredentials);
+
+            $this->assertNull(app(Streams::class)->of($app), $case);
+            $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertUnauthorized();
+            $this->assertNull(app(Streams::class)->of($app), $case);
+        }
+    }
+
+    public function test_an_operators_stream_stays_when_the_client_may_no_longer_manage_one_or_its_secret_is_replaced(): void
+    {
+        $app = $this->registerReceiver('app');
+        app(Streams::class)->setByOperator($app, Stream::POLL, null);
+
+        $this->registerAgain($app, scopes: ['openid'], clientCredentials: false, secret: $this->secretOf('rotated'));
+
+        $this->assertSame(Stream::OPERATOR, app(Streams::class)->of($app)?->created_by);
+    }
+
+    /**
+     * A registration that lands between a create's checks and its insert:
+     * the create reads the client again, locked, once the stream is saved,
+     * and keeps nothing. One connection here, so the registration (made in
+     * the insert's own event) is rolled back with it; across two, the lock
+     * orders them (Clients::register()).
+     */
+    public function test_a_stream_made_while_the_secret_is_replaced_is_refused_and_not_kept(): void
+    {
+        $app = $this->registerReceiver('app');
+        $old = $this->tokenFor($app);
+        $replaced = false;
+        Stream::creating(function () use ($app, &$replaced) {
+            if (! $replaced) {
+                $replaced = true;
+                $this->registerAgain($app, secret: $this->secretOf('rotated'));
+            }
+        });
+
+        $this->withToken($old)->postJson(route('lanyard.ssf.stream.create'), ['delivery' => ['method' => 'urn:ietf:rfc:8935', 'endpoint_url' => self::PUSH]])
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+
+        $this->assertTrue($replaced);
+        $this->assertSame(0, Stream::query()->count());
+    }
+
+    /** As above, for a client credentials token minted while the secret is replaced: it isn't stored. */
+    public function test_a_client_token_minted_while_the_secret_is_replaced_is_refused_and_not_stored(): void
+    {
+        $app = $this->registerReceiver('app');
+        $replaced = false;
+        AccessToken::creating(function () use ($app, &$replaced) {
+            if (! $replaced) {
+                $replaced = true;
+                $this->registerAgain($app, secret: $this->secretOf('rotated'));
+            }
+        });
+
+        $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app'), 'scope' => 'ssf.read ssf.manage'])
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
+
+        $this->assertTrue($replaced);
+        $this->assertSame(0, AccessToken::query()->count());
+    }
+
+    /**
+     * A registration, by the API or the command, reads the client's stream
+     * only with a lock, after the client's: under MySQL's repeatable read a
+     * plain read would see the snapshot of the transaction's first read and
+     * miss a stream made while it waited. A create reads the token it was
+     * made with locked as well, after the client.
+     */
+    public function test_a_registration_and_a_create_read_the_stream_and_the_token_locked(): void
+    {
+        $locks = match (DB::connection()->getDriverName()) {
+            'pgsql' => ['shared' => ' for share', 'update' => ' for update'],
+            'mysql', 'mariadb' => ['shared' => ' lock in share mode', 'update' => ' for update'],
+            default => $this->markTestSkipped('SQLite takes no row locks: it lets one writer in at a time.'),
+        };
+        $app = $this->registerReceiver('app');
+        $token = $this->tokenFor($app);
+        $isClient = fn (array $query) => str_contains($query['sql'], 'lanyard_clients') && str_starts_with($query['sql'], 'select');
+        $isStream = fn (array $query) => str_contains($query['sql'], 'lanyard_streams') && str_starts_with($query['sql'], 'select');
+
+        $create = $this->queriesDuring(fn () => $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated());
+        $inserted = $this->firstOf($create, fn (array $query) => str_starts_with($query['sql'], 'insert') && str_contains($query['sql'], 'lanyard_streams'));
+        $lockedClient = $this->firstOf(array_slice($create, $inserted), fn (array $query) => $isClient($query) && str_ends_with($query['sql'], $locks['shared']));
+        $this->firstOf(array_slice($create, $inserted + $lockedClient), fn (array $query) => str_contains($query['sql'], 'lanyard_access_tokens') && str_ends_with($query['sql'], $locks['shared']));
+
+        foreach ([
+            'register()' => fn () => $this->registerAgain($app),
+            'lanyard:client' => fn () => $this->assertSame(0, $this->runCommand('lanyard:client', ['name' => 'app', '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true, '--secret' => $this->secretOf('app')])[0]),
+        ] as $how => $register) {
+            $queries = $this->queriesDuring($register);
+            $client = $this->firstOf($queries, fn (array $query) => $isClient($query) && str_ends_with($query['sql'], $locks['update']));
+
+            $this->assertSame([], array_values(array_filter(array_slice($queries, 0, $client), $isStream)), "{$how} reads the stream before it locks the client.");
+            $first = array_slice($queries, $client)[$this->firstOf(array_slice($queries, $client), $isStream)];
+            $this->assertStringEndsWith($locks['update'], $first['sql'], "{$how} first reads the stream locked.");
+        }
+    }
+
+    public function test_lanyard_client_says_when_registering_again_removed_the_stream(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $registration = ['name' => 'app', '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true];
+        $removed = 'WARN  "app"\'s security event stream was removed, and the events still owed on it cancelled: a secret that still worked stopped, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator\'s.';
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', [...$registration, '--secret' => $this->secretOf('app')]);
+        $this->assertSame(0, $exitCode);
+        $this->assertNotContains($removed, $lines);
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', [...$registration, '--secret' => $this->secretOf('rotated')]);
+        $this->assertSame(0, $exitCode);
+        $this->assertContains($removed, $lines);
+        $this->assertNull(app(Streams::class)->of($app));
+    }
+
+    public function test_lanyard_client_prints_the_name_of_a_client_whose_stream_it_removed_as_data(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $hostile = "app\e[2J";
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', ['name' => $hostile, '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true, '--secret' => $this->secretOf('rotated')]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertNotEmpty(array_filter($lines, fn (string $line) => str_starts_with($line, 'WARN  "app\\u{001B}[2J"\'s security event stream was removed')));
+        $this->assertSame([], array_values(array_filter($lines, fn (string $line) => str_contains($line, "\e"))));
+    }
+
+    public function test_registering_a_client_again_as_it_was_keeps_its_stream_and_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $token = $this->tokenFor($app);
+        $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+
+        $this->registerAgain($app);
+
+        $this->assertNotNull(app(Streams::class)->of($app));
+        $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
+    }
+
+    /**
+     * The queries the closure runs, lowercased.
+     *
+     * @return list<array{sql: string}>
+     */
+    private function queriesDuring(Closure $run): array
+    {
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries) {
+            $queries[] = ['sql' => strtolower($query->sql)];
+        });
+
+        $run();
+
+        return $queries;
+    }
+
+    /**
+     * @param  list<array{sql: string}>  $queries
+     * @param  Closure(array{sql: string}): bool  $matches
+     */
+    private function firstOf(array $queries, Closure $matches): int
+    {
+        foreach ($queries as $index => $query) {
+            if ($matches($query)) {
+                return $index;
+            }
+        }
+
+        $this->fail('No such query among: '.implode("\n", array_column($queries, 'sql')));
+    }
+
     /**
      * A confidential client with tokens of its own and the management API's scopes.
      *
@@ -309,14 +611,49 @@ final class StreamsTest extends TestCase
         ));
     }
 
-    private function tokenFor(Client $client, string $scope = 'ssf.read ssf.manage'): string
+    /**
+     * The receiver registered again under its ID, as registerReceiver() did unless told otherwise.
+     *
+     * @param  list<string>  $scopes
+     */
+    private function registerAgain(
+        Client $client,
+        array $scopes = ['openid', 'ssf.read', 'ssf.manage'],
+        bool $clientCredentials = true,
+        ?string $secret = 'unchanged',
+        ?CarbonInterval $keepPreviousSecretFor = null,
+        bool $public = false,
+    ): Client {
+        return app(Clients::class)->register(app(ClientRegistrations::class)->make(
+            name: $client->name,
+            redirectUris: $client->redirect_uris,
+            scopes: $scopes,
+            clientCredentials: $clientCredentials,
+            id: $client->id,
+            secret: $secret === 'unchanged' ? $this->secretOf($client->name) : $secret,
+            keepPreviousSecretFor: $keepPreviousSecretFor,
+            public: $public,
+        ));
+    }
+
+    /** @return string the ID of the SET now owed to the client's (poll) stream */
+    private function oweOneSet(Client $client): string
+    {
+        $eventId = (string) Str::ulid();
+        DB::table('lanyard_security_events')->insert(['id' => $eventId, 'type' => SecurityEvents::CREDENTIAL_CHANGED, 'target_type' => SecurityEvents::USER_TARGET, 'txn' => (string) Str::uuid(), 'occurred_at' => now(), 'created_at' => now()]);
+        $this->assertSame([$client->id], app(SsfDeliveries::class)->enqueue($eventId, Streams::CREDENTIAL_CHANGE, [['client_id' => $client->id, 'sub' => 'a-pairwise-sub']], ['credential_type' => 'password', 'change_type' => 'update']));
+
+        return (string) DB::table('lanyard_event_deliveries')->where('client_id', $client->id)->where('channel', SsfDeliveries::POLL)->value('id');
+    }
+
+    private function tokenFor(Client $client, string $scope = 'ssf.read ssf.manage', ?string $secret = null): string
     {
         $this->withoutToken();
 
         return (string) $this->post(route('lanyard.token'), [
             'grant_type' => 'client_credentials',
             'client_id' => $client->id,
-            'client_secret' => $this->secretOf($client->name),
+            'client_secret' => $secret ?? $this->secretOf($client->name),
             'scope' => $scope,
         ])->assertOk()->json('access_token');
     }

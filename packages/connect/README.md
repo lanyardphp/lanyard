@@ -20,7 +20,7 @@ For one provider, set the [environment variables](#environment-variables) below.
 
 | What | URL |
 |---|---|
-| redirect URI | `https://your-app/auth/callback` |
+| redirect URI | `https://your-app/auth/callback` with one provider; with several, `https://your-app/auth/callback/{name}` for each, the default one too |
 | back-channel logout URI | `https://your-app/api/oidc/backchannel-logout` for the default provider, `…/backchannel-logout/{name}` for another |
 | post-logout redirect URI | your home page (`lanyard-connect.home`) |
 | SSF push URL (a stream), when the provider sends security events | `https://your-app/api/ssf/events` |
@@ -52,9 +52,9 @@ Each provider in `config/lanyard-connect.php` has a profile:
 
 **Signatures are never lenient.** Both profiles accept RS256 only for ID tokens and logout tokens, with the key from the provider's JWKS (by `kid`, or the one RSA key when there is no `kid`). HS256 and `none` are refused, whatever the profile.
 
-Every token is checked for `iss`, `aud` (and `azp` with several audiences), `exp`, `iat` (present, and at most `max_token_age` old), and for ID tokens the `nonce`, the `sub`, and `auth_time` whenever `max_age` was asked for. Authorization responses are checked for `iss` (RFC 9207). Discovery has to name exactly the configured issuer; when it doesn't, sign in shows a "sign in is unavailable" page (502; a render callback of your own in `bootstrap/app.php`, for `ProviderUnavailable` or for any `Throwable`, comes first). So does a provider that can't be reached or answers discovery or its keys with an error (`Lanyard\Connect\ProviderUnreachable`, a `ProviderUnavailable`), which then isn't asked again for 15 seconds, so an outage can't hold a worker per request: signing out still signs out here and says the provider couldn't be told, the back-channel route answers 503 so the provider sends the token again, and keys that fail to refresh are kept. An app can catch `ProviderUnreachable` where it can do without the provider for now, as the relying party's home page does for its silent sign in. When userinfo answers 429, the sign in goes ahead with the ID token's claims.
+Every token is checked for `iss`, `aud` (and `azp` with several audiences), `exp`, `iat` (present, and at most `max_token_age` old), and for ID tokens the `nonce`, the `sub`, and `auth_time` whenever `max_age` was asked for. Authorization responses are checked for `iss` (RFC 9207). Outside `local` and `testing` the issuer has to be https (an http one throws `ConnectMisconfigured`), and so does every endpoint the provider's discovery document and SSF configuration name; no call to the provider follows a redirect, and no answer is inflated or read past 64 KB as sent (`OidcClient::MAX_BYTES`), or 2 MB for the directory's (`OidcClient::API_MAX_BYTES`), whether or not its size is announced. Discovery has to name exactly the configured issuer; when it doesn't, sign in shows a "sign in is unavailable" page (502; a render callback of your own in `bootstrap/app.php`, for `ProviderUnavailable` or for any `Throwable`, comes first). So does a provider that can't be reached or answers discovery or its keys with an error (`Lanyard\Connect\ProviderUnreachable`, a `ProviderUnavailable`), which then isn't asked again for 15 seconds, so an outage can't hold a worker per request: signing out still signs out here and says the provider couldn't be told, the back-channel route answers 503 so the provider sends the token again, and keys that fail to refresh are kept. An app can catch `ProviderUnreachable` where it can do without the provider for now, as the relying party's home page does for its silent sign in. When userinfo answers 429, the sign in goes ahead with the ID token's claims.
 
-Several providers: add them under `providers`, by a name of your choosing. `GET /login/{name}` signs in with one; the callback knows which from the state. In code, `Lanyard\Connect\OidcClients::for($name)` gives a provider's client, and `OidcClient` from the container is the default provider's.
+Several providers: add them under `providers`, by a name of your choosing. `GET /login/{name}` signs in with one. Each then has its own redirect URI, `auth/callback/{name}` (the default one's too, and every entry under `providers` counts), and an answer is taken only at the URI of the provider its sign in went to, so one provider can't be handed another's code (a mix-up); register exactly that URI at each, never a wildcard or a parent path. In code, `Lanyard\Connect\OidcClients::for($name)` gives a provider's client, and `OidcClient` from the container is the default provider's.
 
 Times (token ages, `max_age`, sign ins in flight) are read off a PSR-20 clock: Carbon's, where `travel()` and `Carbon::setTestNow()` put the time, unless the app binds `Psr\Clock\ClockInterface` itself.
 
@@ -64,8 +64,8 @@ Times (token ages, `max_age`, sign ins in flight) are read off a PSR-20 clock: C
 |---|---|---|
 | `GET login/{provider?}` | `login` | `guest`; remembers `url.intended` on this app only |
 | `GET auth/initiate-login` | `oidc.initiate-login` | a sign in the provider starts (below); a `POST` to the same path gets a 303 to the GET |
-| `GET auth/callback` | `oidc.callback` | |
-| `POST logout` | `logout` | `auth`; RP-initiated logout with `id_token_hint` when the provider has an end-session endpoint; a session the app's own login signed in is only signed out here |
+| `GET auth/callback/{provider?}` | `oidc.callback` | the provider's name after it only in an app with several providers |
+| `POST logout` | `logout` | `auth`; RP-initiated logout with `id_token_hint` when the provider has an end-session endpoint (https outside `local` and `testing`); a session the app's own login signed in is only signed out here |
 | `POST auth/link/{provider?}` | `oidc.link` | `auth`, `password.confirm`; a signed-in user connects their SSO identity ("Linking accounts") |
 | `DELETE auth/link/{provider?}` | `oidc.unlink` | `auth`, `password.confirm`; and disconnects it |
 | `POST auth/email` | `oidc.email` | `guest`; email first ("SSO required per email domain") |
@@ -149,7 +149,7 @@ What the app does on each password path:
 
 | Password path | What the app does |
 |---|---|
-| Login through `Auth::attempt()`, Breeze or Fortify (two-factor on or off) | nothing: the connector wraps the user providers |
+| Login through `Auth::attempt()`, Breeze or Fortify (two-factor on or off) | nothing: the connector replaces the user providers with subclasses of its own |
 | `Fortify::authenticateUsing()`, or any login that checks the password itself | `assertMayUsePassword($user)` once the password is right |
 | A reset through a password broker (Breeze's and Fortify's routes) | nothing: the connector wraps the brokers |
 | A reset that saves the password itself | `assertMayUsePassword($user)` before it saves |
@@ -172,7 +172,7 @@ In detail:
   ```
 
 - **The provider has to vouch for the domain.** A sign in started for a domain only comes back with an email the provider verified (`email_verified` `true`) at that domain, so a provider that signs in people of many domains can't hand back someone else. A sign in or link whose email is at a domain of another provider is refused, and so is one that resolves, through an earlier link, to a user whose stored email is at another provider's domain, whatever email the token carries, or none.
-- **The password path is closed.** A user whose stored email is at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge, and only once the password is right, so a wrong one still reads as wrong. The connector wraps Laravel's `eloquent` and `database` user providers, so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
+- **The password path is closed.** A user whose stored email is at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge, and only once the password is right, so a wrong one still reads as wrong. The connector replaces Laravel's `eloquent` and `database` user providers with subclasses of its own (still an `EloquentUserProvider` or `DatabaseUserProvider` to code that asks), so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
 
   ```php
   Fortify::authenticateUsing(function (Request $request) {
@@ -205,7 +205,7 @@ In detail:
 
 ## Sessions
 
-`sso_sessions` holds a row per signed-in session: provider, `sub`, `sid`, the session ID and `created_at`. A logout token from a provider is only looked up among that provider's rows:
+`sso_sessions` holds a row per signed-in session: provider, `sub`, `sid`, the session ID and `created_at`, written and compared in UTC whatever `app.timezone` is (on MySQL, set the connection's `timezone` to `+00:00`). A logout token from a provider is only looked up among that provider's rows:
 - with a `sid`, it ends the local sessions of that `sid`; without one, every session of that `sub`.
 - only sessions that began before the token's `iat` (plus `leeway`) end, so a late or repeated logout never ends a newer sign in.
 - sessions end in `session_store` (default: the app's session driver), so this works on the database, file, cache and Redis drivers. On the cookie driver nothing can be ended from outside, and `EnsureSsoSessionIsLive` signs the browser out on its next request instead.

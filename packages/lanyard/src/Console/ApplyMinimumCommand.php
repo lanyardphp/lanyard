@@ -22,8 +22,9 @@ final class ApplyMinimumCommand extends Command
     private const string MINIMUM_ACR = 'lanyard.minimum_acr';
 
     /**
-     * Each sign out commits on its own, as the deliveries do: a run stopped
-     * part way signs out the rest when it runs again, and those it reached
+     * Each client's sign outs commit on their own, under that client's lock
+     * (RaisedMinimums), as the deliveries do: a run stopped part way signs
+     * out the rest when it runs again, and those it reached
      * already again (their tokens are revoked, and only a sign in since
      * gets another logout token).
      */

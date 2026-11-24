@@ -31,6 +31,14 @@ final class AccessTest extends TestCase
             ->assertHeader('WWW-Authenticate', self::INVALID_TOKEN);
     }
 
+    public function test_its_answers_are_never_sniffed(): void
+    {
+        $token = $this->clientToken($this->registerApp('shop'));
+
+        $this->withToken($token)->getJson(route('lanyard.directory.users', ['sub' => ['x']]))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->asGuest()->postJson(route('lanyard.directory.invites'))->assertUnauthorized()->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     public function test_a_persons_access_token_cant_call_the_directory(): void
     {
         $userToken = $this->signInTo($this->registerApp('shop'), User::fixture('Ada', 'ada@example.test'), scope: 'openid directory.read');

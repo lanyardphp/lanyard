@@ -8,6 +8,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Lanyard\Http\Middleware\DenyFraming;
+use Lanyard\Http\Middleware\NoSniff;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             DenyFraming::class,
+            NoSniff::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
