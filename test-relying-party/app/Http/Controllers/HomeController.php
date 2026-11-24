@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\OidcClients;
 use Lanyard\Connect\ProviderUnreachable;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,14 +15,14 @@ class HomeController
      * one they come back with login_required and see the button. While the
      * IdP can't be reached they see the button straight away.
      */
-    public function __invoke(Request $request, OidcClient $oidc, OidcClients $clients): Response
+    public function __invoke(Request $request, OidcClients $clients): Response
     {
         if ($request->user() !== null || $request->session()->get('oidc.silent_failed')) {
             return $this->home($request);
         }
 
         try {
-            return redirect()->away($oidc->beginSignIn($clients->callbackUrl($oidc), ['prompt' => 'none'], route('home')));
+            return redirect()->away($clients->beginSignIn(parameters: ['prompt' => 'none'], intended: route('home')));
         } catch (ProviderUnreachable) {
             return $this->home($request);
         }

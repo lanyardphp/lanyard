@@ -51,10 +51,8 @@ class RequireRecentVerification
 
         $session->put(self::SENT, ['url' => $request->fullUrl(), 'at' => $now]);
 
-        $oidc = $this->client($request);
-
-        return $this->redirector->away($oidc->beginSignIn(
-            $this->clients->callbackUrl($oidc),
+        return $this->redirector->away($this->clients->beginSignIn(
+            $session->get('oidc.provider'),
             ['max_age' => $maxAge],
             intended: $request->fullUrl(),
         ));

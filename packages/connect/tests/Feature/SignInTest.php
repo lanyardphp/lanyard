@@ -401,6 +401,23 @@ class SignInTest extends TestCase
         $this->assertSame([], $providers['other']->tokenRequests);
     }
 
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function a_sign_in_begun_through_the_clients_goes_to_the_providers_own_redirect_uri(): void
+    {
+        new FakeIdp;
+        new FakeIdp('other', 'https://other.example');
+
+        $url = app(OidcClients::class)->beginSignIn('other', ['prompt' => 'none'], url('/dashboard'), '7', 'example.org');
+        $query = $this->queryOf($url);
+        $flow = session('oidc.flows')[$query['state']];
+
+        $this->assertStringStartsWith('https://other.example/', $url);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+        $this->assertSame('none', $query['prompt']);
+        $this->assertSame(['other', url('/auth/callback/other'), 'none', url('/dashboard'), '7', 'example.org'], [$flow['provider'], $flow['redirect_uri'], $flow['prompt'], $flow['intended'], $flow['link_to'], $flow['domain']]);
+    }
+
     /** @return array{default: FakeIdp, other: FakeIdp} two providers that send no iss */
     private function honestAndHostile(): array
     {

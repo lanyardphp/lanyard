@@ -31,6 +31,22 @@ final readonly class OidcClients
     }
 
     /**
+     * Start a sign in with a provider (the default one without a name), at
+     * its own redirect URI (callbackUrl()): OidcClient::beginSignIn() with
+     * that URI, and where to send the browser.
+     *
+     * @param  array<string, string|int>  $parameters  extra authorize parameters (prompt, max_age, acr_values)
+     * @param  string|null  $linkTo  the signed-in user's ID, when they connect their SSO identity to their account
+     * @param  string|null  $domain  the SSO domain an email-first sign in is for, which the provider has to vouch for
+     */
+    public function beginSignIn(?string $provider = null, array $parameters = [], ?string $intended = null, ?string $linkTo = null, ?string $domain = null): string
+    {
+        $oidc = $this->for($provider);
+
+        return $oidc->beginSignIn($this->callbackUrl($oidc), $parameters, $intended, $linkTo, $domain);
+    }
+
+    /**
      * The provider's own redirect URI, the oidc.callback route: the route's
      * path alone in an app with one provider, and with the provider's name
      * after it (the default one's too) in an app with more.
