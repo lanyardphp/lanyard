@@ -3,10 +3,13 @@
 namespace Lanyard\Laravel\Tests\Feature;
 
 use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Laravel\Http\Middleware\TrackHostSession;
 use Lanyard\Laravel\Tests\Fixtures\BreezeAuth;
@@ -15,6 +18,7 @@ use Lanyard\Laravel\Tests\Fixtures\ImpersonateForTheRequest;
 use Lanyard\Laravel\Tests\Fixtures\User;
 use Lanyard\Laravel\Tests\SignsIn;
 use Lanyard\Laravel\Tests\TestCase;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -37,10 +41,12 @@ final class SomeoneElsesConfirmationTest extends TestCase
 
     /**
      * A guard for staff, on a provider of its own, and one for admins on the
-     * users' provider. Then two that name no provider: a session guard
-     * (the default provider's, the users'), and one of the host's own driver
-     * (Auth::extend()) that happens to find the users too, which nothing
-     * says it does.
+     * users' provider. Then three that name no provider: a session guard
+     * (the default provider's, the users'), one of the host's own driver
+     * (Auth::extend()) that makes a session guard, so the default provider's
+     * too, and one of the host's own that isn't a session guard (a token
+     * guard, Auth::viaRequest()) and happens to find the users too, which
+     * nothing says it does.
      */
     protected function defineEnvironment($app): void
     {
@@ -52,7 +58,21 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $app['config']->set('auth.defaults.provider', 'users');
         $app['config']->set('auth.guards.plain', ['driver' => 'session']);
         $app['config']->set('auth.guards.custom', ['driver' => 'host-own']);
-        $app->afterResolving('auth', fn (AuthManager $auth) => $auth->extend('host-own', fn ($app, string $name, array $config) => $auth->createSessionDriver($name, $config)));
+        $app['config']->set('auth.guards.token', ['driver' => 'host-token']);
+        $app->afterResolving('auth', function (AuthManager $auth) {
+            $auth->extend('host-own', fn ($app, string $name, array $config) => $auth->createSessionDriver($name, $config));
+            $auth->viaRequest('host-token', fn (Request $request) => User::query()->find($request->header('X-User')));
+        });
+    }
+
+    /**
+     * lanyard.guard (web) itself of the host's own driver, a session guard that names no provider.
+     *
+     * @param  Application  $app
+     */
+    protected function withTheGuardOfTheHostsOwnDriver($app): void
+    {
+        $app['config']->set('auth.guards.web', ['driver' => 'host-own']);
     }
 
     /**
@@ -114,6 +134,20 @@ final class SomeoneElsesConfirmationTest extends TestCase
                 return 'confirmed';
             })->middleware("auth:{$guard}");
         }
+
+        // A token guard of the host's own that says whom it found (Authenticated), as a session guard does.
+        $router->post('/token/confirm-password', function (Request $request) {
+            $user = Auth::guard('token')->user() ?? abort(401);
+            event(new Authenticated('token', $user));
+
+            if (! Hash::check((string) $request->input('password'), (string) $user->getAuthPassword())) {
+                throw ValidationException::withMessages(['password' => 'The provided password is incorrect.']);
+            }
+
+            $request->session()->put('auth.password_confirmed_at', time());
+
+            return 'confirmed';
+        });
     }
 
     public function test_a_remember_me_session_gets_no_password_from_someone_elses_confirmation(): void
@@ -327,20 +361,47 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
     }
 
-    /** A guard of the host's own driver that names no provider may find its users anywhere: never the owner. */
+    /** A guard of the host's own driver that makes a session guard and names no provider has the default one, the owner's: as plain above. */
+    public function test_a_confirmation_on_a_custom_session_guard_without_a_provider_for_the_owner_counts(): void
+    {
+        $ada = User::fixture('Ada');
+        $this->signInHalfAnHourAgo($ada);
+        $this->post('/custom/login/'.$ada->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/custom/confirm-password', ['password' => 'password'])->assertOk();
+
+        $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
+    }
+
+    /** A guard of the host's own that isn't a session guard and names no provider may find its users anywhere: never the owner. */
     public function test_a_confirmation_on_a_custom_guard_without_a_provider_doesnt_count(): void
     {
         $app = $this->registerApp('app');
         $ada = User::fixture('Ada');
         $signedInAt = $this->signInHalfAnHourAgo($ada);
-        $this->post('/custom/login/'.$ada->getKey())->assertOk();
-        $this->app['auth']->forgetGuards();
 
-        $this->post('/custom/confirm-password', ['password' => 'password'])->assertOk();
+        $this->post('/token/confirm-password', ['password' => 'password'], ['X-User' => (string) $ada->getKey()])->assertOk();
         $this->app['auth']->forgetGuards();
 
         $this->get($this->authorizeUrl($app).'&prompt=login')->assertRedirect(route('password.confirm'));
         $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+    }
+
+    /** lanyard.guard is the owner's own, whatever its driver is named and whether or not it names a provider. */
+    #[DefineEnvironment('withTheGuardOfTheHostsOwnDriver')]
+    public function test_the_owners_confirmation_on_a_lanyard_guard_of_the_hosts_own_driver_counts(): void
+    {
+        $app = $this->registerApp('app');
+        $this->signInHalfAnHourAgo(User::fixture('Ada'));
+        $this->app['auth']->forgetGuards();
+        $this->get('/dashboard')->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/confirm-password', ['password' => 'password'])->assertSessionHasNoErrors();
+
+        $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
+        $this->assertStringContainsString('code=', (string) $this->get($this->authorizeUrl($app).'&prompt=login')->headers->get('Location'));
     }
 
     public function test_the_owners_own_confirmation_after_switching_back_counts(): void

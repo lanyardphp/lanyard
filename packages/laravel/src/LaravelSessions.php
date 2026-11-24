@@ -408,17 +408,29 @@ final readonly class LaravelSessions implements HostSessions
     }
 
     /**
-     * Whether a guard's users are lanyard.guard's provider's. A session
-     * guard without a provider has the default one, as the auth manager
-     * makes it (UserProviderNames). Any other driver (a guard of the host's
-     * own, Auth::extend()) is only when it names that provider: one that
-     * names none may find its users anywhere.
+     * Whether a guard's users are lanyard.guard's provider's. lanyard.guard
+     * itself always is. A session guard (SessionGuard, whatever its driver's
+     * name: a host's own Auth::extend() may make one) without a provider has
+     * the default one, as the auth manager and the usual creators give it
+     * (UserProviderNames). Any other guard is only when it names that
+     * provider: one that names none may find its users anywhere. A guard
+     * config/auth.php doesn't define is no one's.
      */
     private function sameProviderAsTheOwners(string $guard): bool
     {
-        $owners = UserProviderNames::ofGuard($this->config, $this->config->get('lanyard.guard'));
+        $ownersGuard = $this->config->get('lanyard.guard') ?? $this->config->get('auth.defaults.guard');
 
-        if ($this->config->get("auth.guards.{$guard}.driver") === 'session') {
+        if ($guard === $ownersGuard) {
+            return true;
+        }
+
+        if (! is_array($this->config->get("auth.guards.{$guard}"))) {
+            return false;
+        }
+
+        $owners = UserProviderNames::ofGuard($this->config, $ownersGuard);
+
+        if ($this->auth->guard($guard) instanceof SessionGuard) {
             return UserProviderNames::ofGuard($this->config, $guard) === $owners;
         }
 
