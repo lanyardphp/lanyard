@@ -90,6 +90,9 @@ final class MetadataDocumentsTest extends TestCase
             $this->assertTrue($options['progress'](MetadataDocuments::MAX_BYTES + 1, 0), 'An announced size over the limit stops it.');
             $this->assertTrue($options['progress'](0, MetadataDocuments::MAX_BYTES + 1), 'So does reading past it.');
             $this->assertFalse($options['progress'](MetadataDocuments::MAX_BYTES, MetadataDocuments::MAX_BYTES));
+            // Guzzle 7 reads on whatever progress answers: the sink takes nothing past the limit, which stops curl.
+            $this->assertSame(MetadataDocuments::MAX_BYTES, $options['sink']->write(str_repeat('x', MetadataDocuments::MAX_BYTES)));
+            $this->assertSame(0, $options['sink']->write('x'), 'Writing past the limit stops it on any Guzzle.');
             $this->assertLessThanOrEqual(5, $options['timeout']);
 
             return Http::response(self::document());

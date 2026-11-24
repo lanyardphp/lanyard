@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Lanyard\Exceptions\OutOfAttempts;
 use Lanyard\Models\Client;
+use Lanyard\Security\CappedAnswer;
 use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Lanyard\Signing\Tokens;
@@ -99,13 +100,13 @@ class SendLogoutToken implements ShouldQueue
         }
 
         $connection = new PublicConnection($https->applies());
-        $tooBig = false;
+        $cap = new CappedAnswer(self::MAX_ANSWER_BYTES);
         $answered = null;
 
         try {
-            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $tooBig, $answered);
+            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $cap, $answered);
         } catch (ConnectionException|RequestException $exception) {
-            if ($tooBig && $answered !== null) {
+            if ($cap->isOver() && $answered !== null) {
                 // Its status and headers only: what was read of the body is no more the client's answer than the rest.
                 $response = new Response($answered->withBody(Utils::streamFor('')));
             } elseif ($connection->wasRefused()) {
@@ -185,22 +186,19 @@ class SendLogoutToken implements ShouldQueue
     }
 
     /**
-     * @param  bool  $tooBig  set when curl stopped reading an answer over MAX_ANSWER_BYTES
+     * @param  CappedAnswer  $cap  over when curl stopped reading an answer over MAX_ANSWER_BYTES
      * @param  ResponseInterface|null  $answered  the answer's status and headers, once they came
      */
-    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, bool &$tooBig, ?ResponseInterface &$answered): Response
+    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, CappedAnswer $cap, ?ResponseInterface &$answered): Response
     {
         return $http->asForm()->timeout(5)->withoutRedirecting()
-            // curl stops reading an answer that announces or reaches more than MAX_ANSWER_BYTES as sent
-            // (Guzzle aborts when progress answers true), and never inflates one, so a small compressed
-            // body can't grow either; such an answer counts by its status and headers alone (as PushSecurityEvent).
+            // curl stops reading an answer that announces or reaches more than MAX_ANSWER_BYTES as sent,
+            // and never inflates one, so a small compressed body can't grow either (CappedAnswer);
+            // such an answer counts by its status and headers alone (as PushSecurityEvent).
             ->withOptions([
-                'decode_content' => false,
+                ...$cap->options(),
                 'on_headers' => function (ResponseInterface $answer) use (&$answered): void {
                     $answered = $answer;
-                },
-                'progress' => function (int $expected, int $received) use (&$tooBig): bool {
-                    return $tooBig = $expected > self::MAX_ANSWER_BYTES || $received > self::MAX_ANSWER_BYTES;
                 },
             ])
             ->withOptions($connection->options())

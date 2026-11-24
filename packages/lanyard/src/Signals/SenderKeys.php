@@ -10,6 +10,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\RequestException;
 use Lanyard\Models\SignalSender;
+use Lanyard\Security\CappedAnswer;
 use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Throwable;
@@ -182,23 +183,21 @@ final readonly class SenderKeys
     private function fetch(string $uri): array
     {
         $connection = new PublicConnection($this->https->applies());
-        $tooBig = false;
+        $cap = new CappedAnswer(self::MAX_BYTES);
 
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
-                // curl stops reading once the body announces or reaches more than the limit (Guzzle aborts when this answers true),
+                // curl stops reading once the body announces or reaches more than the limit (CappedAnswer),
                 // as sent: it never inflates the answer, so a small compressed one can't grow past it. Asked for as it is (identity),
                 // so a server that would compress sends it plain; one that compresses anyway sends what isn't JSON as sent, and is refused.
                 ->withHeaders(['Accept-Encoding' => 'identity'])
-                ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
-                    return $tooBig = $expected > self::MAX_BYTES || $received > self::MAX_BYTES;
-                }])
+                ->withOptions($cap->options())
                 ->withOptions($connection->options())
                 ->when($this->config->get('lanyard.ca_bundle'), fn ($request, string $ca) => $request->withOptions(['verify' => $ca]))
                 ->get($uri);
         } catch (ConnectionException|RequestException $exception) {
             throw match (true) {
-                $tooBig => new UnusableJwks("The JWKS at {$uri} is over ".self::MAX_BYTES.' bytes.', previous: $exception),
+                $cap->isOver() => new UnusableJwks("The JWKS at {$uri} is over ".self::MAX_BYTES.' bytes.', previous: $exception),
                 $connection->wasRefused() => new UnusableJwks("The JWKS at {$uri} couldn't be fetched: {$connection->refusal()->getMessage()}", previous: $exception),
                 default => new JwksUnavailable("The JWKS at {$uri} couldn't be fetched: {$exception->getMessage()}", previous: $exception),
             };

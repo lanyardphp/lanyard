@@ -330,6 +330,8 @@ final class LogoutDeliveryTest extends TestCase
     {
         return [
             'a 200 over the limit' => [self::rawAnswer('200 OK', str_repeat('x', 1 << 20)), 'delivered'],
+            'a 200 over the limit, its size unannounced' => [self::chunkedAnswer('200 OK', str_repeat('x', 1 << 20)), 'delivered'],
+            'a refusal over the limit, its size unannounced' => [self::chunkedAnswer('400 Bad Request', '{"error":"'.str_repeat('x', 1 << 20).'"}'), 'failed'],
             'a compressed 200' => [self::rawAnswer('200 OK', (string) gzencode(str_repeat(' ', 1 << 20), 9), "Content-Encoding: gzip\r\n"), 'delivered'],
             'a refusal over the limit' => [self::rawAnswer('400 Bad Request', '{"error":"'.str_repeat('x', 1 << 20).'"}'), 'failed'],
             'a 503 over the limit' => [self::rawAnswer('503 Service Unavailable', str_repeat('<p>down</p>', 1000)), 'pending'],

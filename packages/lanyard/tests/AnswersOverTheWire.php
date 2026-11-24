@@ -52,6 +52,14 @@ trait AnswersOverTheWire
         return "HTTP/1.1 {$status}\r\nContent-Type: application/json\r\n{$headers}Content-Length: ".strlen($body)."\r\nConnection: close\r\n\r\n{$body}";
     }
 
+    /** As rawAnswer(), with no Content-Length: the body comes in 1 KB chunks, so its size is never announced. */
+    protected static function chunkedAnswer(string $status, string $body): string
+    {
+        $chunks = implode('', array_map(fn (string $chunk) => dechex(strlen($chunk))."\r\n{$chunk}\r\n", str_split($body, 1024)));
+
+        return "HTTP/1.1 {$status}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{$chunks}0\r\n\r\n";
+    }
+
     /**
      * Stray requests allowed, and the size of every answer's body as it was
      * buffered recorded in $sizes from now on (an answer whose read curl
