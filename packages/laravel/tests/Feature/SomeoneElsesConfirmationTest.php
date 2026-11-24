@@ -2,6 +2,7 @@
 
 namespace Lanyard\Laravel\Tests\Feature;
 
+use Illuminate\Auth\AuthManager;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\StartSession;
@@ -34,7 +35,13 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $this->freezeSecond();
     }
 
-    /** A guard for staff, on a provider of its own, and one for admins on the users' provider. */
+    /**
+     * A guard for staff, on a provider of its own, and one for admins on the
+     * users' provider. Then two that name no provider: a session guard
+     * (the default provider's, the users'), and one of the host's own driver
+     * (Auth::extend()) that happens to find the users too, which nothing
+     * says it does.
+     */
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
@@ -42,6 +49,10 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $app['config']->set('auth.providers.staff', ['driver' => 'eloquent', 'model' => User::class]);
         $app['config']->set('auth.guards.staff', ['driver' => 'session', 'provider' => 'staff']);
         $app['config']->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+        $app['config']->set('auth.defaults.provider', 'users');
+        $app['config']->set('auth.guards.plain', ['driver' => 'session']);
+        $app['config']->set('auth.guards.custom', ['driver' => 'host-own']);
+        $app->afterResolving('auth', fn (AuthManager $auth) => $auth->extend('host-own', fn ($app, string $name, array $config) => $auth->createSessionDriver($name, $config)));
     }
 
     /**
@@ -87,7 +98,7 @@ final class SomeoneElsesConfirmationTest extends TestCase
         $router->post('/as/confirm-password', [BreezeAuth::class, 'confirmPassword'])->middleware(['auth', ImpersonateForTheRequest::class]);
         $router->get('/as/dashboard', fn () => 'dashboard')->middleware(['auth', ImpersonateForTheRequest::class]);
 
-        foreach (['staff', 'admin'] as $guard) {
+        foreach (['staff', 'admin', 'plain', 'custom'] as $guard) {
             $router->post("/{$guard}/login/{id}", function (string $id) use ($guard) {
                 Auth::guard($guard)->login(User::query()->findOrFail($id));
 
@@ -301,6 +312,35 @@ final class SomeoneElsesConfirmationTest extends TestCase
 
         $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
         $this->assertStringContainsString('code=', (string) $this->get($this->authorizeUrl($app).'&max_age=60')->headers->get('Location'));
+    }
+
+    /** A session guard without a provider has the default one, the owner's: as admin above. */
+    public function test_a_confirmation_on_a_session_guard_without_a_provider_for_the_owner_counts(): void
+    {
+        $ada = User::fixture('Ada');
+        $this->signInHalfAnHourAgo($ada);
+        $this->post('/plain/login/'.$ada->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/plain/confirm-password', ['password' => 'password'])->assertOk();
+
+        $this->assertEquals(now()->getTimestamp(), $this->hostSession()->password_verified_at);
+    }
+
+    /** A guard of the host's own driver that names no provider may find its users anywhere: never the owner. */
+    public function test_a_confirmation_on_a_custom_guard_without_a_provider_doesnt_count(): void
+    {
+        $app = $this->registerApp('app');
+        $ada = User::fixture('Ada');
+        $signedInAt = $this->signInHalfAnHourAgo($ada);
+        $this->post('/custom/login/'.$ada->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/custom/confirm-password', ['password' => 'password'])->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->get($this->authorizeUrl($app).'&prompt=login')->assertRedirect(route('password.confirm'));
+        $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
     }
 
     public function test_the_owners_own_confirmation_after_switching_back_counts(): void

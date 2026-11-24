@@ -22,6 +22,7 @@ use Lanyard\Laravel\Assurance\Verification;
 use Lanyard\People\UserProviderPeople;
 use Lanyard\Sessions\HostSession;
 use Lanyard\Sessions\IdpSessions;
+use Lanyard\Support\UserProviderNames;
 use Lanyard\Tables;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -266,17 +267,16 @@ final readonly class LaravelSessions implements HostSessions
      * seen until the browser next settles as the owner's counts for nobody:
      * auth.password_confirmed_at is one value for the whole Laravel session,
      * and says nothing of whose password was checked. Only a guard on the
-     * same user provider as lanyard.guard's, with the owner on it, is the
-     * owner. A guard fires it once a request as it finds its user, so it's
-     * marked for the rest of the request too: the settling before it
-     * (TrackHostSession) mustn't forget someone the host's middleware found
-     * earlier in it.
+     * same user provider as lanyard.guard's (sameProviderAsTheOwners()),
+     * with the owner on it, is the owner: two names may be two tables. A
+     * guard fires it once a request as it finds its user, so it's marked for
+     * the rest of the request too: the settling before it (TrackHostSession)
+     * mustn't forget someone the host's middleware found earlier in it.
      */
     public function authenticated(Store $session, string $guard, Authenticatable $user): void
     {
         $owner = $this->ownerIn($session);
-        $provider = fn (mixed $guard): mixed => $this->config->get('auth.guards.'.(is_string($guard) ? $guard : '').'.provider');
-        $sameProvider = $provider($guard) === $provider($this->config->get('lanyard.guard'));
+        $sameProvider = $this->sameProviderAsTheOwners($guard);
 
         if ($owner !== null && (! $sameProvider || (string) $user->getAuthIdentifier() !== $owner)) {
             $session->put(self::SOMEONE_ELSE, true);
@@ -405,6 +405,24 @@ final readonly class LaravelSessions implements HostSessions
         $idleLimit = (int) $this->config->get('session.lifetime') * 60 + self::SEEN_EVERY;
 
         return $sessions->whereNull('ended_at')->where('last_seen_at', '>=', $now - $idleLimit);
+    }
+
+    /**
+     * Whether a guard's users are lanyard.guard's provider's. A session
+     * guard without a provider has the default one, as the auth manager
+     * makes it (UserProviderNames). Any other driver (a guard of the host's
+     * own, Auth::extend()) is only when it names that provider: one that
+     * names none may find its users anywhere.
+     */
+    private function sameProviderAsTheOwners(string $guard): bool
+    {
+        $owners = UserProviderNames::ofGuard($this->config, $this->config->get('lanyard.guard'));
+
+        if ($this->config->get("auth.guards.{$guard}.driver") === 'session') {
+            return UserProviderNames::ofGuard($this->config, $guard) === $owners;
+        }
+
+        return $this->config->get("auth.guards.{$guard}.provider") === $owners;
     }
 
     private function passwordConfirmedSinceLastSeen(Session $session): bool

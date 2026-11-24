@@ -22,6 +22,7 @@ use Lanyard\Keyring\Listeners\RecordInSecurityLog;
 use Lanyard\Keyring\Listeners\ReportCredentialChanges;
 use Lanyard\Keyring\Listeners\RequirePasswordChange;
 use Lanyard\Keyring\Responses\StatusResponse;
+use Lanyard\Support\UserProviderNames;
 use LogicException;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -102,8 +103,8 @@ final class KeyringServiceProvider extends PackageServiceProvider
      */
     private function requireOneUserProvider(Repository $config): void
     {
-        $lanyards = $this->guardsProvider($config, $config->get('lanyard.guard'));
-        $keyrings = $this->guardsProvider($config, $config->get('keyring.guard'));
+        $lanyards = UserProviderNames::ofGuard($config, $config->get('lanyard.guard'));
+        $keyrings = UserProviderNames::ofGuard($config, $config->get('keyring.guard'));
         $broker = $config->get('keyring.passwords.broker') ?? $config->get('auth.defaults.passwords');
         $brokers = self::text($config->get('auth.passwords.'.self::text($broker).'.provider') ?? $config->get('auth.defaults.provider'));
 
@@ -125,14 +126,6 @@ final class KeyringServiceProvider extends PackageServiceProvider
                 ));
             }
         }
-    }
-
-    /** The provider's name, as AuthManager finds a guard's: a null guard is the default, and a guard without one has the default provider. */
-    private function guardsProvider(Repository $config, mixed $guard): string
-    {
-        $guard ??= $config->get('auth.defaults.guard');
-
-        return self::text($config->get('auth.guards.'.self::text($guard).'.provider') ?? $config->get('auth.defaults.provider'));
     }
 
     private static function text(mixed $value): string
