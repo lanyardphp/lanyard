@@ -142,6 +142,17 @@ class Clients
      */
     public function register(ClientRegistration $registration): Client
     {
+        return $this->registerWithOutcome($registration)->client;
+    }
+
+    /**
+     * register(), saying as well whether the client's stream was removed
+     * (narrowClientCredentials()), for an operator to be told.
+     *
+     * @throws ValidationException
+     */
+    public function registerWithOutcome(ClientRegistration $registration): RegistrationOutcome
+    {
         $this->registrations->check($registration);
 
         return $this->db->transaction(function () use ($registration) {
@@ -194,7 +205,7 @@ class Clients
      *
      * @throws ValidationException
      */
-    private function store(ClientRegistration $registration, ?Client $locked, array $document = []): Client
+    private function store(ClientRegistration $registration, ?Client $locked, array $document = []): RegistrationOutcome
     {
         $client = $locked ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
@@ -223,9 +234,11 @@ class Clients
             ...$document,
         ])->save();
 
+        $streamRemoved = false;
+
         if ($registered) {
             $secretStopped = array_diff($workingBefore, $client->workingSecrets($now)) !== [];
-            $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
+            $streamRemoved = $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
             $this->changeSettings($client, $registration);
         }
 
@@ -236,7 +249,7 @@ class Clients
             $this->resources->set($client, []);
         }
 
-        return $client;
+        return new RegistrationOutcome($client, $streamRemoved);
     }
 
     /**
@@ -417,7 +430,7 @@ class Clients
                     'metadata_document_fetched_at' => $document['metadata_document_fetched_at'],
                     'metadata_document_expires_at' => $document['metadata_document_expires_at'],
                     'first_party' => false,
-                ]);
+                ])->client;
                 $this->grantRefreshTokens($client, in_array('refresh_token', $document['grant_types'], true));
 
                 return $client;
@@ -507,8 +520,9 @@ class Clients
      * @param  bool  $secretStopped  whether a secret it accepted before no longer works
      * @param  list<string>  $scopesBefore  the scopes it was registered with before
      * @param  bool  $clientCredentialsBefore  whether it had the grant before
+     * @return bool whether its stream was removed
      */
-    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): void
+    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): bool
     {
         $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
 
@@ -523,7 +537,11 @@ class Clients
 
         if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
             $this->streams->remove($client);
+
+            return true;
         }
+
+        return false;
     }
 
     /**
