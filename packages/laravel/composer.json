@@ -26,6 +26,7 @@
         "illuminate/support": "^13.31",
         "lanyard/lanyard": "self.version",
         "psr/clock": "^1.0",
+        "psr/log": "^3.0",
         "spatie/laravel-package-tools": "^1.92",
         "symfony/http-foundation": "^7.4|^8.0"
     },
