@@ -26,7 +26,7 @@ use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 
 /**
- * The groups claim (handoff 3, assumed choice 15): with the groups scope, the
+ * The groups claim: with the groups scope, the
  * names of the person's live groups among those the client may see, which
  * are the groups named for it (ClaimGroups), held by ID, or, when none are,
  * the groups assigned to it now; from userinfo by scope, and in the ID token

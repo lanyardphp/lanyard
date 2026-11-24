@@ -9,14 +9,14 @@ use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 
 /**
- * Who has to say yes before a client gets a code (handoff 4, assumed choice
- * 41), and what each person said yes to, per client and resource. A third
- * party (registered --third-party, or known by its metadata document) asks
- * until the person has allowed every scope it asks for; a first-party one
- * never does, unless it asks to (prompt=consent). A public client sending
- * the code to a loopback address always gets an interaction: anyone on the
- * device can listen there and start its flow (RFC 8252 section 8.6), so
- * what was allowed before only decides what the page shows as allowed.
+ * Who has to say yes before a client gets a code, and what each person said yes
+ * to, per client and resource. A third party (registered --third-party, or
+ * known by its metadata document) asks until the person has allowed every scope
+ * it asks for; a first-party one never does, unless it asks to
+ * (prompt=consent). A public client sending the code to a loopback address
+ * always gets an interaction: anyone on the device can listen there and start
+ * its flow (RFC 8252 section 8.6), so what was allowed before only decides what
+ * the page shows as allowed.
  */
 final readonly class Consents
 {

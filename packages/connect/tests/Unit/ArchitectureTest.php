@@ -20,7 +20,7 @@ use SplFileInfo;
  * The connector works with any OpenID provider, so it never reaches into
  * Lanyard's core, Keyring, Passport or a host app. And it gets what it uses
  * through the container: no Foundation helper, facade, service location or
- * time off the clock (docs/lanyard/dependency-injection.md, section 8).
+ * time off the clock (docs/dependency-injection.md, section 8).
  */
 class ArchitectureTest extends TestCase
 {

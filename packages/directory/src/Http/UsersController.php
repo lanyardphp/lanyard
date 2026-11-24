@@ -25,11 +25,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * client asks about, but only people who signed in to that client (their
  * grants) and may still use it (Access), by the subject that client knows
  * them by, and only the claims of scopes both registered for the client and
- * granted at the person's latest sign in there (null otherwise; assumed
- * choice 19). Anything else is left out without saying why, so a former
- * member is as invisible as a deleted person. Exact matches only, no
- * search, and a batch is capped (lanyard-directory.max_batch), so there's
- * nothing to page through.
+ * granted at the person's latest sign in there (null otherwise). Anything else
+ * is left out without saying why, so a former member is as invisible as a
+ * deleted person. Exact matches only, no search, and a batch is capped
+ * (lanyard-directory.max_batch), so there's nothing to page through.
  */
 final readonly class UsersController
 {

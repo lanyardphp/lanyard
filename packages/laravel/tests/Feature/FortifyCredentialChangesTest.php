@@ -121,7 +121,7 @@ final class FortifyCredentialChangesTest extends TestCase
         }
     }
 
-    /** Turning off the sign-in hook loses no credential change (assumed choice B-7). */
+    /** Turning off the sign-in hook loses no credential change. */
     #[DefineEnvironment('withTheFortifyHookOff')]
     public function test_with_the_sign_in_hook_off_credential_changes_are_still_reported(): void
     {

@@ -66,7 +66,7 @@ final class GroupCommandTest extends TestCase
         $this->assertSame(['ops'], Group::query()->pluck('name')->all());
     }
 
-    /** Handoff 3, confirm 10: at each removal, for each app the group gave access to that only tokens can be revoked at. */
+    /** At each removal, for each app the group gave access to that only tokens can be revoked at. */
     public function test_delete_warns_for_each_app_the_group_gave_that_has_no_back_channel_logout_uri(): void
     {
         app(Groups::class)->create('staff', null, null);

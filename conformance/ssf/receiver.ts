@@ -2,7 +2,7 @@
  * The stream half of the SSF receiver plan (openid-ssf-receiver-caep-test-plan,
  * push, static token) against the connector. Every receiver module waits for
  * the receiver to make its own stream at the suite's emulated transmitter; the
- * connector only receives (no stream management in phase 5), so this makes the
+ * connector only receives (it manages no streams), so this makes the
  * stream for it, as an admin would: create with push to the connector's
  * events endpoint, read it, read its status, ask for verification, and delete
  * it once the module has gone quiet (its events delivered). The connector
@@ -21,7 +21,7 @@ import { artisan } from '../../tests/e2e/sso';
 import { api } from '../suite';
 
 /** The connector's push endpoint (lanyard/connect's SecurityEventController). */
-const EVENTS = 'https://keyring-sso-rp.test/api/ssf/events';
+const EVENTS = 'https://lanyard-rp.test/api/ssf/events';
 
 /** The plan's static token (conformance/ssf/plans/receiver.json). */
 const TOKEN = 'lanyard-ssf-rx-token';

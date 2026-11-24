@@ -24,7 +24,7 @@ final class OctaneStateTest extends TestCase
                 ->filter(fn (ReflectionProperty $property) => $property->getDeclaringClass()->getName() === $class)
                 ->map(fn (ReflectionProperty $property) => "{$class}::\${$property->getName()}"));
 
-        // The one exception, by design (docs/lanyard/dependency-injection.md, spot 2): the table
+        // The one exception, by design (docs/dependency-injection.md, spot 2): the table
         // prefix for models and the migration, set once at boot from config, which no request changes.
         $this->assertSame([Lanyard::class.'::$tablePrefix'], $statics->values()->all());
     }

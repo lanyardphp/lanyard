@@ -20,10 +20,9 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The SSF transmitter's configuration and its stream management API
- * (handoff 4, assumed choice 36): each client manages its own stream only,
- * with a client credentials token carrying ssf.read or ssf.manage, and
- * another client's stream is as good as missing.
+ * The SSF transmitter's configuration and its stream management API: each
+ * client manages its own stream only, with a client credentials token carrying
+ * ssf.read or ssf.manage, and another client's stream is as good as missing.
  */
 final class StreamsTest extends TestCase
 {

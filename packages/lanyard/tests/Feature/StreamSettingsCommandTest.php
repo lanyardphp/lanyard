@@ -12,11 +12,11 @@ use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\TestCase;
 
 /**
- * An operator's stream, set with lanyard:client-settings (handoff 4, assumed
- * choice 36): --ssf-push or --ssf-poll make one delivering every CAEP event
- * Lanyard sends, replacing any the client made; --ssf-subjects changes how it
- * names people; --ssf=none removes it. Back-channel logout carries on beside
- * it, and a public client gets none of it.
+ * An operator's stream, set with lanyard:client-settings: --ssf-push or
+ * --ssf-poll make one delivering every CAEP event Lanyard sends, replacing any
+ * the client made; --ssf-subjects changes how it names people; --ssf=none
+ * removes it. Back-channel logout carries on beside it, and a public client
+ * gets none of it.
  */
 final class StreamSettingsCommandTest extends TestCase
 {

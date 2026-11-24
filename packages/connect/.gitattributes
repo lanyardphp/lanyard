@@ -1,0 +1,7 @@
+# Left out of the package's dist zip (git archive): the tests and their tools.
+/tests export-ignore
+/build export-ignore
+/phpunit.xml export-ignore
+/phpstan.neon export-ignore
+/testbench.yaml export-ignore
+/.gitignore export-ignore

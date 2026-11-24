@@ -8,7 +8,7 @@ use Lanyard\Models\Client;
 use Lanyard\Signing\Tokens;
 
 /**
- * What a host shows a person as their apps (handoff 3, assumed choice 16):
+ * What a host shows a person as their apps:
  * the apps they may use now that can be opened from here, each linking to
  * its initiate login URI with this provider as iss (OIDC Core 4), and the
  * apps they may ask to use, with where their request stands. Who may use

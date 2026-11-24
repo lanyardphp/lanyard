@@ -24,7 +24,7 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * POST {prefix}/introspect (RFC 7662): who an agent's token is for, told
  * only to the client that owns the token's resource, with sub in that
  * client's own sector, and only while the person may still use both the
- * agent's client and the resource's (handoff 4, assumed choices 39 and 43).
+ * agent's client and the resource's.
  * Anything else is a bare inactive answer, whatever token_type_hint says:
  * an unknown, revoked or expired token, one for this provider itself, a
  * client's own, a refresh token, a token for another client's resource.

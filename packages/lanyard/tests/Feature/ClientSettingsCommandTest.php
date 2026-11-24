@@ -25,11 +25,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /**
  * Who may use a client, set with lanyard:client-settings --access and
  * lanyard:client --access through the governance API: the group list
- * replaced exactly (handoff 3, confirm 1) with how many lose access, the
- * stored setting kept when --access is left out (confirm 21), and a warning
- * while nobody can sign in or a removal can only revoke tokens (confirm 10).
- * The other settings too: --requestable, --min-acr and --claim (confirm 14).
- * And --claim-groups (confirm 15), and --initiate-login-uri (confirm 16).
+ * replaced exactly with how many lose access, the
+ * stored setting kept when --access is left out, and a warning
+ * while nobody can sign in or a removal can only revoke tokens.
+ * The other settings too: --requestable, --min-acr and --claim.
+ * And --claim-groups, and --initiate-login-uri.
  */
 final class ClientSettingsCommandTest extends TestCase
 {
@@ -142,7 +142,7 @@ final class ClientSettingsCommandTest extends TestCase
         $this->assertSame($rows->modelKeys(), ClientAssignment::query()->orderBy('id')->pluck('id')->all());
     }
 
-    /** Handoff 3, 4.3: the count it prints is the number it signed out, each once. */
+    /** The count it prints is the number it signed out, each once. */
     public function test_those_it_says_lose_access_are_each_signed_out_of_the_client(): void
     {
         $this->register(ClientAccess::Everyone);
@@ -536,6 +536,18 @@ final class ClientSettingsCommandTest extends TestCase
             $this->assertSame([1, [$error]], $this->runCommand('lanyard:client', [...$this->registration(), '--id' => self::OTHER_ID, '--initiate-login-uri' => $uri]), $what);
             $this->assertNull(Client::query()->find(self::OTHER_ID), $what);
         }
+    }
+
+    /** Refused naming the option, rather than failing at the write on PostgreSQL and MySQL. */
+    public function test_a_backchannel_logout_uri_longer_than_its_column_is_refused_naming_the_option(): void
+    {
+        $uri = str_pad('https://app.example/backchannel?tenant=', 256, '7');
+
+        $this->assertSame(
+            [1, ['ERROR  The back-channel logout URI (--backchannel-logout-uri) field must not be greater than 255 characters.']],
+            $this->runCommand('lanyard:client', [...$this->registration(), '--backchannel-logout-uri' => $uri]),
+        );
+        $this->assertNull(Client::query()->find(self::ID));
     }
 
     /**

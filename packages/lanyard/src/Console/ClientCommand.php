@@ -49,7 +49,7 @@ final class ClientCommand extends Command
     use ReportsRefusals;
 
     /** The registration's options, by the API's word for each, for ReportsRefusals. */
-    private const array REGISTRATION_OPTIONS = ['public' => '--public', 'secret' => '--secret', 'client_credentials' => '--client-credentials', 'pkce_optional' => '--pkce-optional', 'keep_previous_secret_for' => '--keep-previous-secret-for'];
+    private const array REGISTRATION_OPTIONS = ['public' => '--public', 'secret' => '--secret', 'backchannel_logout_uri' => '--backchannel-logout-uri', 'client_credentials' => '--client-credentials', 'pkce_optional' => '--pkce-optional', 'keep_previous_secret_for' => '--keep-previous-secret-for'];
 
     public function handle(Clients $clients, ClientRegistrations $registrations, Assignments $assignments, AccessRequests $requests, Access $access, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db): int
     {

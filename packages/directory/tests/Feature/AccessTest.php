@@ -41,9 +41,8 @@ final class AccessTest extends TestCase
     }
 
     /**
-     * A token bound to a resource is good only there (handoff 4, assumed
-     * choice 44): the token endpoint never binds a client's own token, so
-     * the binding is written here.
+     * A token bound to a resource is good only there: the token endpoint never
+     * binds a client's own token, so the binding is written here.
      */
     public function test_a_token_bound_to_a_resource_cant_call_the_directory(): void
     {

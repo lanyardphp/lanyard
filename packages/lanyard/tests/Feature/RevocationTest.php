@@ -25,7 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The revocation endpoint (RFC 7009, choice 29): a refresh token takes its
+ * The revocation endpoint (RFC 7009): a refresh token takes its
  * chain, an access token only itself, and anything else, another client's
  * token included, gets the same 200 and changes nothing.
  */

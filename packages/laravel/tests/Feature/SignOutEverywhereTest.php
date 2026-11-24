@@ -8,11 +8,10 @@ use Lanyard\Laravel\Tests\SignsIn;
 use Lanyard\Laravel\Tests\TestCase;
 
 /**
- * HostSessions::signOutEverywhere() on Laravel's own auth (handoff 4,
- * choice 32): every host session of the person's ends, so each browser is
- * signed out on its next request, as logging out other devices does; their
- * IdP sessions end at once; and their "remember me" token is cycled, so no
- * copy of the cookie signs back in (A-3).
+ * HostSessions::signOutEverywhere() on Laravel's own auth: every host session
+ * of the person's ends, so each browser is signed out on its next request, as
+ * logging out other devices does; their IdP sessions end at once; and their
+ * "remember me" token is cycled, so no copy of the cookie signs back in.
  */
 final class SignOutEverywhereTest extends TestCase
 {

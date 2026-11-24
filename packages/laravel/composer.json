@@ -10,6 +10,11 @@
         "identity provider",
         "sso"
     ],
+    "homepage": "https://github.com/lanyardphp/lanyard",
+    "support": {
+        "issues": "https://github.com/lanyardphp/lanyard/issues",
+        "source": "https://github.com/lanyardphp/lanyard-laravel"
+    },
     "require": {
         "php": "^8.5",
         "illuminate/auth": "^13.31",
@@ -42,16 +47,6 @@
         "laravel/fortify": "Its two-factor sign in records a code (otp) for the session it starts (lanyard-laravel.hooks.fortify).",
         "laravel/passkeys": "Its passkey sign in and confirmation record the passkey (hwk or swk) in the password's place (lanyard-laravel.hooks.passkeys)."
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../lanyard"
-        },
-        {
-            "type": "path",
-            "url": "../directory"
-        }
-    ],
     "autoload": {
         "psr-4": {
             "Lanyard\\Laravel\\": "src/"

@@ -10,6 +10,11 @@
         "keyring",
         "sso"
     ],
+    "homepage": "https://github.com/lanyardphp/lanyard",
+    "support": {
+        "issues": "https://github.com/lanyardphp/lanyard/issues",
+        "source": "https://github.com/lanyardphp/lanyard-keyring"
+    },
     "require": {
         "php": "^8.5",
         "illuminate/auth": "^13.0",
@@ -37,16 +42,6 @@
     "suggest": {
         "lanyard/directory": "Records directory lookups and invitations in Keyring's security log."
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../lanyard"
-        },
-        {
-            "type": "path",
-            "url": "../directory"
-        }
-    ],
     "autoload": {
         "psr-4": {
             "Lanyard\\Keyring\\": "src/"

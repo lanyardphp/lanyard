@@ -12,14 +12,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The claims a client maps to paths on the host's user model (handoff 3,
- * assumed choice 14), released with the profile scope (UserClaims). A path
- * starts at an attribute or accessor the model doesn't hide and goes on
- * only into arrays, never through a relation, a model or a collection, and
- * only a scalar or a list of scalars is released. A map is checked when
- * it's set, against the guard's Eloquent model, and every claim again on
- * the person's model each time it's read, a segment at a time: data_get()
- * would follow a relation, and $hidden only hides an attribute from
+ * The claims a client maps to paths on the host's user model, released with the
+ * profile scope (UserClaims). A path starts at an attribute or accessor the
+ * model doesn't hide and goes on only into arrays, never through a relation, a
+ * model or a collection, and only a scalar or a list of scalars is released. A
+ * map is checked when it's set, against the guard's Eloquent model, and every
+ * claim again on the person's model each time it's read, a segment at a time:
+ * data_get() would follow a relation, and $hidden only hides an attribute from
  * serialisation.
  */
 final readonly class MappedClaims

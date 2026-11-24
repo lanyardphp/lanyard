@@ -85,8 +85,8 @@ final class RedemptionsTest extends TestCase
     }
 
     /**
-     * A code for the signed-in person without the openid scope, as C1's
-     * resource requests will issue: the authorize endpoint's code and row,
+     * A code for the signed-in person without the openid scope, as
+     * requests for a resource issue: the authorize endpoint's code and row,
      * with openid taken out of both.
      */
     private function codeWithoutOpenid(): string

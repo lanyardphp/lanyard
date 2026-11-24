@@ -5,7 +5,7 @@
             "server_metadata": "discovery",
             "client_registration": "static_client"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error page at the IdP, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error page at the IdP, no redirect."
     },
     {
         "test-name": "oidcc-prompt-login",
@@ -13,7 +13,7 @@
             "server_metadata": "discovery",
             "client_registration": "static_client"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show the IdP asking the signed-in user to verify again."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show the IdP asking the signed-in user to verify again."
     },
     {
         "test-name": "oidcc-max-age-1",
@@ -21,7 +21,7 @@
             "server_metadata": "discovery",
             "client_registration": "static_client"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show the IdP asking the signed-in user to verify again."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show the IdP asking the signed-in user to verify again."
     },
     {
         "test-name": "oidcc-ensure-registered-redirect-uri",
@@ -29,7 +29,7 @@
             "server_metadata": "discovery",
             "client_registration": "static_client"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error page for an unregistered redirect_uri, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error page for an unregistered redirect_uri, no redirect."
     },
     {
         "test-name": "oidcc-ensure-request-object-with-redirect-uri",
@@ -37,7 +37,7 @@
             "server_metadata": "discovery",
             "client_registration": "static_client"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error page, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error page, no redirect."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-bad-post-logout-redirect-uri",
@@ -45,7 +45,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-modified-id-token-hint",
@@ -53,7 +53,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-no-id-token-hint",
@@ -61,7 +61,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-no-params",
@@ -69,7 +69,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show the user logged out, or asked to be."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show the user logged out, or asked to be."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-no-post-logout-redirect-uri",
@@ -77,7 +77,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show the user logged out, on the IdP's own page."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show the user logged out, on the IdP's own page."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-only-state",
@@ -85,7 +85,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show the user logged out, or asked to be."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show the user logged out, or asked to be."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri",
@@ -93,7 +93,7 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
     },
     {
         "test-name": "oidcc-rp-initiated-logout-bad-id-token-hint",
@@ -101,6 +101,6 @@
             "client_registration": "static_client",
             "response_type": "code"
         },
-        "comment": "Needs Robert: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
+        "comment": "Needs a maintainer: check the screenshot at release, it should show an error or a logout confirmation, no redirect."
     }
 ]

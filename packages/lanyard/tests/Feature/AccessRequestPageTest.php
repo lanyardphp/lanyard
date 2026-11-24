@@ -19,12 +19,12 @@ use Lanyard\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Asking for access on the no-access page (handoff 3, 4.4, confirm 5):
+ * Asking for access on the no-access page:
  * POST {prefix}/access-requests records a request for the signed-in person
  * alone, refuses every app they can't ask for alike, refuses a reason with
  * a control character, is limited per person, and goes back to the
  * authorize request built from its own parameters, or from the launcher to
- * the host's launcher page (4.7, confirm 16). The shared suite
+ * the host's launcher page. The shared suite
  * (ProtocolConformance) has the way from the form to a code; the starter's
  * NoAccessTest the CSRF check.
  */

@@ -20,6 +20,7 @@ final readonly class Providers
         'logout_token_exp' => true,
         'acr' => null,
         'directory' => ['path' => '/api/directory', 'cache_ttl' => 300],
+        'link_by_verified_email' => false,
     ];
 
     public function __construct(private Repository $config) {}
@@ -63,6 +64,7 @@ final readonly class Providers
             acrMap: $config['acr'],
             directoryPath: $config['directory']['path'] ?? self::DEFAULTS['directory']['path'],
             directoryCacheTtl: (int) ($config['directory']['cache_ttl'] ?? self::DEFAULTS['directory']['cache_ttl']),
+            linksByVerifiedEmail: $config['link_by_verified_email'] === true,
         );
     }
 

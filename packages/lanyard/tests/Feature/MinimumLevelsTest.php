@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The minimum levels an authorization is held to (AuthorizeController::requirement()):
  * the provider's (lanyard.minimum_acr), the client's and the strictest of
- * the person's live groups', on every client (handoff 3, assumed choice 12).
+ * the person's live groups', on every client.
  * The strictest wins, and one the host doesn't declare is refused, never
  * lowered. The shared suite (ProtocolConformance) has a client's and a
  * group's against what the app asks, on every host.
@@ -100,7 +100,7 @@ final class MinimumLevelsTest extends TestCase
         $this->get($this->authorizeUrl(['acr_values' => 'high']))->assertRedirect(FakeHost::STEP_UP_PATH);
     }
 
-    /** Handoff 3, assumed choice 12: on an app open to everyone, which the group isn't assigned to, for as long as the membership lives. */
+    /** On an app open to everyone, which the group isn't assigned to, for as long as the membership lives. */
     public function test_a_group_minimum_holds_its_members_on_every_app_while_they_are_members(): void
     {
         $this->freezeSecond();

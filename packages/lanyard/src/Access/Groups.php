@@ -61,7 +61,7 @@ final readonly class Groups
 
     /**
      * The least level the group's members sign in to any client at, one the
-     * host declares, or null for none (handoff 3, assumed choice 12: every
+     * host declares, or null for none (every
      * client, not only those the group is assigned to). It applies from
      * each member's next authorization: nobody is signed out.
      *

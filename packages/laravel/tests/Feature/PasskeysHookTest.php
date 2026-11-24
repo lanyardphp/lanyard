@@ -170,7 +170,7 @@ final class PasskeysHookTest extends TestCase
         $this->assertFalse(app(Dispatcher::class)->hasListeners(PasskeyVerified::DELETED));
     }
 
-    /** Turning off the sign-in hook loses no credential change (assumed choice B-7). */
+    /** Turning off the sign-in hook loses no credential change. */
     #[DefineEnvironment('withThePasskeysHookOff')]
     public function test_with_the_hook_off_credential_changes_are_still_reported(): void
     {

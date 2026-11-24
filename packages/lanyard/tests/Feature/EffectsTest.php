@@ -18,10 +18,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * What a received event does (Lanyard\Signals\Effects, handoff 4, assumed
- * choice 31): a compromised credential, a disabled account or a revoked
- * session signs the person out everywhere, every host session, IdP session
- * and token of theirs; a verification, or any other type, touches nobody.
+ * What a received event does (Lanyard\Signals\Effects): a compromised
+ * credential, a disabled account or a revoked session signs the person out
+ * everywhere, every host session, IdP session and token of theirs; a
+ * verification, or any other type, touches nobody.
  */
 final class EffectsTest extends TestCase
 {

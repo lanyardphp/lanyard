@@ -90,7 +90,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
     /**
      * The core's scopes beyond lanyard.scopes, added to the host's list
      * since a published scopes array replaces the package's whole: groups
-     * gives the groups claim (handoff 3, assumed choice 15).
+     * gives the groups claim.
      */
     private const array SCOPES = [
         'groups' => 'See which of your groups this app knows',

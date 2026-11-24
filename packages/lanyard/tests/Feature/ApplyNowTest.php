@@ -19,13 +19,12 @@ use Lanyard\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * "Apply now" for a raised minimum level (handoff 3, 4.5; assumed choice
- * 11): --apply-now on lanyard:client-settings and lanyard:group, and
- * lanyard:apply-minimum, sign those the minimum holds out of each app they
- * have signed in to, whatever their session's level: their tokens there
- * revoked, one logout token for each of their IdP sessions there, a
- * minimum.raised event, and every IdP session left on. Without it, a new
- * minimum signs nobody out.
+ * "Apply now" for a raised minimum level: --apply-now on
+ * lanyard:client-settings and lanyard:group, and lanyard:apply-minimum, sign
+ * those the minimum holds out of each app they have signed in to, whatever
+ * their session's level: their tokens there revoked, one logout token for each
+ * of their IdP sessions there, a minimum.raised event, and every IdP session
+ * left on. Without it, a new minimum signs nobody out.
  *
  * @phpstan-type SignIn array{access_token: string, sid: string, client: Client}
  */

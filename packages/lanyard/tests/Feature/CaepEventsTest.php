@@ -27,7 +27,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The CAEP mapping (handoff 4, B3, assumed choice 37): which events a
+ * The CAEP mapping: which events a
  * client with a stream is sent, naming whom and which session, and that a
  * client without one is sent none while its back-channel logout goes on.
  */

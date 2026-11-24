@@ -24,8 +24,8 @@ use Orchestra\Testbench\Attributes\DefineEnvironment;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Agents' tokens bound to a client's protected resource (handoff 4, assumed
- * choice 44, and choice 39's access check at authorize): spike 0.2's cases,
+ * Agents' tokens bound to a client's protected resource, with access to both
+ * clients checked at authorize: how they are issued,
  * the IdP's own endpoints refusing such a token, and what a resource may be.
  * The directory's refusal is in lanyard/directory's AccessTest.
  */

@@ -25,7 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A refresh can't step up (choice 27): once the person may no longer use
+ * A refresh can't step up: once the person may no longer use
  * the client, or a minimum level they're held to there is above the one
  * the chain was issued at, a refresh is refused and the chain revoked,
  * whether or not anything signed them out and whatever the sweep has

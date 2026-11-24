@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# The SQLite suites a pull request runs (.github/workflows/ci.yml). Reads the
+# changed paths on stdin, one per line (git diff --name-only), and prints each
+# suite once, as the bin/ci command without its database:
+# - packages/<p>/: package-tests <p>, and the suite of every package and app
+#   whose composer.json requires it (only <p>'s for its tests/);
+# - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite;
+# - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
+#   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
+#   bin/sso-demo): none; any other path is the starter's: php-tests.
+# Lint runs on every pull request regardless. Try it with a sample list:
+#   printf '%s\n' packages/connect/src/Foo.php docs/x.md | bin/ci/touched
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+app=$(bin/ci/sso-app-path)
+
+requires() {
+    jq --exit-status --arg name "$2" '(.require // {}) + (."require-dev" // {}) | has($name)' "$1/composer.json" >/dev/null
+}
+
+# ponytail: direct requirements only, enough while every package declares
+# what it uses; walk them if a suite ever leans on a package transitively.
+dependents() {
+    local name dir
+    name=$(jq --raw-output .name "packages/$1/composer.json")
+    for dir in packages/*/; do
+        if requires "$dir" "$name"; then
+            dir=${dir%/}
+            echo "package-tests ${dir#packages/}"
+        fi
+    done
+    if requires . "$name"; then echo php-tests; fi
+    if requires "$app" "$name"; then echo rp-tests; fi
+}
+
+every_suite() {
+    local dir
+    for dir in packages/*/; do
+        dir=${dir%/}
+        echo "package-tests ${dir#packages/}"
+    done
+    echo php-tests
+    echo rp-tests
+}
+
+while IFS= read -r path; do
+    case $path in
+        *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
+        bin/ci/* | .github/*) every_suite ;;
+        packages/*/*)
+            package=${path#packages/}
+            package=${package%%/*}
+            # A package the pull request removes has no suite left.
+            [[ -f packages/$package/composer.json ]] || continue
+            echo "package-tests $package"
+            [[ $path == packages/$package/tests/* ]] || dependents "$package"
+            ;;
+        test-relying-party/*) echo rp-tests ;;
+        *) echo php-tests ;;
+    esac
+done | sort -u

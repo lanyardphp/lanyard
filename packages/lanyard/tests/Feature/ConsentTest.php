@@ -19,7 +19,7 @@ use Lanyard\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Consent (handoff 4, assumed choice 41): a third party asks until every
+ * Consent: a third party asks until every
  * scope it asks for is allowed, per resource; a first-party client never
  * does unless it asks (prompt=consent); a public client sending the code to
  * this device always gets an interaction, remembered consent or not. The

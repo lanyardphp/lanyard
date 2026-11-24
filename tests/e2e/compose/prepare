@@ -6,16 +6,16 @@
 # READMEs set them up for Valet), and the dependencies. bin/sso-demo does the
 # rest.
 set -euo pipefail
-idp=/src/keyring-sso-idp
-sp=/src/keyring-sso-app
+idp=/src/lanyard
+sp=$("$idp/bin/ci/sso-app-path")
 
 cd /ca
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
     -subj '/CN=Lanyard e2e throwaway CA' -keyout ca.key -out ca.crt 2>/dev/null
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
-    -subj '/CN=keyring-sso-idp.test' -CA ca.crt -CAkey ca.key \
+    -subj '/CN=lanyard.test' -CA ca.crt -CAkey ca.key \
     -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
-    -addext 'subjectAltName=DNS:keyring-sso-idp.test,DNS:keyring-sso-app.test,DNS:keyring-sso-app-b.test,DNS:localhost.emobix.co.uk,DNS:keyring-sso-rp.test,DNS:lanyard-breeze.test' \
+    -addext 'subjectAltName=DNS:lanyard.test,DNS:test-relying-party.test,DNS:test-relying-party-b.test,DNS:localhost.emobix.co.uk,DNS:lanyard-rp.test,DNS:lanyard-breeze.test' \
     -keyout server.key -out server.crt 2>/dev/null
 rm ca.key
 
@@ -32,7 +32,7 @@ SESSION_COOKIE=keyring_sso_idp_session
 CACHE_STORE=database
 QUEUE_CONNECTION=sync
 MAIL_MAILER=log
-MAIL_FROM_ADDRESS="sso@keyring-sso-idp.test"
+MAIL_FROM_ADDRESS="sso@lanyard.test"
 ENV
 
 app_env() {

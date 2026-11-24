@@ -13,17 +13,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * At authorize and logout anyone can name a client without authenticating,
- * and a metadata document that can't be fetched is never kept (handoff 4,
- * C5). So a request there that makes the IdP fetch one (an allowed URL not
- * stored, or past its lifetime: Clients::fetchesOnFind()) counts against
- * its address, and past
+ * and a metadata document that can't be fetched is never kept. So a request
+ * there that makes the IdP fetch one (an allowed URL not stored, or past its
+ * lifetime: Clients::fetchesOnFind()) counts against its address, and past
  * lanyard.rate_limits.metadata_document_fetches_per_address_per_minute the
  * browser gets the error page saying so (429, Retry-After) and nothing is
  * fetched. Requests for any other client aren't counted. The POST forms of
  * both endpoints arrive here as their GET.
  *
  * ponytail: per address; many addresses still make a fetch each. A per-URL
- * negative cache would break C5's "errors never cached".
+ * negative cache would break the rule that errors are never cached.
  */
 final readonly class ThrottleMetadataDocumentFetches
 {

@@ -279,19 +279,19 @@ class Clients
     }
 
     /**
-     * A client whose ID is the URL of its metadata document (handoff 4,
-     * assumed choice 40), and the only caller that stores their rows, which
-     * nothing else changes but an operator's settings: its stored row while
-     * the document's lifetime lasts, else the document fetched again
-     * (MetadataDocuments), stored as an operator's public client is
-     * (store()), third party, open to everyone (at first: an operator may
-     * close it), in the sector of its own URL, with openid and the resource
-     * scopes (it has to name a resource at authorize), and with refresh
-     * tokens while its document lists the grant (grantRefreshTokens(), so
-     * dropping it revokes them; no operator sets either). Null while the
-     * feature is off or its host isn't allowed, once it is revoked, and when
-     * the fetch fails, which the next call tries again. An ID that matches a stored one only without
-     * regard to case (MySQL's collation) isn't that client.
+     * A client whose ID is the URL of its metadata document, and the only
+     * caller that stores their rows, which nothing else changes but an
+     * operator's settings: its stored row while the document's lifetime lasts,
+     * else the document fetched again (MetadataDocuments), stored as an
+     * operator's public client is (store()), third party, open to everyone (at
+     * first: an operator may close it), in the sector of its own URL, with
+     * openid and the resource scopes (it has to name a resource at authorize),
+     * and with refresh tokens while its document lists the grant
+     * (grantRefreshTokens(), so dropping it revokes them; no operator sets
+     * either). Null while the feature is off or its host isn't allowed, once it
+     * is revoked, and when the fetch fails, which the next call tries again. An
+     * ID that matches a stored one only without regard to case (MySQL's
+     * collation) isn't that client.
      */
     private function fromMetadataDocument(string $id, ?Client $stored): ?Client
     {

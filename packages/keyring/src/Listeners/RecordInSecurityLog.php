@@ -80,9 +80,9 @@ final readonly class RecordInSecurityLog
     }
 
     /**
-     * A security event token a registered sender pushed (handoff 4, assumed
-     * choice 35): a warning when it signed the person out everywhere, else
-     * about nobody (a type that signs nobody out, or nobody Lanyard knows).
+     * A security event token a registered sender pushed: a warning when it
+     * signed the person out everywhere, else about nobody (a type that signs
+     * nobody out, or nobody Lanyard knows).
      */
     public function signalReceived(SignalReceived $event): void
     {

@@ -65,7 +65,7 @@ services:
             service: playwright
         environment:
             NODE_EXTRA_CA_CERTS: /ca/ca.crt
-            CONFORMANCE_RP_URL: https://keyring-sso-rp.test
+            CONFORMANCE_RP_URL: https://lanyard-rp.test
         volumes:
             - ca:/ca:ro
         command: npx jiti conformance/rp/bridge.ts
@@ -93,5 +93,5 @@ services:
             HOME: /tmp
         volumes:
             - ${CONFORMANCE_SUITE:?}/scripts:/suite/scripts:ro
-            - idp:/src/keyring-sso-idp:ro
+            - idp:/src/lanyard:ro
             - ${CONFORMANCE_RESULTS:?}:/results

@@ -26,11 +26,11 @@ use Lanyard\Tests\TestCase;
 use RuntimeException;
 
 /**
- * Every way of losing access signs the person out of that app alone
- * (handoff 3, 4.3; confirm 10): their tokens there revoked, one logout
- * token for each of their IdP sessions there, nothing to any other app, and
- * every IdP session left on. Someone with another path to the app hasn't
- * lost it. Only those who have signed in to the app are told about.
+ * Every way of losing access signs the person out of that app alone: their
+ * tokens there revoked, one logout token for each of their IdP sessions there,
+ * nothing to any other app, and every IdP session left on. Someone with another
+ * path to the app hasn't lost it. Only those who have signed in to the app are
+ * told about.
  *
  * @phpstan-type SignIn array{access_token: string, sid: string, client: Client}
  */

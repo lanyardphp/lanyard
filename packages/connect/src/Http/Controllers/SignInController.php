@@ -2,18 +2,22 @@
 
 namespace Lanyard\Connect\Http\Controllers;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\UrlGenerator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Lanyard\Connect\InvalidToken;
 use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\OidcClients;
+use Lanyard\Connect\Provider;
 use Lanyard\Connect\Providers;
 use Lanyard\Connect\ProviderUnreachable;
 use Lanyard\Connect\ShadowUsers;
+use Lanyard\Connect\SsoDomains;
 use Lanyard\Connect\SsoSessions;
 use Psr\Log\LoggerInterface;
 
@@ -30,6 +34,7 @@ class SignInController
         private readonly UrlGenerator $urls,
         private readonly SsoSessions $sessions,
         private readonly ShadowUsers $users,
+        private readonly SsoDomains $domains,
     ) {}
 
     /** Send the browser to the provider to sign in. */
@@ -38,6 +43,66 @@ class SignInController
         return $this->redirector->away($clients->for($provider)->beginSignIn(
             $this->urls->route('oidc.callback'),
             intended: $this->safeIntended($request->session()->pull('url.intended')),
+        ));
+    }
+
+    /**
+     * A signed-in user connects their SSO identity to their account: a sign
+     * in at the provider, bound to this user and this session, whose
+     * identity the callback links to them (ShadowUsers::link()). A POST with
+     * the CSRF token, so no other site can start one, behind a recent
+     * password confirmation (routes.link_middleware).
+     */
+    public function link(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
+    {
+        return $this->redirector->away($clients->for($provider)->beginSignIn(
+            $this->urls->route('oidc.callback'),
+            intended: $this->safeIntended($this->urls->previous()),
+            linkTo: (string) $request->user()?->getAuthIdentifier(),
+        ));
+    }
+
+    /**
+     * A signed-in user disconnects their SSO identity at a provider: the
+     * person's next sign in with it is someone new. Refused when it would
+     * leave them no way to sign in. A DELETE with the CSRF token, behind the
+     * same confirmation as linking.
+     */
+    public function unlink(Request $request, ?string $provider = null): RedirectResponse
+    {
+        $user = $request->user();
+        $provider = $this->providers->named($provider);
+
+        if (! $user instanceof Model || ! $this->leavesAWayToSignIn($user, $provider)) {
+            return $this->redirector->back()->with('error', 'Disconnecting failed: you would have no way left to sign in.');
+        }
+
+        $this->users->unlink($provider, $user);
+
+        return $this->redirector->back();
+    }
+
+    /**
+     * Email first: an address at an SSO domain (lanyard-connect.domains)
+     * goes straight to its provider, which has to vouch for that domain.
+     * Any other goes back to the app's login, the email kept as old input
+     * for its password step.
+     */
+    public function email(Request $request, OidcClients $clients): RedirectResponse
+    {
+        $email = $request->input('email');
+        $email = is_string($email) ? trim($email) : '';
+        $provider = $this->domains->providerFor($email);
+
+        if ($provider === null) {
+            return $this->redirector->back()->withInput(['email' => $email]);
+        }
+
+        return $this->redirector->away($clients->for($provider)->beginSignIn(
+            $this->urls->route('oidc.callback'),
+            ['login_hint' => $email],
+            intended: $this->safeIntended($request->session()->pull('url.intended')),
+            domain: SsoDomains::domainOf($email),
         ));
     }
 
@@ -100,13 +165,37 @@ class SignInController
 
         try {
             ['claims' => $claims, 'id_token' => $idToken] = $oidc->finishSignIn($flow, $this->text($request, 'code'));
+            $this->domains->assertProviderVouches($oidc->provider, $claims, $flow['domain'] ?? null);
+
+            $user = match (true) {
+                isset($flow['link_to']) => $this->userLinking($request, $flow['link_to']),
+                $this->stillTheSamePerson($request, $oidc, $claims['sub']) => $request->user(),
+                default => $this->users->for($oidc->provider, $claims['sub'], $claims),
+            };
+
+            if ($user !== null) {
+                $this->domains->assertProviderSignsIn($oidc->provider, $user);
+            }
         } catch (InvalidToken $exception) {
             $log->warning('Refused a sign in from the IdP.', ['provider' => $oidc->provider->name, 'reason' => $exception->getMessage()]);
 
             return $this->refuse($request, 'Sign in failed: '.$exception->getMessage());
         }
 
-        $user = $this->stillTheSamePerson($request, $oidc, $claims['sub']) ? $request->user() : $this->users->for($oidc->provider, $claims['sub']);
+        if (isset($flow['link_to'])) {
+            if ($user === null) {
+                return $this->refuse($request, 'Connecting your account failed: it was started by someone else. Sign in and try again.');
+            }
+
+            // They can't have confirmed a password they haven't got, whatever the session says.
+            if (blank($user->getAuthPassword())) {
+                return $this->refuse($request, 'Connecting your account failed: it needs your password, and your account has none.');
+            }
+
+            if (! $this->users->link($oidc->provider, $claims['sub'], $user)) {
+                return $this->refuse($request, 'Connecting your account failed: that account, or yours, is already connected to another.');
+            }
+        }
 
         $this->sessions->forget($request->session());
 
@@ -122,17 +211,24 @@ class SignInController
     /**
      * RP-initiated logout: end the local session, then have the provider end
      * its own (which logs out every other app that shares it, by back-channel).
-     * A provider without an end-session endpoint only gets the local half.
+     * A provider without an end-session endpoint, or a session the app's own
+     * login signed in, only gets the local half.
      */
     public function logout(Request $request, OidcClients $clients): RedirectResponse
     {
-        $oidc = $clients->for($request->session()->get('oidc.provider'));
+        $provider = $request->session()->get('oidc.provider');
         $idToken = $request->session()->get('oidc.id_token');
 
         $this->sessions->forgetProviderSession($request->session());
         $this->auth->guard()->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($provider === null) {
+            return $this->redirector->to($this->home());
+        }
+
+        $oidc = $clients->for($provider);
 
         try {
             $endSession = $oidc->discovery()['end_session_endpoint'] ?? null;
@@ -180,6 +276,29 @@ class SignInController
         return $request->user() !== null
             && $request->session()->get('oidc.provider', $this->providers->defaultName()) === $oidc->provider->name
             && $request->session()->get('oidc.claims.sub') === $sub;
+    }
+
+    /** The signed-in user who started this link, while they still are; null for anyone else. */
+    private function userLinking(Request $request, string $linkTo): (Authenticatable&Model)|null
+    {
+        $user = $request->user();
+
+        return $user instanceof Model && (string) $user->getAuthIdentifier() === $linkTo ? $user : null;
+    }
+
+    /**
+     * Whether the user could still sign in without their identity at this
+     * provider: with a password or another identity, except at an SSO
+     * domain, where only the identity at its provider signs them in.
+     */
+    private function leavesAWayToSignIn(Authenticatable&Model $user, Provider $leaving): bool
+    {
+        $others = array_diff($this->users->issuersOf($user), [$leaving->issuer]);
+        $required = $this->domains->providerOf($user);
+
+        return $required === null
+            ? filled($user->getAuthPassword()) || $others !== []
+            : in_array($this->providers->named($required)->issuer, $others, true);
     }
 
     private function home(): string

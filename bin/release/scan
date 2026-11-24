@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Scans whole trees (an export, splits, an unzipped dist, the kit, the example
+# app; .git included) for private content before anything is published: every
+# file's text, every path and symlink target, against the pattern below, and
+# every path against bin/release/repos's deny lists. Prints each hit and exits
+# 1 on any, 0 on none.
+set -euo pipefail
+
+usage='usage: bin/release/scan dir...'
+if [[ $# -lt 1 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+# shellcheck source=bin/release/repos
+. "$(dirname "$0")/repos"
+
+pattern='scratchpad|robert-answers|HANDOFF|[Hh]andoff [0-9]|assumed choice|Robert.s answer|Needs Robert|for Robert|PROGRESS\.md|TRACK-|NOTES-|progress-archive|docs/lanyard|keyring-example\.md|claude\.ai/artifact|/Users/|Developer/|keyring-sso|file://'
+
+label() { while IFS= read -r line; do printf '%s/%s: %s\n' "$dir" "$line" "$1"; done; }
+
+hits=0
+for dir in "$@"; do
+    if [[ ! -d $dir ]]; then
+        echo "scan: not a directory: $dir" >&2
+        exit 66
+    fi
+    # Text (grep's 1, no match, is fine; 2 stops the scan). The two files that
+    # hold the pattern and the names are left out.
+    # ponytail: so a private string added to them goes unseen; review their diffs.
+    text=$(find "$dir" -type f ! -path '*/bin/release/repos' ! -path '*/bin/release/scan' \
+        -exec sh -c 'grep -nHE -e "$0" "$@"; [ $? -le 1 ]' "$pattern" {} +)
+    # Paths, relative so the scanned folder's own location never matches, and
+    # symlink targets.
+    names=$(cd "$dir" && find . -mindepth 1 \( -type l -exec sh -c 'for l; do printf "%s -> %s\n" "$l" "$(readlink "$l")"; done' sh {} + -o -print \) |
+        sed 's|^\./||' | { grep -E -e "$pattern" || [ $? -eq 1 ]; })
+    denied=$(cd "$dir" && find . -mindepth 1 | sed 's|^\./||' | while IFS= read -r path; do
+        if private_path "$path"; then printf '%s\n' "$path"; fi
+    done)
+    if [[ -n $text$names$denied ]]; then
+        hits=1
+        [[ -z $text ]] || printf '%s\n' "$text"
+        [[ -z $names ]] || label 'private name' <<<"$names"
+        [[ -z $denied ]] || label 'deny-listed path' <<<"$denied"
+    fi
+done
+exit "$hits"

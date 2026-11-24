@@ -19,7 +19,7 @@ import { artisan } from '../../tests/e2e/sso';
 import { api, browserTrusting, hasEnded, SUITE, testInfo } from '../suite';
 
 const RP = new URL(
-    process.env.CONFORMANCE_RP_URL ?? 'https://keyring-sso-rp.test',
+    process.env.CONFORMANCE_RP_URL ?? 'https://lanyard-rp.test',
 );
 const browser = await browserTrusting([SUITE, RP]);
 const driven = new Set<string>();

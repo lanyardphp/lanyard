@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * A shadow user per (issuer, sub), the only pair that identifies a person
- * across providers (OIDC Core 5.7). Unused when the users table holds the
- * subject itself (users.subject_column).
+ * across providers (OIDC Core 5.7), and at most one person per user and
+ * provider, however the user was linked. Unused when the users table holds
+ * the subject itself (users.subject_column).
  */
 return new class extends Migration
 {
@@ -22,6 +23,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['issuer', 'sub']);
+            $table->unique(['issuer', 'user_id']);
         });
     }
 

@@ -21,11 +21,10 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Security event tokens pushed to the IdP (RFC 8935; handoff 4, assumed
- * choices 30, 31, 34 and 35), checked in the brief's order: verify() finds
- * the registered sender and checks its signature, check() the rest, the
- * sender's rights and whether it is new, and receive() has the effect.
- * Nothing about the SET is
+ * Security event tokens pushed to the IdP (RFC 8935), checked in this order:
+ * verify() finds the registered sender and checks its signature, check() the
+ * rest, the sender's rights and whether it is new, and receive() has the
+ * effect. Nothing about the SET is
  * trusted before its signature checks out but the iss that picks the key.
  *
  * A sender names a person one way: an app sender by iss_sub, with our
@@ -40,7 +39,7 @@ use Throwable;
  */
 final readonly class ReceivedSignals
 {
-    /** How long, in seconds, a SET is accepted after its iat, unless lanyard.signals.max_age says otherwise (24 hours, as spike 0.3's receivers keep). */
+    /** How long, in seconds, a SET is accepted after its iat, unless lanyard.signals.max_age says otherwise (24 hours, as connect's receiver keeps). */
     public const int MAX_AGE = 86400;
 
     /** How far ahead of the IdP's clock, in seconds, a sender's iat may be. */

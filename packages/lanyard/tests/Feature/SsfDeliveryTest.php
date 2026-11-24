@@ -30,7 +30,7 @@ use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The SSF transmitter's deliveries (handoff 4, B2): one SET per event and
+ * The SSF transmitter's deliveries: one SET per event and
  * stream, signed once and sent as the same bytes on every attempt, pushed
  * (RFC 8935) on a ladder that ends within 3 hours of signing, or polled
  * (RFC 8936) by its own stream's receiver only; cancelled once its stream

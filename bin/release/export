@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Writes <dir>/lanyard, the monorepo as it would be pushed: a new git
+# repository with one commit and no remote. It holds this repo's files at HEAD
+# and, in test-relying-party/, the relying party's (bin/ci/sso-app-path) at its
+# HEAD, each minus the deny lists, read from git's objects (never git archive,
+# whose export-ignore drops README.md, CHANGELOG.md and the packages' tests);
+# the private names rewritten (bin/release/repos, which keeps its own), the
+# composer.lock hashes brought up to date, and the author and dates fixed, so
+# the same trees always give the same commit. Refuses any file holding
+# a PEM private key header that private_keys doesn't list. Uncommitted
+# changes stay out.
+#
+# <dir> defaults to $release_out/export from bin/release/local, this
+# checkout's private defaults. A folder this makes gets a .lanyard-export
+# marker, and <dir>/lanyard is replaced only when it carries one.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=bin/release/repos
+. "$here/repos"
+if [[ -f $here/local ]]; then
+    # shellcheck source=/dev/null
+    . "$here/local"
+fi
+
+usage='usage: bin/release/export [dir]'
+dir=${1:-${release_out:+$release_out/export}}
+if [[ $# -gt 1 || -z $dir ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+idp=$(cd "$here/../.." && pwd)
+rp=$("$idp/bin/ci/sso-app-path")
+if [[ ! -d $dir ]]; then
+    mkdir "$dir"
+    : >"$dir/.lanyard-export"
+fi
+out=$(cd "$dir" && pwd)/$monorepo
+if [[ -f $out/.git/.lanyard-export ]]; then
+    rm -rf "$out"
+elif [[ -e $out && -n $(ls -A "$out") ]]; then
+    echo "export: $out is not empty and not an export; refusing to replace it" >&2
+    exit 73
+fi
+mkdir -p "$out"
+git -C "$out" init -q -b main
+: >"$out/.git/.lanyard-export"
+
+copy() { # <repo> <prefix>: the repo's files at HEAD, less the deny-listed, into $out/<prefix>
+    if [[ -n $(git -C "$1" status --porcelain) ]]; then
+        echo "export: $1 has uncommitted changes, which stay out" >&2
+    fi
+    export GIT_INDEX_FILE=$out/.git/source-index
+    git -C "$1" read-tree HEAD
+    git -C "$1" ls-files -z | while IFS= read -r -d '' path; do
+        private_path "$2$path" || printf '%s\0' "$path"
+    done | git -C "$1" checkout-index -z --stdin --prefix="$out/$2"
+    rm "$GIT_INDEX_FILE"
+    unset GIT_INDEX_FILE
+}
+copy "$idp" ''
+copy "$rp" "$rp_dir/"
+
+# Rewritten before anything is added, so no object holds a private name.
+cd "$out"
+from=()
+for rule in "${rp_rewrites[@]}" "${rewrites[@]}"; do from+=(-e "${rule%%|*}"); done
+rewrite() { # [--rp] grep-argument... folder: the names in its text files that hold one
+    local flag=() files=() file
+    if [[ $1 == --rp ]]; then
+        flag=(--rp)
+        shift
+    fi
+    while IFS= read -r -d '' file; do
+        [[ $file == ./bin/release/repos ]] || files+=("$file")
+    done < <(grep -rlI --null --exclude-dir=.git -F "${from[@]}" "$@" || [ $? -eq 1 ])
+    if [[ ${#files[@]} -gt 0 ]]; then rewrite_names ${flag[@]+"${flag[@]}"} "${files[@]}"; fi
+}
+rewrite --rp "$rp_dir"
+rewrite --exclude-dir="$rp_dir" .
+
+# Composer's content-hash covers the repositories the relying party's rewrite
+# changed (its algorithm, Composer\Package\Locker::getContentHash()).
+for app in . "$rp_dir"; do
+    # shellcheck disable=SC2016 # PHP, expanded by PHP
+    hash=$(php -r '$c = json_decode(file_get_contents($argv[1]), true); $r = [];
+        foreach (["name", "version", "require", "require-dev", "conflict", "replace", "provide", "minimum-stability", "prefer-stable", "repositories", "extra"] as $k) { if (array_key_exists($k, $c)) { $r[$k] = $c[$k]; } }
+        if (isset($c["config"]["platform"])) { $r["config"]["platform"] = $c["config"]["platform"]; }
+        ksort($r); echo md5(json_encode($r));' "$app/composer.json")
+    HASH=$hash perl -pi -e 's/("content-hash": ")[0-9a-f]{32}"/$1$ENV{HASH}"/' "$app/composer.lock"
+done
+git add -A -f
+
+keys=$({ git grep -lE 'PRIVATE[ ]KEY' || [ $? -eq 1 ]; } | sort)
+unlisted=$(comm -23 <(printf '%s\n' "$keys") <(printf '%s\n' "${private_keys[@]}" | sort) | sed '/^$/d')
+if [[ -n $unlisted ]]; then
+    printf 'export: a private key outside private_keys in bin/release/repos:\n%s\n' "$unlisted" >&2
+    exit 1
+fi
+
+# No hooks, and no automatic maintenance repacking the repo after this exits.
+as_release_author git -c commit.gpgsign=false -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 \
+    commit -q -m 'feat: initial import'
+printf '%s %s\n' "$(git rev-parse HEAD)" "$out"

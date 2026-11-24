@@ -16,7 +16,7 @@ use Symfony\Component\Finder\Finder;
  * The adapter knows Keyring and Lanyard, and nothing of a particular app: no
  * Inertia, no Passport, no App\. And it gets what it uses through the
  * container: no Foundation helper, facade (Keyring's included), service
- * location or time off the clock (docs/lanyard/dependency-injection.md,
+ * location or time off the clock (docs/dependency-injection.md,
  * section 8).
  */
 final class ArchitectureTest extends TestCase

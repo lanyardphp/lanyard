@@ -16,7 +16,7 @@ use Lanyard\Models\Client;
 use Psr\Clock\ClockInterface;
 
 /**
- * The groups a client's groups claim names (handoff 3, assumed choice 15):
+ * The groups a client's groups claim names:
  * those of the person's live groups the client may see, which are the
  * groups named for it (lanyard:client-settings --claim-groups), held by ID,
  * or, when it names none, the groups assigned to it now. Whether it names

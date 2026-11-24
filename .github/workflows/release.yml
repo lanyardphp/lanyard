@@ -1,10 +1,8 @@
-# The release gate: CI and the conformance suite, on a version tag or by hand.
-# Publishing (phase 6) goes in a job here that needs both.
+# The release gate, by hand only: CI's full set and the conformance plans.
+# No publish job runs while the lanyardphp repos are private.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:

@@ -6,16 +6,16 @@
 	admin off
 }
 
-keyring-sso-idp.test {
+lanyard.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/keyring-sso-idp/public
+	root * /src/lanyard/public
 	php_fastcgi idp:9000
 	file_server
 }
 
-keyring-sso-app.test, keyring-sso-app-b.test {
+test-relying-party.test, test-relying-party-b.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/keyring-sso-app/public
+	root * /src/test-relying-party/public
 	php_fastcgi app:9000
 	file_server
 }
@@ -23,9 +23,9 @@ keyring-sso-app.test, keyring-sso-app-b.test {
 # The relying party the conformance suite's RP plans test (bin/ci/conformance
 # rp): the same app with its own env file, .env.conformance, which Laravel
 # reads when APP_ENV says so (conformance/rp/setup.sh writes it).
-keyring-sso-rp.test {
+lanyard-rp.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/keyring-sso-app/public
+	root * /src/test-relying-party/public
 	php_fastcgi app:9000 {
 		env APP_ENV conformance
 	}

@@ -182,6 +182,7 @@ class AuthenticateAgentTest extends TestCase
     #[Test]
     public function an_answer_is_reused_for_less_than_30_seconds(): void
     {
+        $this->freezeTime();
         $this->answers = [$this->active(), $this->active()];
 
         $this->callMcp()->assertOk();
@@ -197,6 +198,7 @@ class AuthenticateAgentTest extends TestCase
     #[Test]
     public function an_answer_is_never_reused_past_the_tokens_exp(): void
     {
+        $this->freezeTime();
         $this->answers = [$this->active(['exp' => now()->getTimestamp() + 10])];
 
         $this->callMcp()->assertOk();

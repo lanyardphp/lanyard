@@ -18,8 +18,13 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # Owned by www-data, so the volumes mounted here start out writable for it
 # (/src/lanyard-breeze: the Breeze app bin/ci/conformance laravel builds).
-RUN mkdir -p /src/keyring-sso-idp /src/keyring-sso-app /src/lanyard-breeze /ca \
-    && chown www-data:www-data /src/keyring-sso-idp /src/keyring-sso-app /src/lanyard-breeze /ca
+RUN mkdir -p /src/lanyard /src/test-relying-party /src/lanyard-breeze /ca \
+    && chown www-data:www-data /src/lanyard /src/test-relying-party /src/lanyard-breeze /ca
+
+# A relying party inside the repo (the monorepo's test-relying-party/) names
+# its connector ../packages/connect, which from its copy here, beside the
+# IdP's, is /src/packages: this link leads there.
+RUN ln -s lanyard/packages /src/packages
 
 # www-data's own home (/var/www) isn't writable, and Composer, npm and
 # PsySH (tinker) keep their caches and settings under HOME. Path repositories

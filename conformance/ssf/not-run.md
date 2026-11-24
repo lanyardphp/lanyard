@@ -1,6 +1,6 @@
 # SSF receiver modules not run
 
-`bin/ci/conformance ssf` runs the receiver plan (`openid-ssf-receiver-caep-test-plan`, push, static token, release-v5.3.4) against the connector with only the modules about SET handling (`setup.sh`'s `receiver_modules`). Every receiver module waits for the receiver to make its own stream; the connector doesn't manage streams (phase 5: no connector stream management), so `receiver.ts` makes one for it the same way each time: create, read, status, verify, delete once the module goes quiet.
+`bin/ci/conformance ssf` runs the receiver plan (`openid-ssf-receiver-caep-test-plan`, push, static token, release-v5.3.4) against the connector with only the modules about SET handling (`setup.sh`'s `receiver_modules`). Every receiver module waits for the receiver to make its own stream; the connector doesn't manage streams, so `receiver.ts` makes one for it the same way each time: create, read, status, verify, delete once the module goes quiet.
 
 The modules below test how the receiver manages its stream, which `receiver.ts` would only fake, so they aren't run:
 

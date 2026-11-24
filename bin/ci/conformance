@@ -6,7 +6,7 @@
 #       for the suite;
 #   rp  the relying-party plans (Basic RP, Config RP, RP-initiated logout RP,
 #       back-channel logout RP) against the connector: the app at
-#       keyring-sso-rp.test, with the suite as its IdP, conformance/rp/bridge.ts
+#       lanyard-rp.test, with the suite as its IdP, conformance/rp/bridge.ts
 #       signing in on it;
 #   laravel  the provider plans against a fresh Breeze app with Lanyard
 #       (bin/ci/breeze-app, conformance/laravel/compose.yaml), the bridge
@@ -29,7 +29,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-idp=/src/keyring-sso-idp
+idp=/src/lanyard
 breeze=/src/lanyard-breeze
 compose_files=tests/e2e/compose/compose.yaml:conformance/compose.yaml
 case ${1:-} in
@@ -63,7 +63,7 @@ tear_down() {
         docker compose logs --no-color --tail=50 >&2 || true
         save_bridge_log
         docker compose cp idp:$idp/storage/logs/laravel.log "$CONFORMANCE_RESULTS/idp.log" || true
-        docker compose cp app:/src/keyring-sso-app/storage/logs/laravel.log "$CONFORMANCE_RESULTS/app.log" || true
+        docker compose cp app:/src/test-relying-party/storage/logs/laravel.log "$CONFORMANCE_RESULTS/app.log" || true
         if [[ $app == "$breeze" ]]; then
             docker compose cp breeze:$breeze/storage/logs/laravel.log "$CONFORMANCE_RESULTS/breeze.log" || true
         fi

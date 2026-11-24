@@ -18,7 +18,7 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * has stored what it gives: it holds only while the IdP session the code
  * was issued in lives, for a user and a client that are still there, while
  * the user may still use the client (Access), and, for a code bound to a
- * resource, the client that owns it (handoff 4, assumed choice 39). A
+ * resource, the client that owns it. A
  * refusal revokes everything stored from the code (Revocations) and
  * answers invalid_grant.
  */

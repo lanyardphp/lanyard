@@ -18,7 +18,7 @@ use Symfony\Component\Finder\Finder;
  * App\, and no Fortify or laravel/passkeys outside their hooks (optional
  * peers: each hook alone names its package). And it gets what it uses
  * through the container: no Foundation helper, facade, service location or
- * time off the clock (docs/lanyard/dependency-injection.md, section 8).
+ * time off the clock (docs/dependency-injection.md, section 8).
  */
 final class ArchitectureTest extends TestCase
 {

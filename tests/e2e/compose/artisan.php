@@ -1,7 +1,7 @@
 <?php
 
 // `php artisan` for the browser tests' container, which has no PHP:
-// artisan.mjs posts {"repo": "keyring-sso-app", "arguments": [...]} and gets
+// artisan.mjs posts {"repo": "test-relying-party", "arguments": [...]} and gets
 // the output back. Served by the artisan service, reachable only inside the
 // compose network.
 
@@ -22,9 +22,9 @@ $arguments = $request['arguments'] ?? null;
 $isListOfStrings = is_array($arguments) && array_is_list($arguments)
     && array_filter($arguments, fn ($argument) => ! is_string($argument)) === [];
 
-if (! in_array($repo, ['keyring-sso-idp', 'keyring-sso-app'], true) || ! $isListOfStrings) {
+if (! in_array($repo, ['lanyard', 'test-relying-party'], true) || ! $isListOfStrings) {
     http_response_code(400);
-    echo 'Send {"repo": "keyring-sso-idp" or "keyring-sso-app", "arguments": [strings]}.';
+    echo 'Send {"repo": "lanyard" or "test-relying-party", "arguments": [strings]}.';
 
     return;
 }

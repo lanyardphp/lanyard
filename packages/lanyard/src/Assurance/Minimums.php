@@ -10,8 +10,7 @@ use Lanyard\Models\Client;
  * The minimum levels a person is held to at a client today, read here for
  * each sign in (AuthorizeController::requirement()) and each refresh
  * (Refreshes), so a refresh is held to what a sign in would be. An agent's
- * token for a resource is held to the resource's client's too (handoff 4,
- * assumed choice 39): it acts there.
+ * token for a resource is held to the resource's client's too: it acts there.
  */
 final readonly class Minimums
 {

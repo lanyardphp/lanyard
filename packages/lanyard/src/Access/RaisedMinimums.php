@@ -18,7 +18,7 @@ use Psr\Clock\ClockInterface;
 use stdClass;
 
 /**
- * "Apply now" for a raised minimum level (handoff 3, assumed choice 11): a
+ * "Apply now" for a raised minimum level: a
  * new minimum otherwise holds from each person's next authorization, so
  * this signs those it holds out of each client they have signed in to (a
  * grant) or hold a live token that works at (Revocations::holdersAt(): an
@@ -28,7 +28,7 @@ use stdClass;
  * minimum. Everyone it holds, whatever their session's level, which the IdP
  * can only judge inside a request. The codes it holds that nobody has
  * redeemed yet are revoked with them, a client's minimum taking the codes
- * for its resources too (handoff 4, assumed choice 39): the token endpoint
+ * for its resources too: the token endpoint
  * doesn't ask for a minimum, and a code issued just before would otherwise
  * buy a session below this one, for someone with no grant yet too.
  *
@@ -55,9 +55,8 @@ final readonly class RaisedMinimums
     }
 
     /**
-     * A group's minimum, which holds its live members on every client
-     * (assumed choice 12): each of them, at every client they have signed
-     * in to.
+     * A group's minimum, which holds its live members on every client: each of
+     * them, at every client they have signed in to.
      *
      * @return array<string, int> how many were signed out of each client, by client ID
      */

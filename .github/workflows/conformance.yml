@@ -1,11 +1,10 @@
 # The OpenID conformance suite (decision 8): the provider plans against the
 # IdP and against a fresh Breeze app with Lanyard (bin/ci/breeze-app), the SSF
 # transmitter plan against the IdP, and the relying-party plans against the
-# connector, on pull requests that
-# touch OIDC code (all but docs and PHP tests), nightly, and from the release
-# workflow. Each job only prepares the runner and calls bin/ci/conformance, as
-# bin/ci/all does locally. A pull request on the relying party runs the
-# relying-party plans from that repo's own conformance workflow.
+# connector in test-relying-party/, on pull requests that touch OIDC code (all
+# but docs and PHP tests) and from the release workflow. Each job only
+# prepares the runner and calls bin/ci/conformance, as bin/ci/all does
+# locally.
 name: Conformance
 
 on:
@@ -15,14 +14,13 @@ on:
     # config, migrations, the login page the bridge signs in on), so this
     # lists what can't change how the IdP or the connector behaves instead.
     # packages/laravel/README.md's install block builds the Breeze app, which
-    # CI's breeze job runs on every pull request.
+    # CI's breeze job runs by workflow_dispatch.
     paths-ignore:
       - docs/**
       - tests/Feature/**
       - tests/Unit/**
       - '**.md'
-  schedule:
-    - cron: '17 3 * * *'
+  workflow_dispatch:
   workflow_call:
 
 permissions:
@@ -31,10 +29,6 @@ permissions:
 concurrency:
   group: conformance-${{ github.ref }}
   cancel-in-progress: true
-
-defaults:
-  run:
-    working-directory: keyring-sso-idp
 
 jobs:
   plans:
@@ -49,30 +43,25 @@ jobs:
           - { name: SSF transmitter, mode: ssf, results: conformance-ssf }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      CONFORMANCE_CACHE: ${{ github.workspace }}/conformance-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: lanyardphp/keyring-sso-app
-          path: keyring-sso-app
-          persist-credentials: false
-      # The suite's jar, built from its pinned release by bin/ci/conformance-suite.
+      # The suite's jar, built from its pinned release by bin/ci/conformance-suite,
+      # outside the checkout, whose untracked files tests/e2e/compose/up copies.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            conformance-cache
-            !conformance-cache/maven
-          key: conformance-suite-${{ hashFiles('keyring-sso-idp/bin/ci/conformance-suite') }}
+            ${{ runner.temp }}/conformance-cache
+            !${{ runner.temp }}/conformance-cache/maven
+          key: conformance-suite-${{ hashFiles('bin/ci/conformance-suite') }}
       - run: bin/ci/conformance ${{ matrix.mode }}
+        env:
+          CONFORMANCE_CACHE: ${{ runner.temp }}/conformance-cache
       - name: The plans' exported results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.results }}-results
-          path: keyring-sso-idp/test-results/${{ matrix.results }}
+          path: test-results/${{ matrix.results }}
           retention-days: 30

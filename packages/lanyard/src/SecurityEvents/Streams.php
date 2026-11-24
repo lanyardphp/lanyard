@@ -15,7 +15,7 @@ use Lanyard\Security\Secrets;
 use SensitiveParameter;
 
 /**
- * The SSF streams CAEP events go out on (handoff 4, assumed choice 36): one
+ * The SSF streams CAEP events go out on: one
  * per client, made by an operator (lanyard:client-settings --ssf-push,
  * --ssf-poll), which delivers every event Lanyard sends, or by the client
  * through the management API, which delivers what it requested. A public

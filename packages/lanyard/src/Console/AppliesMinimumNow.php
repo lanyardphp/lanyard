@@ -5,9 +5,9 @@ namespace Lanyard\Console;
 use Illuminate\Validation\ValidationException;
 
 /**
- * --apply-now on lanyard:client-settings and lanyard:group (handoff 3,
- * assumed choice 11): signing out now those the minimum given with it holds
- * (RaisedMinimums), and saying whom, at which app.
+ * --apply-now on lanyard:client-settings and lanyard:group: signing out now
+ * those the minimum given with it holds (RaisedMinimums), and saying whom, at
+ * which app.
  */
 trait AppliesMinimumNow
 {

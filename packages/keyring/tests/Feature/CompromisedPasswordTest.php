@@ -11,9 +11,9 @@ use Lanyard\Signals\Effects;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * A sender reported someone's credential compromised (handoff 4, assumed
- * choice 33): besides Lanyard signing them out everywhere, Keyring holds
- * them until they choose a new password. Nothing else places a hold.
+ * A sender reported someone's credential compromised: besides Lanyard signing
+ * them out everywhere, Keyring holds them until they choose a new password.
+ * Nothing else places a hold.
  */
 final class CompromisedPasswordTest extends TestCase
 {

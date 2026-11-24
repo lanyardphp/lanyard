@@ -23,10 +23,10 @@ use Lanyard\Tests\TestCase;
 /**
  * Asking to use a client and the decision on it, through the governance API
  * (Lanyard\Access\AccessRequests): only a requestable client takes requests,
- * with one refusal for every app someone can't ask for (handoff 3, confirm
- * 5); an approver who signs in here and isn't who asked (confirm 6); an
- * approval assigns the person, with an expiry only when given (confirm 8),
- * renewing an expired assignment; a denied person may ask again (confirm 22).
+ * with one refusal for every app someone can't ask for; an approver who signs
+ * in here and isn't who asked; an approval assigns the person, with an expiry
+ * only when given, renewing an expired assignment; a denied person may ask
+ * again.
  */
 final class AccessRequestsTest extends TestCase
 {

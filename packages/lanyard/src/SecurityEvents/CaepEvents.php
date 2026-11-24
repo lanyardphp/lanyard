@@ -13,7 +13,7 @@ use Lanyard\Tables;
 use stdClass;
 
 /**
- * The CAEP mapping (handoff 4, assumed choice 37): which of SecurityEvents'
+ * The CAEP mapping: which of SecurityEvents'
  * events each client with a stream is sent, as which CAEP event, owed
  * through SsfDeliveries inside the event's transaction. Back-channel logout
  * goes on beside it, whether a client has a stream or not.

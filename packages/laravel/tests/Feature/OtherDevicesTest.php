@@ -10,7 +10,7 @@ use Lanyard\Laravel\Tests\TestCase;
  * "Log out other devices" (Auth::logoutOtherDevices()) ends every other
  * IdP session of that person's at once, keeps this browser's, and signs
  * each other browser out of the host on its next request, though the host
- * doesn't use Laravel's auth.session (Robert's answer 4).
+ * doesn't use Laravel's auth.session.
  */
 final class OtherDevicesTest extends TestCase
 {

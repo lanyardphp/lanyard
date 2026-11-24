@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Prints the relying party's absolute path, the one place it's decided:
+# SSO_APP_PATH when set (relative to this repo's root), else test-relying-party/
+# in this repo when it exists (the monorepo), else ../test-relying-party next to
+# this repo. Callers assign it first (app=$(bin/ci/sso-app-path)), so a missing
+# folder stops them.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ -n ${SSO_APP_PATH:-} ]]; then
+    app=$SSO_APP_PATH
+elif [[ -d test-relying-party ]]; then
+    app=test-relying-party
+else
+    app=../test-relying-party
+fi
+cd "$app"
+pwd

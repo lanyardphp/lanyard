@@ -57,7 +57,7 @@ final class MemberCommandTest extends TestCase
         $this->assertSame(0, GroupMember::query()->count());
     }
 
-    /** Handoff 3, confirm 10: at each removal, for each app the group gives access to that only tokens can be revoked at. */
+    /** At each removal, for each app the group gives access to that only tokens can be revoked at. */
     public function test_remove_warns_for_each_app_the_group_gives_that_has_no_back_channel_logout_uri(): void
     {
         app(Members::class)->add('staff', $this->ada->email, null, null);

@@ -6,13 +6,12 @@ use Lanyard\Contracts\HostSessions;
 use Lanyard\OAuth\Revocations;
 
 /**
- * What a received security event does, by its type (handoff 4, assumed
- * choice 31): a compromised credential, a disabled account or a revoked
- * session signs the person out everywhere, their host sessions (which ends
- * their IdP sessions and tells every app), then every code and token of
- * theirs, chains whole. A revoked session is person-wide even when its
- * subject names one session: Lanyard can't end a single host session, and
- * over-revoking is the safe side. A verification event is acknowledged;
+ * What a received security event does, by its type: a compromised credential, a
+ * disabled account or a revoked session signs the person out everywhere, their
+ * host sessions (which ends their IdP sessions and tells every app), then every
+ * code and token of theirs, chains whole. A revoked session is person-wide even
+ * when its subject names one session: Lanyard can't end a single host session,
+ * and over-revoking is the safe side. A verification event is acknowledged;
  * any other type a sender may send has no effect.
  */
 final readonly class Effects

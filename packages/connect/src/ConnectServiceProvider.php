@@ -3,14 +3,24 @@
 namespace Lanyard\Connect;
 
 use Carbon\FactoryImmutable;
+use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\DatabaseUserProvider;
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Auth\Events\Validated;
+use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Auth\Passwords\PasswordBrokerManager;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Routing\ResponseFactory;
+use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Routing\Router;
@@ -19,6 +29,7 @@ use Lanyard\Connect\Http\Controllers\BackchannelLogoutController;
 use Lanyard\Connect\Http\Controllers\SecurityEventController;
 use Lanyard\Connect\Http\Controllers\SignInController;
 use Lanyard\Connect\Http\Middleware\EnsureSsoSessionIsLive;
+use LogicException;
 use Psr\Clock\ClockInterface;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -26,9 +37,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The connector in an app: its routes, config, view, migrations, command and
- * schedule, the live-session check, and the page for a provider that can't
- * be used. The clock is Carbon's, where Carbon::setTestNow() and travel() put
- * the time, unless the app binds a PSR-20 clock of its own.
+ * schedule, the live-session check, the page for a provider that can't be
+ * used, and the password path closed for SSO domains. The clock is Carbon's,
+ * where Carbon::setTestNow() and travel() put the time, unless the app binds
+ * a PSR-20 clock of its own.
  */
 class ConnectServiceProvider extends PackageServiceProvider
 {
@@ -56,6 +68,9 @@ class ConnectServiceProvider extends PackageServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, $this->schedule(...));
+        $this->callAfterResolving(Dispatcher::class, $this->closePasswordPathForSsoDomains(...));
+        $this->callAfterResolving(AuthManager::class, $this->closePasswordPathInUserProviders(...));
+        $this->app->extend('auth.password', $this->closePasswordPathInResets(...));
         $this->callAfterResolving(ExceptionHandler::class, $this->renderProviderUnavailable(...));
 
         // As loadRoutesFrom() does: an app's route:cache holds them already.
@@ -97,6 +112,55 @@ class ConnectServiceProvider extends PackageServiceProvider
     }
 
     /**
+     * Every password check a guard makes refuses a user whose email is at an
+     * SSO domain, before they're signed in. The user providers below refuse
+     * first; this covers a guard on a provider driver of the app's own.
+     */
+    private function closePasswordPathForSsoDomains(Dispatcher $events): void
+    {
+        $events->listen(Validated::class, fn (Validated $event) => $this->app->make(SsoDomains::class)->assertMayUsePassword($event->user));
+    }
+
+    /**
+     * Laravel's eloquent and database user providers, each wrapped so every
+     * password check through it refuses a user at an SSO domain, also one
+     * that skips the guard (Fortify's two-factor login). Each is made from
+     * the container the guard asks, which under Octane is the request's copy.
+     */
+    private function closePasswordPathInUserProviders(AuthManager $auth): void
+    {
+        $auth->provider('eloquent', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
+            new EloquentUserProvider($app->make(Hasher::class), $config['model']),
+            $app->make(SsoDomains::class),
+        ));
+        $auth->provider('database', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
+            new DatabaseUserProvider($app->make(ConnectionResolverInterface::class)->connection($config['connection'] ?? null), $app->make(Hasher::class), $config['table']),
+            $app->make(SsoDomains::class),
+        ));
+    }
+
+    /**
+     * Laravel's password brokers, each wrapped so a reset link or a reset
+     * for an email at an SSO domain is refused (SsoDomainsPasswordBroker):
+     * Breeze's and Fortify's reset routes need no change. Each is made from
+     * the container that made the brokers, under Octane the request's copy.
+     */
+    private function closePasswordPathInResets(PasswordBrokerManager $brokers, Application $app): PasswordBrokerManager
+    {
+        return new class($app) extends PasswordBrokerManager
+        {
+            protected function resolve($name): SsoDomainsPasswordBroker
+            {
+                $broker = parent::resolve($name);
+
+                return $broker instanceof PasswordBroker
+                    ? new SsoDomainsPasswordBroker($broker, $this->app->make(SsoDomains::class))
+                    : throw new LogicException('Laravel made a password broker the connector cannot wrap, so resets would stay open for SSO domains.');
+            }
+        };
+    }
+
+    /**
      * In the groups, ahead of authentication, so a session whose provider session ended is a guest there.
      *
      * @param  array<int, string>  $groups
@@ -135,12 +199,26 @@ class ConnectServiceProvider extends PackageServiceProvider
 
         // A published config file may predate a key, so each falls back to its default.
         $path = fn (string $route, string $default): string|false => $this->config("routes.{$route}") ?? $default;
+        $name = fn (string $route, string $default): string => $this->config("routes.names.{$route}") ?? $default;
         $initiateLogin = $path('initiate_login', 'auth/initiate-login');
 
-        $router->middleware($this->config('routes.middleware') ?? ['web'])->group(function (Router $router) use ($path, $providers, $initiateLogin) {
+        $router->middleware($this->config('routes.middleware') ?? ['web'])->group(function (Router $router) use ($path, $name, $providers, $initiateLogin) {
             if ($signIn = $path('sign_in', 'login')) {
                 $router->get($signIn.'/{provider?}', [SignInController::class, 'redirect'])
-                    ->middleware('guest')->whereIn('provider', $providers)->name('login');
+                    ->middleware('guest')->whereIn('provider', $providers)->name($name('sign_in', 'login'));
+            }
+
+            if ($email = $path('email', 'auth/email')) {
+                $router->post($email, [SignInController::class, 'email'])->middleware('guest')->name('oidc.email');
+            }
+
+            if ($link = $path('link', 'auth/link')) {
+                $confirmed = ['auth', ...(array) ($this->config('routes.link_middleware') ?? ['password.confirm'])];
+
+                $router->post($link.'/{provider?}', [SignInController::class, 'link'])
+                    ->middleware($confirmed)->whereIn('provider', $providers)->name('oidc.link');
+                $router->delete($link.'/{provider?}', [SignInController::class, 'unlink'])
+                    ->middleware($confirmed)->whereIn('provider', $providers)->name('oidc.unlink');
             }
 
             if ($initiateLogin) {
@@ -152,7 +230,7 @@ class ConnectServiceProvider extends PackageServiceProvider
             }
 
             if ($signOut = $path('sign_out', 'logout')) {
-                $router->post($signOut, [SignInController::class, 'logout'])->middleware('auth')->name('logout');
+                $router->post($signOut, [SignInController::class, 'logout'])->middleware('auth')->name($name('sign_out', 'logout'));
             }
         });
 

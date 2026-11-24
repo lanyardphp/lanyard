@@ -139,7 +139,7 @@ final class LaravelServiceProvider extends PackageServiceProvider
      * Credential changes, as CAEP credential-change to apps with a stream:
      * Laravel's PasswordReset, and each installed package's own, whatever
      * lanyard-laravel.hooks says, so turning off a sign-in hook loses no
-     * signal (assumed choice B-7). Anything else the host reports itself.
+     * signal. Anything else the host reports itself.
      */
     private function reportCredentialChanges(Dispatcher $events): void
     {

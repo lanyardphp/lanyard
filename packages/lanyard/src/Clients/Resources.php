@@ -22,7 +22,7 @@ final readonly class Resources
 {
     /**
      * The scopes every resource defines, by what each lets an agent do: v1
-     * has laravel/mcp's one (handoff 4, assumed choice 44). A client asks
+     * has laravel/mcp's one. A client asks
      * for one only with a resource, and only when it's registered for it
      * (lanyard:client --scope).
      */

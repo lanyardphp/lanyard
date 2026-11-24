@@ -6,10 +6,12 @@ import { totp } from './helpers';
 
 /**
  * Where these run: against Valet by default, or wherever the E2E_* variables
- * point (the compose environment sets them all, tests/e2e/compose).
+ * point (the compose environment sets them all, tests/e2e/compose). The
+ * relying party is where bin/ci/sso-app-path finds it.
  */
 export const SP_PATH =
-    process.env.E2E_SP_PATH ?? `${process.env.HOME}/Developer/keyring-sso-app`;
+    process.env.E2E_SP_PATH ??
+    execFileSync('bin/ci/sso-app-path', { encoding: 'utf8' }).trim();
 
 /** APP_URL as bin/sso-demo wrote it: http, or https where Valet secures the host. */
 function appUrl(file: string): string {
@@ -75,7 +77,7 @@ export function travel(seconds: number): void {
  * and Keyring refuses a code it has already accepted, even from an earlier
  * test.
  */
-const USED = `${tmpdir()}/keyring-sso-e2e-totp.json`;
+const USED = `${tmpdir()}/lanyard-e2e-totp.json`;
 
 function usedWindows(): Record<string, number> {
     return existsSync(USED) ? JSON.parse(readFileSync(USED, 'utf8')) : {};

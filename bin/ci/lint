@@ -4,9 +4,18 @@
 # is a test method, each Class::test_… is one in a file of that class, and
 # every oidcc-… module is in a conformance baseline. A miss prints the name.
 #
+# Then the env tables: the first column of the table under each README's
+# "Environment variables" heading. Every env('…') in packages/<p>/config/*.php
+# is a row in packages/<p>/README.md, and every row is read there. For the
+# starter, every variable its config/ reads and laravel/laravel's config
+# doesn't (at the version bin/ci/breeze-app pins, fetched by Composer: the
+# rest is Laravel's own) is a row in bin/release/starter-kit.d/README.md, the
+# kit's README, and every row is read in config/. A miss prints the name.
+#
 # Then Pint over the IdP (its packages included), then PHPStan in the IdP, in
-# each package (installed on its own first, as bin/ci/package-tests does) and
-# in the relying party (../keyring-sso-app, or SSO_APP_PATH), and Pint there.
+# each package (installed on its own first, its siblings from packages/
+# through bin/ci/with-siblings, as bin/ci/package-tests does) and
+# in the relying party (bin/ci/sso-app-path), and Pint there.
 # One at a time: PHPStan runs in parallel share caches and fail spuriously.
 #
 # Then composer-require-checker in each package and both apps: code using a
@@ -37,7 +46,7 @@
 # require laravel/framework itself has its copy replace it too, since a
 # requirement can bring it back the same way (keyring/keyring requires it).
 #
-# Then the test code (Robert's answer 9): each package and app again, on a
+# Then the test code: each package and app again, on a
 # composer.json beside its files that counts autoload-dev as autoload and
 # require-dev as require, against the vendor/ its tests run with. There
 # laravel/framework replaces illuminate/* again, and the tests use it
@@ -56,7 +65,8 @@ if ! php -r 'exit(PHP_VERSION_ID < 80600 ? 0 : 1);'; then
     exit 1
 fi
 
-app=${SSO_APP_PATH:-../keyring-sso-app}
+app=$(bin/ci/sso-app-path)
+with_siblings=$PWD/bin/ci/with-siblings
 
 # A PHAR, not a dev dependency: 4.24.0 requires PHP ~8.4.0 || ~8.5.0, so in
 # require-dev it would stop every install on 8.6, and its own requirements
@@ -91,11 +101,52 @@ check_comparison_names() { # <page>
 
 check_comparison_names packages/keyring/WHAT-KEYRING-ADDS.md
 
+copies=$(mktemp -d)
+trap 'rm -rf "$copies"' EXIT
+
+env_reads() { # <PHP file>…: the variables they read with env('…'), a line each
+    cat "$@" | tr '\n' ' ' | { grep -oE "\benv\([[:space:]]*'[A-Z][A-Z0-9_]*'" || true; } | cut -d"'" -f2 | sort -u
+}
+
+# shellcheck disable=SC2016 # Markdown backticks, not command substitution
+env_rows() { # <README>: the variables its env table lists, a line each
+    awk '/^#+ Environment variables$/ { on = 1; next } /^#/ { on = 0 } on' "$1" |
+        { grep -oE '^\| `[A-Z][A-Z0-9_]*`' || true; } | cut -d'`' -f2 | sort -u
+}
+
+check_env_table() { # <README> <the variables it must list> <the variables read>
+    local readme=$1 rows name missing=0
+    printf 'the env table in %s\n' "$readme"
+    rows=$(env_rows "$readme")
+    for name in $2; do
+        grep -qxF "$name" <<<"$rows" && continue
+        echo "$readme: $name is read, but its env table doesn't list it" >&2
+        missing=1
+    done
+    for name in $rows; do
+        grep -qxF "$name" <<<"$3" && continue
+        echo "$readme: its env table lists $name, which nothing reads" >&2
+        missing=1
+    done
+    return "$missing"
+}
+
+env_tables=ok
+for package in packages/*/; do
+    reads=$(env_reads "$package"config/*.php)
+    check_env_table "${package}README.md" "$reads" "$reads" || env_tables=missing
+done
+laravel=$(sed -n 's/^laravel=//p' bin/ci/breeze-app)
+composer create-project "laravel/laravel:${laravel:?no laravel= pin in bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
+reads=$(env_reads config/*.php)
+check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads" || env_tables=missing
+[[ $env_tables == ok ]] || exit 1 # bash 3.2 (macOS) takes no errexit from [[ ]]
+
 vendor/bin/pint --test
 vendor/bin/phpstan --no-progress
 
 for package in packages/*/; do
-    (cd "$package" && COMPOSER_ROOT_VERSION=dev-main composer update --no-interaction --no-progress --quiet && vendor/bin/phpstan --no-progress)
+    (cd "$package" && "$with_siblings" composer update --no-interaction --no-progress --quiet && vendor/bin/phpstan --no-progress)
 done
 
 (cd "$app" && vendor/bin/pint --test && vendor/bin/phpstan --no-progress)
@@ -128,27 +179,20 @@ check_test_requirements() { # <a package's or app's directory, its dev requireme
     check_requirements "$tests/composer.json" "$1, its tests included"
 }
 
-# The working tree's files (untracked ones too, not ignored ones), side by
-# side as in the repo, so the path repositories between packages resolve.
-copies=$(mktemp -d)
-trap 'rm -rf "$copies"' EXIT
+# The working tree's files (untracked ones too, not ignored ones). A copy's
+# siblings come from packages/ as shipped, through bin/ci/with-siblings, so
+# no two packages that replace laravel/framework meet in one install.
 git ls-files -z --cached --others --exclude-standard -- packages | tar --null -T - -cf - | tar -xf - -C "$copies"
 
-# Each copy's composer.json is put back once it's checked: a later package
-# whose path repository reaches it would otherwise find two packages that
-# replace laravel/framework, which Composer won't install together.
 for package in packages/*/; do
     (
         cd "$copies/$package"
-        export COMPOSER_ROOT_VERSION=dev-main
-        cp composer.json composer.json.as-shipped
-        composer config --unset require-dev
+        "$with_siblings" composer config --unset require-dev
         # shellcheck disable=SC2016 # PHP's variables, not the shell's
         php -r '$c = json_decode(file_get_contents("composer.json"), true); isset($c["require"]["laravel/framework"]) || file_put_contents("composer.json", json_encode([...$c, "replace" => ["laravel/framework" => "^13.0"]]));'
-        composer update --no-dev --no-interaction --no-progress --quiet
+        "$with_siblings" composer update --no-dev --no-interaction --no-progress --quiet
     )
     check_requirements "$copies/${package}composer.json"
-    mv "$copies/${package}composer.json.as-shipped" "$copies/${package}composer.json"
 done
 
 check_requirements composer.json

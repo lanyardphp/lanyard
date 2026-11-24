@@ -47,7 +47,7 @@ final readonly class Subjects
      * recorded as signed in to each other: the grant, which the directory
      * looks people up by and forget() deletes. It holds the scopes this sign
      * in granted, in place of an earlier one's, so a narrower sign in
-     * narrows what the directory tells the client (assumed choice 19).
+     * narrows what the directory tells the client.
      *
      * @param  list<string>  $scopes  those this sign in granted; none for a grant made without one
      */

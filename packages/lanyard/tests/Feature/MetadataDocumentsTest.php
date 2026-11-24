@@ -21,10 +21,10 @@ use Lanyard\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Clients known by the URL of their metadata document (handoff 4, assumed
- * choice 40; draft-ietf-oauth-client-id-metadata-document-03): every
- * refusal, the cache's lifetime on Carbon's clock, the row the document
- * makes, the resource it has to name at authorize, and discovery.
+ * Clients known by the URL of their metadata document
+ * (draft-ietf-oauth-client-id-metadata-document-03): every refusal, the cache's
+ * lifetime on Carbon's clock, the row the document makes, the resource it has
+ * to name at authorize, and discovery.
  */
 final class MetadataDocumentsTest extends TestCase
 {

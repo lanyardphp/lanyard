@@ -11,7 +11,7 @@ use Lanyard\Laravel\Tests\TestCase;
 /**
  * Claims mapped to laravel/fortify's two-factor secrets, on a user model
  * that uses its TwoFactorAuthenticatable and doesn't hide them, which
- * Fortify leaves to the host (handoff 3, assumed choice 14): refused when
+ * Fortify leaves to the host: refused when
  * the map is set, and released by no map stored without that check.
  */
 final class MappedClaimsTest extends TestCase

@@ -16,7 +16,7 @@ use Symfony\Component\Finder\Finder;
  * The directory knows no host: no Keyring, no Inertia, no Passport, no app.
  * And it gets what it uses through the container: no Foundation helper,
  * facade, service location or time off the clock
- * (docs/lanyard/dependency-injection.md, section 8).
+ * (docs/dependency-injection.md, section 8).
  */
 final class ArchitectureTest extends TestCase
 {

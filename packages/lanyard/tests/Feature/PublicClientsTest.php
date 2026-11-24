@@ -235,7 +235,7 @@ final class PublicClientsTest extends TestCase
 
     /**
      * As authorize(), through the "Continue to <app>" page a first-party
-     * public client with a loopback redirect always gets (assumed choice 41).
+     * public client with a loopback redirect always gets.
      *
      * @param  array<string, string|null>  $overrides  null leaves a parameter out
      * @return array<array-key, mixed> the query the authorize endpoint redirected back with

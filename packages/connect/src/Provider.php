@@ -24,6 +24,7 @@ final readonly class Provider
         private ?array $acrMap,
         public string $directoryPath,
         public int $directoryCacheTtl,
+        public bool $linksByVerifiedEmail,
     ) {}
 
     /** Back-Channel Logout 1.0 requires exp; only a standard provider may be let off. */

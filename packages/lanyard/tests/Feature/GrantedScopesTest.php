@@ -14,7 +14,7 @@ use Lanyard\Tests\TestCase;
 
 /**
  * The grant holds the scopes the person's latest sign in to the client
- * granted (handoff 3, assumed choice 19): each sign in replaces them, so a
+ * granted: each sign in replaces them, so a
  * narrower one narrows them. What the directory tells a client by them is
  * in lanyard/directory's LookupTest.
  */

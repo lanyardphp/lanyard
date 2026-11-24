@@ -53,8 +53,25 @@ return [
                 'path' => '/api/directory',
                 'cache_ttl' => 300,
             ],
+
+            // True: a first sign in whose email this provider verified
+            // (email_verified true; the email scope in scopes) is linked to
+            // the existing user with exactly that email, if that user has no
+            // password and verified the address here (MustVerifyEmail).
+            // Never one with a password: whoever set it may have claimed the
+            // address before its owner came. Only for a provider you trust
+            // to verify addresses.
+            'link_by_verified_email' => false,
         ],
     ],
+
+    // SSO required per email domain: domain => provider name
+    // (['company.com' => 'default']). People at a domain sign in through its
+    // provider only: the email-first route sends them there, a password sign
+    // in (Auth::attempt) is refused for a user whose email is at one, and a
+    // sign in is refused when its email is at a domain of another provider,
+    // or, when it started from an email, isn't a verified one at that domain.
+    'domains' => [],
 
     // Where people land after signing in or out, and where a refused sign in
     // is explained (the 'error' flash message).
@@ -83,10 +100,32 @@ return [
         'initiate_login' => 'auth/initiate-login',
         'callback' => 'auth/callback',                           // GET, named oidc.callback
         'sign_out' => 'logout',                                  // POST, named logout
+        // A signed-in user connects their SSO identity to their account here,
+        // and disconnects it: form buttons the app shows (README, "Linking
+        // accounts").
+        'link' => 'auth/link',                                   // POST, named oidc.link; DELETE, named oidc.unlink
+        // After auth on both: a recent password confirmation. Laravel's
+        // password.confirm sends the person to the app's password.confirm
+        // route (Breeze and Fortify have one) when they last confirmed more
+        // than auth.password_timeout seconds ago. Middleware of your own
+        // that does the same may take its place.
+        'link_middleware' => ['password.confirm'],
+        // Email first: an address at a domain in 'domains' goes to its
+        // provider, any other back to the app's login with the email as old input.
+        'email' => 'auth/email',                                 // POST, named oidc.email
         'backchannel_logout' => 'api/oidc/backchannel-logout',   // POST, named oidc.backchannel-logout
         // Where a provider pushes security events (Shared Signals, RFC 8935):
         // register this URL as the app's stream there. POST, named oidc.ssf-events.
         'ssf_events' => 'api/ssf/events',
+
+        // The names of the sign in and sign out routes. Beside the app's own
+        // login and logout routes, which have these names, name them
+        // otherwise (oidc.login, oidc.logout): two routes of one name break
+        // php artisan route:cache.
+        'names' => [
+            'sign_in' => 'login',
+            'sign_out' => 'logout',
+        ],
     ],
 
     // What the CAEP events a provider pushes to the ssf_events route do.
@@ -142,6 +181,10 @@ return [
         // holds the subject itself, which only an app with one provider may
         // do, since two providers can give two people the same sub.
         'subject_column' => null,
+
+        // The users table's email column, which link_by_verified_email and
+        // 'domains' read.
+        'email_column' => 'email',
     ],
 
     // AuthenticateAgent, the middleware for an MCP server's routes

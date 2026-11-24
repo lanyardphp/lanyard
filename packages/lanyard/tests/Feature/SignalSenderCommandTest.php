@@ -13,9 +13,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * lanyard:signal-sender adds (or updates), updates, removes and lists who
- * may send the IdP security events, through Lanyard\Signals\Senders
- * (handoff 4, assumed choice 30), and prints what each event type it may
- * send does (Lanyard\Signals\Effects, choice 31).
+ * may send the IdP security events, through Lanyard\Signals\Senders, and prints
+ * what each event type it may send does (Lanyard\Signals\Effects).
  */
 final class SignalSenderCommandTest extends TestCase
 {

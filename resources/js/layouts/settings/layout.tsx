@@ -51,7 +51,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                                     href={item.href}
                                     aria-current={current ? 'page' : undefined}
                                     className={cn(
-                                        'flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm text-sidebar-foreground transition-[background-color,color,box-shadow] duration-150 ease-out-quint outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                                        'flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm text-sidebar-foreground transition-[background-color,color,box-shadow] duration-150 ease-out-quint hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
                                         current &&
                                             'bg-raised font-medium text-foreground shadow-raised hover:bg-raised',
                                     )}

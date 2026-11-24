@@ -12,7 +12,7 @@ use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\HttpsUrl;
 
 /**
- * Who may send the IdP security event tokens (handoff 4, assumed choice 30),
+ * Who may send the IdP security event tokens,
  * registered by an operator (lanyard:signal-sender) or the host's code: each
  * by the iss its SETs carry, with its public keys (a JWKS at an https URI,
  * or inline), the event types it may send (none until listed), and how it

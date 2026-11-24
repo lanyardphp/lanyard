@@ -143,8 +143,10 @@ class OidcClient
      * browser's session, and return where to send the browser.
      *
      * @param  array<string, string|int>  $parameters  extra authorize parameters (prompt, max_age, acr_values)
+     * @param  string|null  $linkTo  the signed-in user's ID, when they connect their SSO identity to their account
+     * @param  string|null  $domain  the SSO domain an email-first sign in is for, which the provider has to vouch for
      */
-    public function beginSignIn(string $redirectUri, array $parameters = [], ?string $intended = null): string
+    public function beginSignIn(string $redirectUri, array $parameters = [], ?string $intended = null, ?string $linkTo = null, ?string $domain = null): string
     {
         $state = Str::random(43);
         $nonce = Str::random(43);
@@ -164,6 +166,8 @@ class OidcClient
                 'max_age' => isset($parameters['max_age']) ? (int) $parameters['max_age'] : null,
                 'prompt' => $parameters['prompt'] ?? null,
                 'intended' => $intended,
+                'link_to' => $linkTo,
+                'domain' => $domain,
                 'started_at' => $now,
             ]);
 

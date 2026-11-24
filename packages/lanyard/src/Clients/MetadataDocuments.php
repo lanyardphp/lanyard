@@ -16,14 +16,14 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Clients known by the URL of their metadata document, which they send as
- * their client_id (draft-ietf-oauth-client-id-metadata-document-03; handoff
- * 4, assumed choice 40): off unless lanyard.client_metadata_documents is
- * enabled, and then only on the hosts it allows. The document is fetched as
- * the IdP's own requests are (PublicConnection), never through a redirect,
- * and read only while it is small; it has to name its own URL as client_id
- * and may declare no authentication method but none. Clients::find() asks
- * here and alone stores what comes back, for as long as lifetime() says. A
- * document that can't be fetched or doesn't hold up is never kept.
+ * their client_id (draft-ietf-oauth-client-id-metadata-document-03): off unless
+ * lanyard.client_metadata_documents is enabled, and then only on the hosts it
+ * allows. The document is fetched as the IdP's own requests are
+ * (PublicConnection), never through a redirect, and read only while it is
+ * small; it has to name its own URL as client_id and may declare no
+ * authentication method but none. Clients::find() asks here and alone stores
+ * what comes back, for as long as lifetime() says. A document that can't be
+ * fetched or doesn't hold up is never kept.
  */
 final readonly class MetadataDocuments
 {
@@ -37,7 +37,7 @@ final readonly class MetadataDocuments
      * Holds the HTTP client factory and the logger, though Clients (in many
      * controllers' constructors) holds it: Http::fake() fakes the factory
      * in place, so a fake made after the first request still reaches it
-     * (docs/lanyard/dependency-injection.md, section 28).
+     * (docs/dependency-injection.md, section 28).
      */
     public function __construct(
         private Factory $http,

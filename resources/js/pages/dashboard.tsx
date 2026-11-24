@@ -428,7 +428,7 @@ export default function Dashboard() {
                         );
 
                         const className =
-                            'group block rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+                            'group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
                         if (!step.href) {
                             return (

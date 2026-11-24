@@ -4,10 +4,10 @@
 # vendor/ and node_modules/ are left alone), prepares, starts everything and
 # resets the demo with bin/sso-demo. The caller chooses the compose files and
 # project (COMPOSE_FILE, COMPOSE_PROJECT_NAME) and tears it all down. The
-# relying party lives next to this repo (../keyring-sso-app), or at SSO_APP_PATH.
+# relying party is copied from wherever bin/ci/sso-app-path finds it.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-app=$(cd "${SSO_APP_PATH:-../keyring-sso-app}" && pwd)
+app=$(bin/ci/sso-app-path)
 
 copy_in() {
     local repo=$1 target=$2
@@ -17,8 +17,8 @@ copy_in() {
 }
 
 docker compose build --quiet
-copy_in "$PWD" /src/keyring-sso-idp
-copy_in "$app" /src/keyring-sso-app
+copy_in "$PWD" /src/lanyard
+copy_in "$app" /src/test-relying-party
 docker compose run --rm php tests/e2e/compose/prepare
 docker compose up --detach --wait --wait-timeout 180
 docker compose run --rm php bin/sso-demo

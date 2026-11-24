@@ -27,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * An agent's token for a resource acts at two clients, the agent's and the
- * resource's (handoff 4, assumed choice 39, wired in I1): the code, each
+ * resource's: the code, each
  * refresh and the minimums ask about both, a refresh can't move the token
  * to another resource, and since an agent's sign in without openid writes
  * no grant, a removal or "apply now" at either client finds its holder by
@@ -67,7 +67,7 @@ final class AgentTokensTest extends TestCase
         $this->host()->signIn($this->ada);
     }
 
-    /** I1 test (4): Redemptions runs for a code without openid too. */
+    /** Redemptions runs for a code without openid too. */
     public function test_a_code_without_openid_redeemed_after_its_session_ended_gets_invalid_grant(): void
     {
         $code = $this->agentCode();
@@ -80,7 +80,7 @@ final class AgentTokensTest extends TestCase
     }
 
     /**
-     * I1 test (5), on the fake host's two levels (low, high): a chain the
+     * On the fake host's two levels (low, high): a chain the
      * agent got at low is refused once the resource's app raises its floor
      * to high, and asking again, the agent is stepped up to it.
      */
@@ -109,7 +109,7 @@ final class AgentTokensTest extends TestCase
     }
 
     /**
-     * I1 test (6): Ada never signed in to the app itself, so it holds no
+     * Ada never signed in to the app itself, so it holds no
      * grant of hers; her assignment there goes, and the agent's token and
      * chain for the app's resource go with it.
      */

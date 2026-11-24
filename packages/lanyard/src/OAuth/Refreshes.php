@@ -27,9 +27,9 @@ use Psr\Clock\ClockInterface;
  * on the host's session. A session that has ended revokes the chain too,
  * and so does a person who may no longer use the client (Access) or whose
  * chain was issued below a minimum level they're held to there today
- * (Minimums): a refresh can't step up (choice 27). For a chain bound to a
- * resource, the same goes at the client that owns it (handoff 4, assumed
- * choice 39). Each refusal answers invalid_grant.
+ * (Minimums): a refresh can't step up. For a chain bound to a
+ * resource, the same goes at the client that owns it. Each refusal answers
+ * invalid_grant.
  */
 final readonly class Refreshes
 {

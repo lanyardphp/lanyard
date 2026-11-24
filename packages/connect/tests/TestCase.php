@@ -2,10 +2,14 @@
 
 namespace Lanyard\Connect\Tests;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Lanyard\Connect\ConnectServiceProvider;
 use Lanyard\Connect\Http\Middleware\RequireRecentVerification;
 use Lanyard\Connect\Tests\Fixtures\User;
@@ -50,6 +54,49 @@ abstract class TestCase extends Testbench
             Route::get('/danger', fn () => 'Danger zone')->middleware(['auth', RequireRecentVerification::class]);
             Route::get('/very-dangerous', fn () => 'Very dangerous')->middleware(['auth', RequireRecentVerification::class.':60']);
         });
+    }
+
+    /** The app's own password login, as Breeze's LoginRequest does it. */
+    protected function definePasswordLogin(): void
+    {
+        Route::middleware(['web', 'guest'])->post('/login', function (Request $request) {
+            if (! Auth::attempt($request->only('email', 'password'))) {
+                throw ValidationException::withMessages(['email' => 'These credentials do not match our records.']);
+            }
+
+            $request->session()->regenerate();
+
+            return redirect('/');
+        });
+    }
+
+    /** The app's own password confirmation, as Breeze's ConfirmablePasswordController does it. */
+    protected function definePasswordConfirmation(): void
+    {
+        Route::middleware(['web', 'auth'])->group(function () {
+            Route::get('/confirm-password', fn () => 'Confirm your password')->name('password.confirm');
+            Route::post('/confirm-password', function (Request $request) {
+                if (! Auth::guard('web')->validate(['email' => data_get($request->user(), 'email'), 'password' => $request->input('password')])) {
+                    throw ValidationException::withMessages(['password' => 'The provided password is incorrect.']);
+                }
+
+                $request->session()->passwordConfirmed();
+
+                return redirect()->intended('/');
+            });
+        });
+    }
+
+    /**
+     * Acting as a user is acting as one who has just confirmed their
+     * password, as the link routes ask (routes.link_middleware). The tests
+     * of that confirmation sign in with the password instead.
+     */
+    public function be(Authenticatable $user, $guard = null)
+    {
+        parent::be($user, $guard);
+
+        return $this->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
     }
 
     /**

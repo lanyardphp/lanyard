@@ -17,8 +17,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /**
  * lanyard:access-requests: the requests waiting for a decision, listed with
  * what people typed printed safely, and each approved or denied through the
- * governance API by an approver named with --by (handoff 3, confirm 6), an
- * approval's expiry only when given (confirm 8).
+ * governance API by an approver named with --by, an
+ * approval's expiry only when given.
  */
 final class AccessRequestsCommandTest extends TestCase
 {

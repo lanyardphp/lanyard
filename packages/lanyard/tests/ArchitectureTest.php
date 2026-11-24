@@ -17,7 +17,7 @@ use Symfony\Component\Finder\Finder;
 /**
  * The core knows no host: no Keyring, no Inertia, no Passport, no app. And
  * it gets what it uses through the container: no Foundation helper, facade,
- * service location or time off the clock (docs/lanyard/dependency-injection.md,
+ * service location or time off the clock (docs/dependency-injection.md,
  * section 8).
  */
 final class ArchitectureTest extends TestCase
@@ -62,7 +62,7 @@ final class ArchitectureTest extends TestCase
         'useTablePrefix' => ['src/LanyardServiceProvider.php'],
     ];
 
-    /** The access tables (handoff 3, 4.1), which only Lanyard\Access names, through its models or Tables. */
+    /** The access tables, which only Lanyard\Access names, through its models or Tables. */
     private const array ACCESS_TABLES = ['groups', 'group_members', 'client_assignments', 'access_requests', 'client_claim_groups'];
 
     private const string ACCESS_MODELS = 'Lanyard\\Access\\Models\\';

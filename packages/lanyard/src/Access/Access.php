@@ -98,7 +98,7 @@ final readonly class Access
     /**
      * The minimum level of each of the person's live groups that has one, by
      * group name: AuthorizeController::requirement() holds every sign in to
-     * the strictest (handoff 3, assumed choice 12: on every client).
+     * the strictest (on every client).
      *
      * @return array<string, string>
      */

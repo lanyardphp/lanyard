@@ -341,6 +341,24 @@ final class ClientsTest extends TestCase
         }
     }
 
+    /** At most the 255 characters its column holds, refused by name rather than at the write. */
+    public function test_a_backchannel_logout_uri_is_at_most_255_characters(): void
+    {
+        $uri = fn (int $length) => str_pad('https://app.example/backchannel?tenant=', $length, '7');
+        $register = fn (string $uri) => app(Clients::class)->register(app(ClientRegistrations::class)->make(name: 'app', redirectUris: ['https://app.example/callback'], backchannelLogoutUri: $uri));
+
+        $this->assertSame($uri(255), $register($uri(255))->backchannel_logout_uri);
+
+        try {
+            $register($uri(256));
+            $this->fail('A 256-character back-channel logout URI was taken.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['backchannel_logout_uri' => ['The back-channel logout URI (backchannel_logout_uri) field must not be greater than 255 characters.']], $exception->errors());
+        }
+
+        $this->assertSame(1, Client::query()->count());
+    }
+
     /** Not even on a loopback redirect URI's origin, which a redirect may use. */
     public function test_outside_local_and_testing_an_initiate_login_uri_has_to_be_https(): void
     {

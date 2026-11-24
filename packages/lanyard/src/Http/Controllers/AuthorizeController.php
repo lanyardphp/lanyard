@@ -68,7 +68,7 @@ final readonly class AuthorizeController
      * argument already satisfies, and one host class may be both Assurance
      * and HostSessions. IdpSessions, the host's sessions and the no-access
      * page (through AccessRequests), which hold the events dispatcher, and
-     * the logger come through the action (docs/lanyard/dependency-injection.md,
+     * the logger come through the action (docs/dependency-injection.md,
      * section 1).
      */
     public function __construct(
@@ -147,7 +147,7 @@ final readonly class AuthorizeController
         }
 
         // An agent acts at the resource's app for the person, so they must
-        // be allowed there too (handoff 4, assumed choice 39). Not the page:
+        // be allowed there too. Not the page:
         // its request form would ask for the agent's client.
         if ($resource !== null && ! $this->access->mayUse($userId, $resource['owner'])) {
             $this->authorizationResponse->fail($authRequest, 'access_denied', 'The signed-in person may not use the app this resource belongs to.');
@@ -205,12 +205,11 @@ final readonly class AuthorizeController
 
     /**
      * The protected resource the request asks a token for (RFC 8707), with
-     * the client that owns it, or null for a token for this provider itself
-     * (handoff 4, assumed choice 44): one registered resource, and only its
-     * scopes besides openid, one of which the client is registered for. A
-     * resource's scope without a resource is refused, so no token for this
-     * provider carries it, and so is a client known by its metadata
-     * document without one (handoff 4, assumed choice 40).
+     * the client that owns it, or null for a token for this provider itself:
+     * one registered resource, and only its scopes besides openid, one of which
+     * the client is registered for. A resource's scope without a resource is
+     * refused, so no token for this provider carries it, and so is a client
+     * known by its metadata document without one.
      *
      * @return array{uri: string, owner: Client}|null
      */
@@ -253,15 +252,15 @@ final readonly class AuthorizeController
     }
 
     /**
-     * The consent page when the person has to say yes first (handoff 4,
-     * assumed choice 41; Consents), null when the code may go: always at a
-     * public client on this device, with prompt=consent, and at a third
-     * party until they have allowed every scope it asks for, per resource.
-     * Before the arrival is forgotten, so coming back from the page doesn't
-     * count as a new arrival for prompt=login. A silent request gets
-     * consent_required from a third party, interaction_required from a
-     * first-party one. The answer (ConsentController::decided()) is taken
-     * once: an approval remembers the scopes, a denial is access_denied.
+     * The consent page when the person has to say yes first (Consents), null
+     * when the code may go: always at a public client on this device, with
+     * prompt=consent, and at a third party until they have allowed every scope
+     * it asks for, per resource. Before the arrival is forgotten, so coming
+     * back from the page doesn't count as a new arrival for prompt=login. A
+     * silent request gets consent_required from a third party,
+     * interaction_required from a first-party one. The answer
+     * (ConsentController::decided()) is taken once: an approval remembers the
+     * scopes, a denial is access_denied.
      *
      * @param  array{uri: string, owner: Client}|null  $resource
      */
@@ -304,12 +303,11 @@ final readonly class AuthorizeController
      * What the session has to meet, built here alone: the level the request
      * asks for (or the weakest), raised to each minimum that applies, so the
      * strictest wins ("an app can ask for more than its policy, never for
-     * less"), the resource's client's among them for an agent's token
-     * (handoff 4, assumed choice 39). A minimum the host doesn't declare is
-     * refused with access_denied and logged, never lowered: a stored one the
-     * host's levels no longer hold, or a provider-wide one set to a level it
-     * never had. The ID token's acr still answers what the request asked
-     * (AuthenticationRequest::acrFor()).
+     * less"), the resource's client's among them for an agent's token. A
+     * minimum the host doesn't declare is refused with access_denied and
+     * logged, never lowered: a stored one the host's levels no longer hold, or
+     * a provider-wide one set to a level it never had. The ID token's acr still
+     * answers what the request asked (AuthenticationRequest::acrFor()).
      */
     private function requirement(AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, Client $client, ?Client $resourceOwner, string $userId, AcrLevels $levels, ?int $verifiedSince, LoggerInterface $log): AssuranceRequirement
     {

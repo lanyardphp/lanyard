@@ -10,6 +10,11 @@
         "directory",
         "invitations"
     ],
+    "homepage": "https://github.com/lanyardphp/lanyard",
+    "support": {
+        "issues": "https://github.com/lanyardphp/lanyard/issues",
+        "source": "https://github.com/lanyardphp/lanyard-directory"
+    },
     "require": {
         "php": "^8.5",
         "ext-mbstring": "*",
@@ -41,12 +46,6 @@
         "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0",
         "symfony/finder": "^7.4|^8.0"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../lanyard"
-        }
-    ],
     "autoload": {
         "psr-4": {
             "Lanyard\\Directory\\": "src/"

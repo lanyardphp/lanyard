@@ -22,9 +22,9 @@ use League\OAuth2\Server\CryptTrait;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * POST {prefix}/introspect (handoff 4, assumed choice 43, and choice 39 at
- * introspection): only the client that owns the token's resource learns who
- * it's for, in its own sector, while the person may use both clients.
+ * POST {prefix}/introspect: only the client that owns the token's resource
+ * learns who it's for, in its own sector, while the person may use both
+ * clients.
  */
 final class IntrospectionTest extends TestCase
 {
@@ -137,7 +137,7 @@ final class IntrospectionTest extends TestCase
     }
 
     /**
-     * League's format until A2 brings Lanyard's (I1 tests it again then):
+     * A refresh token in League's format (Lanyard's own is the next test):
      * whatever a refresh token looks like, it isn't an access token.
      */
     public function test_a_refresh_token_is_inactive(): void
@@ -170,7 +170,7 @@ final class IntrospectionTest extends TestCase
         }
     }
 
-    /** Lanyard's own refresh tokens (A2): inactive, and the access token a refresh gives is still bound to the resource. */
+    /** Lanyard's own refresh tokens: inactive, and the access token a refresh gives is still bound to the resource. */
     public function test_a_refresh_token_in_lanyards_format_is_inactive(): void
     {
         app(Clients::class)->setRefreshTokens($this->agent, true);

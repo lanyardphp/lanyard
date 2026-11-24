@@ -29,10 +29,10 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * POST {prefix}/signals (RFC 8935; handoff 4, assumed choices 30, 31, 34
- * and 35): a SET from a registered sender, checked in the brief's order,
- * signs the person it names out everywhere once; anyone else's is refused
- * with RFC 8935's error codes, and a subject naming nobody known does nothing.
+ * POST {prefix}/signals (RFC 8935): a SET from a registered sender, checked in
+ * order, signs the person it names out everywhere once; anyone else's is
+ * refused with RFC 8935's error codes, and a subject naming nobody known does
+ * nothing.
  */
 final class ReceivedSignalsTest extends TestCase
 {

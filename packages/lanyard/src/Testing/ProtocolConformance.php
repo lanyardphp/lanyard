@@ -530,7 +530,7 @@ trait ProtocolConformance
         }
     }
 
-    /** A group's minimum level holds its members, and nobody else, on every app: this one admits everyone (handoff 3, assumed choice 12). */
+    /** A group's minimum level holds its members, and nobody else, on every app: this one admits everyone. */
     public function test_a_group_minimum_above_the_session_gets_its_members_the_hosts_page_at_any_app(): void
     {
         $this->skipOnAOneLevelHost();
@@ -601,10 +601,9 @@ trait ProtocolConformance
     }
 
     /**
-     * A claim the app maps to a path on the host's user model (handoff 3,
-     * assumed choice 14) is read from the person the host's People found:
-     * in the ID token when the app asks for it there, and from userinfo with
-     * the profile scope.
+     * A claim the app maps to a path on the host's user model is read from the
+     * person the host's People found: in the ID token when the app asks for it
+     * there, and from userinfo with the profile scope.
      */
     public function test_the_id_token_carries_a_claim_the_app_maps_to_the_hosts_user_model(): void
     {
@@ -651,7 +650,7 @@ trait ProtocolConformance
         $this->withToken($tokens['access_token'])->getJson($this->protocolRoute('lanyard.userinfo'))->assertOk()->assertJsonPath('groups', ['protocol-staff']);
     }
 
-    // Track C (agents): consent (handoff 4, assumed choice 41).
+    // Agents: consent.
 
     /**
      * A third-party app gets the host's consent page, in whatever look the
@@ -1020,7 +1019,7 @@ trait ProtocolConformance
         return str_pad($name.'-secret', 48, '-');
     }
 
-    // Refresh tokens (phase 5, track A).
+    // Refresh tokens.
 
     public function test_a_replayed_refresh_token_revokes_its_chain(): void
     {
@@ -1068,7 +1067,7 @@ trait ProtocolConformance
         ]);
     }
 
-    // Signing a person out everywhere (phase 5, track A).
+    // Signing a person out everywhere.
 
     public function test_signing_out_everywhere_ends_each_of_the_persons_sessions_and_tells_each_app_once(): void
     {
@@ -1094,7 +1093,7 @@ trait ProtocolConformance
         $this->assertSame(0, $this->protocolLogoutTokens()->where('sid', $someoneElse['sid'])->count());
     }
 
-    // Receiving signals (phase 5, track A).
+    // Receiving signals.
 
     /** An app registered as a signal sender reports the person's credential compromised: the host signs them out, every app is told, and their tokens stop working. */
     public function test_a_received_credential_compromise_signal_ends_the_persons_host_session(): void
@@ -1141,7 +1140,7 @@ trait ProtocolConformance
             ->assertStatus(202)->assertContent('');
     }
 
-    // Signals (phase 5, track B): CAEP events to apps with a stream.
+    // Signals: CAEP events to apps with a stream.
 
     public function test_an_ended_session_sends_session_revoked_with_its_sid_to_the_app_with_a_stream(): void
     {
@@ -1197,7 +1196,7 @@ trait ProtocolConformance
         ], $changes[0]['sub_id']);
     }
 
-    // Signals in and out (phase 5, I1).
+    // Signals in and out.
 
     /**
      * A received compromise reaches every app with a stream where the person
@@ -1236,7 +1235,7 @@ trait ProtocolConformance
         $this->assertSame(['format' => 'complex', 'user' => $user($this->protocolOtherApp)], $toOtherApp[0]['sub_id']);
     }
 
-    // Agents across the tracks (phase 5, I1): an agent's token for the app's resource.
+    // Agents with access, signals and revocation: an agent's token for the app's resource.
 
     /** Withdrawn on the person's "your agents" list, the agent's tokens and its chain stop working. */
     public function test_withdrawing_an_agent_revokes_its_tokens_and_chain(): void

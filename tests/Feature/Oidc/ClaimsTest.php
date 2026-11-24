@@ -173,7 +173,7 @@ class ClaimsTest extends OidcTestCase
             ->assertHeader('WWW-Authenticate', 'Bearer error="invalid_request", error_description="Send the access token one way only."');
     }
 
-    /** A claim the app maps to the profile JSON (handoff 3, assumed choice 14): with profile from userinfo, and in the ID token when asked for there. */
+    /** A claim the app maps to the profile JSON: with profile from userinfo, and in the ID token when asked for there. */
     public function test_a_claim_the_app_maps_to_the_profile_goes_with_profile_and_in_the_id_token_when_asked_for()
     {
         $this->user->forceFill(['profile_claims' => [...self::PROFILE, 'department' => 'Engines']])->save();

@@ -1,13 +1,16 @@
-# Each job only prepares the runner and calls a script in bin/ci/.
-# bin/ci/all runs the same jobs locally. The PHP suites run on every PHP we
-# support (8.5, the minimum, and 8.6), the Breeze app's included; lint, e2e
-# and conformance on 8.5.
+# Lean while the lanyardphp repos are private, Actions minutes being limited:
+# a pull request runs lint and, on SQLite and PHP 8.5, the suites of the
+# packages and apps it touches (bin/ci/touched picks them from git diff).
+# workflow_dispatch, directly or from the release workflow, runs the rest:
+# the PHP suites on PostgreSQL and MySQL and on 8.6 (8.5 is the minimum), the
+# packages with --prefer-lowest, the Breeze app and e2e. Each job only
+# prepares the runner and calls a script in bin/ci/; bin/ci/all runs every
+# job locally. The relying party is test-relying-party/.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
   workflow_call:
 
 permissions:
@@ -21,7 +24,8 @@ concurrency:
 
 defaults:
   run:
-    working-directory: keyring-sso-idp
+    # -o pipefail as well as -e.
+    shell: bash
 
 jobs:
   lint:
@@ -30,12 +34,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: lanyardphp/keyring-sso-app
-          path: keyring-sso-app
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -44,11 +42,59 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --no-progress
       - run: composer install --no-interaction --no-progress
-        working-directory: keyring-sso-app
+        working-directory: test-relying-party
       - run: bin/ci/lint
 
+  # Pull requests: the SQLite suites of what the pull request touches.
+  touched:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.touched.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its first parent, the base branch's tip.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: touched
+        run: |
+          suites=$(git diff --name-only HEAD^ HEAD | bin/ci/touched | jq --raw-input --null-input --compact-output '[inputs]')
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
+  sqlite:
+    name: ${{ matrix.suite }} (sqlite, PHP 8.5)
+    needs: touched
+    if: needs.touched.outputs.suites != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.touched.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, sodium
+          coverage: none
+          tools: composer:v2
+      # Without a .env, phpdotenv's failed read shows every test as a warning.
+      - if: matrix.suite == 'php-tests'
+        run: composer install --no-interaction --no-progress && touch .env
+      - if: matrix.suite == 'rp-tests'
+        run: composer install --no-interaction --no-progress && touch .env
+        working-directory: test-relying-party
+      - run: bin/ci/${{ matrix.suite }} sqlite
+
+  # workflow_dispatch: everything else.
   php:
     name: ${{ matrix.suite }} (${{ matrix.database }}, PHP ${{ matrix.php }})
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -87,12 +133,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: lanyardphp/keyring-sso-app
-          path: keyring-sso-app
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -102,13 +142,14 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --no-progress
       - run: composer install --no-interaction --no-progress
-        working-directory: keyring-sso-app
+        working-directory: test-relying-party
       # Without a .env, phpdotenv's failed read shows every test as a warning.
-      - run: touch .env ../keyring-sso-app/.env
+      - run: touch .env test-relying-party/.env
       - run: bin/ci/${{ matrix.suite }} ${{ matrix.database }}
 
   packages:
     name: ${{ matrix.package }} (${{ matrix.database }}${{ matrix.lowest && ', lowest' || '' }}, PHP ${{ matrix.php }})
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -154,7 +195,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -166,6 +206,7 @@ jobs:
 
   breeze:
     name: Breeze app (${{ matrix.database }}, PHP ${{ matrix.php }})
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -203,7 +244,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -219,17 +259,12 @@ jobs:
       - run: bin/ci/breeze-tests ${{ matrix.database }}
 
   e2e:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: keyring-sso-idp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: lanyardphp/keyring-sso-app
-          path: keyring-sso-app
           persist-credentials: false
       - run: bin/ci/e2e
       - name: Traces of the failed browser tests
@@ -237,5 +272,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-test-results
-          path: keyring-sso-idp/test-results
+          path: test-results
           retention-days: 7

@@ -75,7 +75,7 @@ export default function Welcome({ demoAccounts }: Props) {
                 <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
                     <Link
                         href="/"
-                        className="flex items-center gap-2.5 rounded-lg text-[15px] font-medium outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                        className="flex items-center gap-2.5 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                     >
                         <AppLogoMark />
                         {name}

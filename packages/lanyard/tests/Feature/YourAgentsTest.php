@@ -21,12 +21,12 @@ use Lanyard\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Your agents (handoff 4, assumed choice 42): the clients a person allowed
+ * Your agents: the clients a person allowed
  * or that hold a live token of theirs bound to an app's resource, and
  * POST {prefix}/agents/revoke, which takes back what they allowed one of
  * them, for the signed-in person alone, answering for anyone else's client
  * as for an unknown one. The starter's YourAgentsTest has the CSRF check
- * and the page. Revoking the tokens too is I1's.
+ * and the page. Revoking the tokens too is AgentTokensTest's.
  */
 final class YourAgentsTest extends TestCase
 {

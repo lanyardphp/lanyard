@@ -27,7 +27,7 @@ final readonly class ClientRegistrations
     /** Why an initiate login URI is refused, whichever part of the rule it breaks. */
     private const string INITIATE_LOGIN_URI_RULE = 'The initiate login URI (initiate_login_uri) is a URL of up to 255 characters on the origin of one of the client\'s redirect URIs, https outside local and testing, without a user name, password or fragment.';
 
-    /** Why a resource is refused, whichever part of the rule it breaks (handoff 4, assumed choice 44). */
+    /** Why a resource is refused, whichever part of the rule it breaks. */
     private const string RESOURCE_RULE = 'A resource (resources) is an https URL of up to 255 characters without a user name, password or fragment, matched exactly: ":input" isn\'t one.';
 
     /**
@@ -179,6 +179,8 @@ final readonly class ClientRegistrations
             'keep_previous_secret_for' => "The previous secret can keep working for between a second and {$maxOverlapHours} hours (lanyard.previous_secret_max_hours).",
             'initiate_login_uri' => self::INITIATE_LOGIN_URI_RULE,
             'resources.*' => self::RESOURCE_RULE,
+        ], [
+            'backchannel_logout_uri' => 'back-channel logout URI (backchannel_logout_uri)',
         ])->validate();
 
         $this->mappedClaims->check($registration->claimMap ?? []);
@@ -231,7 +233,7 @@ final readonly class ClientRegistrations
 
     /**
      * An SSF stream's push endpoint, held to a back-channel logout URI's
-     * rule, and at most the 255 characters its column holds.
+     * rule.
      *
      * @throws ValidationException
      */
@@ -239,14 +241,15 @@ final readonly class ClientRegistrations
     {
         $this->validation->make(
             ['endpoint_url' => $url],
-            ['endpoint_url' => ['bail', ...$this->endpointRules(), 'max:255']],
+            ['endpoint_url' => ['bail', ...$this->endpointRules()]],
             attributes: ['endpoint_url' => 'push endpoint (endpoint_url)'],
         )->validate();
     }
 
     /**
-     * Where the IdP sends requests by itself: no credentials or fragment,
-     * https and a public address outside local and testing.
+     * Where the IdP sends requests by itself: at most the 255 characters
+     * its column holds, no credentials or fragment, https and a public
+     * address outside local and testing.
      *
      * @return list<mixed>
      */
@@ -254,7 +257,7 @@ final readonly class ClientRegistrations
     {
         $httpsRequired = $this->https->applies();
 
-        return ['filled', 'url:http,https', 'not_regex:/#/', self::parsesWithoutCredentials(...), new HttpsUrl($httpsRequired), new PublicUrl($httpsRequired, $this->resolver)];
+        return ['filled', 'max:255', 'url:http,https', 'not_regex:/#/', self::parsesWithoutCredentials(...), new HttpsUrl($httpsRequired), new PublicUrl($httpsRequired, $this->resolver)];
     }
 
     /**

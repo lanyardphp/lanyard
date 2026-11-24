@@ -18,7 +18,7 @@ use Psr\Clock\ClockInterface;
 use stdClass;
 
 /**
- * What acts for a person (handoff 4, assumed choice 42): the clients they
+ * What acts for a person: the clients they
  * allowed (Lanyard\Consent\Consents) or that hold a live token of theirs
  * bound to an app's resource (an access token, or a refresh token, which
  * outlives it), so they can see each and take it back. A host lists them on

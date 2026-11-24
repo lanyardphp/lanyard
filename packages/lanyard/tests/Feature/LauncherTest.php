@@ -19,10 +19,10 @@ use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\TestCase;
 
 /**
- * The launcher's API (Lanyard\Access\Launcher, handoff 3, assumed choice
- * 16): the apps a person may use now that have an initiate login URI, each
- * linking there with this provider as iss (OIDC Core 4), and the apps they
- * may ask to use, with their latest request's state.
+ * The launcher's API (Lanyard\Access\Launcher): the apps a person may use now
+ * that have an initiate login URI, each linking there with this provider as iss
+ * (OIDC Core 4), and the apps they may ask to use, with their latest request's
+ * state.
  */
 final class LauncherTest extends TestCase
 {

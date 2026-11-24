@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Gets the relying party (../keyring-sso-app) ready for the OpenID conformance
+# Gets the relying party (bin/ci/sso-app-path) ready for the OpenID conformance
 # suite's RP plans, in the compose environment: its own env file,
-# .env.conformance (the proxy serves it as keyring-sso-rp.test, with
+# .env.conformance (the proxy serves it as lanyard-rp.test, with
 # APP_ENV=conformance), with the suite's test alias as its issuer and a client
 # made up for the run, and its own database. Writes the plan config with that
 # client to conformance/build/rp/, plus build/rp/plans: the arguments for the
@@ -14,10 +14,10 @@
 # Usage: CONFORMANCE_CA_BUNDLE=<CA the suite's certificate chains to> conformance/rp/setup.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-app=$(cd "${SSO_APP_PATH:-../keyring-sso-app}" && pwd)
+app=$(bin/ci/sso-app-path)
 
 suite="${CONFORMANCE_SERVER:-https://localhost.emobix.co.uk:8443/}"
-rp=https://keyring-sso-rp.test
+rp=https://lanyard-rp.test
 client_id=lanyard-connector
 secret="$(openssl rand -hex 32)"
 

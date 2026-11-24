@@ -117,7 +117,7 @@ final readonly class LaravelSessions implements HostSessions
      * rest (Listeners\SignIns): each browser is signed out on its next
      * request (TrackHostSession), and their IdP sessions end now. Their
      * "remember me" token is cycled, as Laravel's own sign out does, so a
-     * copy of a "remember me" cookie can't sign back in (handoff 4, A-3).
+     * copy of a "remember me" cookie can't sign back in.
      */
     public function signOutEverywhere(string $userId): void
     {

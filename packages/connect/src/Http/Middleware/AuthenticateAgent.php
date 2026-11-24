@@ -116,8 +116,8 @@ class AuthenticateAgent
 
     /**
      * The challenge laravel/mcp's clients follow. laravel/mcp replaces a
-     * 401's WWW-Authenticate with its own, which names the same metadata
-     * (spike 0.2, caveat 4); it leaves a 403's alone.
+     * 401's WWW-Authenticate with its own, which names the same metadata;
+     * it leaves a 403's alone.
      */
     private function challenge(string $resource, int $status, ?string $error = null): JsonResponse
     {

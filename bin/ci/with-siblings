@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs a command (Composer, in a package's folder) with Lanyard's packages
+# offered as path repositories from outside their composer.json files, which
+# list none, so a split repository installs as it stands: a throwaway
+# COMPOSER_HOME whose config.json lists packages/*. The cache stays the normal
+# one, so nothing downloads again, and COMPOSER_ROOT_VERSION gives the package
+# being installed the version its siblings' self.version constraints need,
+# with or without a .git to read one from.
+set -euo pipefail
+
+usage='usage: bin/ci/with-siblings command [argument...]'
+if [[ $# -lt 1 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+export COMPOSER_ROOT_VERSION=dev-main
+packages=$(cd "$(dirname "$0")/../../packages" && pwd)
+cache=$(composer config --global cache-dir)
+home=$(mktemp -d "${TMPDIR:-/tmp}/lanyard-composer-home.XXXXXX")
+marker=$home/.lanyard-with-siblings
+: >"$marker"
+trap '[[ -f $marker ]] && rm -rf "$home"' EXIT # only a folder this run marked
+
+export COMPOSER_HOME=$home COMPOSER_CACHE_DIR=$cache
+composer config --global repositories.lanyard path "$packages/*"
+"$@"

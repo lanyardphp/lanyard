@@ -187,7 +187,7 @@ final readonly class SecurityEvents
     }
 
     /**
-     * A received signal was accepted (handoff 4, choice 35), inside the
+     * A received signal was accepted, inside the
      * receiver's transaction: a signal.received row with IDs only, the person
      * it names (null for nobody, or for a type that names no one) and the
      * sending app's client (null for a vendor). One that signs the person out

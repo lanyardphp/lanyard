@@ -22,11 +22,11 @@ use SessionHandlerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The SSF receiver (RFC 8935 push): spike 0.3's receiver tests, ported from
- * the relying party, and choice 38's credential-change and
- * assurance-level-change. Four local sessions, begun a minute ago: s1 and
- * s2 in provider session idp-session-1 and s3 in idp-session-2, all of
- * pairwise-sub-1, and s4 of someone else.
+ * The SSF receiver (RFC 8935 push): the receiver tests ported from the
+ * relying party, and what credential-change and assurance-level-change do. Four
+ * local sessions, begun a minute ago: s1 and s2 in provider session
+ * idp-session-1 and s3 in idp-session-2, all of pairwise-sub-1, and s4 of
+ * someone else.
  */
 class SecurityEventsTest extends TestCase
 {

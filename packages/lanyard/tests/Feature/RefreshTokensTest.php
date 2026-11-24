@@ -26,7 +26,7 @@ use Lanyard\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Refresh tokens (choices 25 and 26): only for a client registered for
+ * Refresh tokens: only for a client registered for
  * them, Lanyard's own format, rotated on every use, a reuse revoking the
  * chain, and none working once the IdP session behind it is over or the
  * token has expired, whatever the sweep has reached.
@@ -167,6 +167,7 @@ final class RefreshTokensTest extends TestCase
 
     public function test_a_token_works_until_it_expires_by_laravels_clock_whatever_the_sweep_has_reached(): void
     {
+        $this->freezeTime();
         config(['lanyard.refresh_tokens.ttl' => 3600]);
         $tokens = $this->signIn();
 

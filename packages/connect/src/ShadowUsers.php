@@ -3,17 +3,19 @@
 namespace Lanyard\Connect;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 
 /**
- * The app's own user for each person: nothing but the provider's subject.
- * Kept per (issuer, sub) in sso_identities (lanyard-connect.tables), or,
- * for an app with one provider, in a column of the users table
- * (users.subject_column).
+ * The app's own user for each person: nothing but the provider's subject,
+ * or a user the app already had that the person linked. Kept per (issuer,
+ * sub) in sso_identities (lanyard-connect.tables), or, for an app with one
+ * provider, in a column of the users table (users.subject_column).
  */
 final readonly class ShadowUsers
 {
@@ -24,27 +26,135 @@ final readonly class ShadowUsers
         private Providers $providers,
     ) {}
 
-    /** The person's user, created empty on their first sign in. */
-    public function for(Provider $provider, string $sub): Authenticatable&Model
+    /**
+     * The person's user: the one their subject is linked to, else the
+     * existing one their verified email links them to (linkedByEmail()),
+     * else one created empty on their first sign in.
+     *
+     * @param  array<string, mixed>  $claims  the sign in's
+     */
+    public function for(Provider $provider, string $sub, array $claims = []): Authenticatable&Model
     {
-        $model = $this->model();
+        return $this->linkedUser($provider, $sub)
+            ?? $this->linkedByEmail($provider, $sub, $claims)
+            ?? $this->create($provider, $sub, $this->model());
+    }
+
+    /**
+     * Link the person's subject to a user the app already has (a signed-in
+     * user connecting their SSO identity). False when the subject belongs to
+     * another user, or this user to another person of the provider; linking
+     * the same pair again is true.
+     */
+    public function link(Provider $provider, string $sub, Authenticatable&Model $user): bool
+    {
+        $linked = $this->linkedUser($provider, $sub);
+
+        if ($linked !== null) {
+            return $linked->is($user);
+        }
+
         $column = $this->subjectColumn();
 
         if ($column !== null) {
-            return $model::query()->firstOrCreate([$column => $sub]);
+            try {
+                return $user->newQuery()->whereKey($user->getKey())->whereNull($column)->update([$column => $sub]) === 1;
+            } catch (UniqueConstraintViolationException) {
+                return false;
+            }
         }
 
+        $now = $this->clock->now();
+
+        // The unique indexes decide: (issuer, sub) one user per person, (issuer, user_id) one person per user.
+        $inserted = $this->identities()->insertOrIgnore([
+            'issuer' => $provider->issuer,
+            'sub' => $sub,
+            'user_id' => (string) $user->getKey(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return $inserted === 1 || (string) $this->idOf($provider, $sub) === (string) $user->getKey();
+    }
+
+    /** The user the subject is linked to. A link to a user the app deleted is forgotten: they start again as someone new. */
+    private function linkedUser(Provider $provider, string $sub): (Authenticatable&Model)|null
+    {
         $known = $this->idOf($provider, $sub);
-        $user = $known === null ? null : $model::query()->find($known);
+        $user = $known === null ? null : $this->model()::query()->find($known);
 
-        if ($user !== null) {
-            return $user;
+        if ($known !== null && $user === null) {
+            $this->identity($provider, $sub)->delete();
         }
 
-        // The app deleted their user: they start again as someone new.
-        $this->identity($provider, $sub)->delete();
+        return $user;
+    }
 
-        return $this->create($provider, $sub, $model);
+    /**
+     * The existing user with exactly the person's email, now linked to them,
+     * when the provider may link by a verified email (link_by_verified_email)
+     * and the app asked for the email scope (mayLinkByEmail() for the user).
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function linkedByEmail(Provider $provider, string $sub, array $claims): (Authenticatable&Model)|null
+    {
+        $email = $claims['email'] ?? null;
+
+        if (! $provider->linksByVerifiedEmail || ! in_array('email', $provider->scopes, true) || ($claims['email_verified'] ?? null) !== true || ! is_string($email) || $email === '') {
+            return null;
+        }
+
+        $column = (string) $this->config->get('lanyard-connect.users.email_column', 'email');
+        $users = $this->model()::query()->where($column, $email)->take(2)->get();
+        $user = $users->count() === 1 ? $users->first() : null;
+
+        // Exactly the address: MySQL's collations compare without case or accents.
+        if ($user === null || $user->getAttribute($column) !== $email || ! self::mayLinkByEmail($user) || ! $this->link($provider, $sub, $user)) {
+            return null;
+        }
+
+        return $user;
+    }
+
+    /**
+     * No password, since whoever set one may have claimed the address before
+     * its owner came, and an address the user verified here (MustVerifyEmail).
+     */
+    private static function mayLinkByEmail(Authenticatable $user): bool
+    {
+        return blank($user->getAuthPassword()) && $user instanceof MustVerifyEmail && $user->hasVerifiedEmail();
+    }
+
+    /** Disconnect the user from the provider: the person's next sign in with it is someone new. */
+    public function unlink(Provider $provider, Authenticatable&Model $user): void
+    {
+        $column = $this->subjectColumn();
+
+        if ($column !== null) {
+            $user->newQuery()->whereKey($user->getKey())->update([$column => null]);
+
+            return;
+        }
+
+        $this->identities()->where('issuer', $provider->issuer)->where('user_id', (string) $user->getKey())->delete();
+    }
+
+    /**
+     * The issuers of the providers the user is linked to.
+     *
+     * @return list<string>
+     */
+    public function issuersOf(Authenticatable&Model $user): array
+    {
+        $column = $this->subjectColumn();
+
+        if ($column !== null) {
+            return $user->newQuery()->whereKey($user->getKey())->whereNotNull($column)->exists() ? [$this->providers->named()->issuer] : [];
+        }
+
+        return array_values(array_map(strval(...), $this->identities()->where('user_id', (string) $user->getKey())->pluck('issuer')->all()));
     }
 
     /**
@@ -55,6 +165,12 @@ final readonly class ShadowUsers
      */
     private function create(Provider $provider, string $sub, string $model): Authenticatable&Model
     {
+        $column = $this->subjectColumn();
+
+        if ($column !== null) {
+            return $model::query()->firstOrCreate([$column => $sub]);
+        }
+
         return $this->db->transaction(function () use ($provider, $sub, $model) {
             $user = $model::query()->create();
             $now = $this->clock->now();

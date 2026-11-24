@@ -86,7 +86,7 @@ async function connectAgent(
         page.getByRole('heading', { name: `Allow ${AGENT_NAME}?` }),
     ).toBeVisible();
     await expect(
-        page.getByText('keyring-sso-app.test', { exact: true }),
+        page.getByText('test-relying-party.test', { exact: true }),
     ).toBeVisible();
     // Nothing listens there: the request's URL is what the agent would read.
     const sent = page.waitForRequest((request) =>

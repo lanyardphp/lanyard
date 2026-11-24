@@ -6,7 +6,7 @@
             "response_type": "code"
         },
         "configuration-filename": "*/rp/connector.json",
-        "comment": "Not applicable: Robert decided both connector profiles refuse alg none and HS256 for ID and logout tokens (asymmetric algorithms only, handoff phase 2), and the module skips when the relying party refuses the unsigned ID token. In Basic RP and Config RP."
+        "comment": "Not applicable: both connector profiles refuse alg none and HS256 for ID and logout tokens (asymmetric algorithms only), and the module skips when the relying party refuses the unsigned ID token. In Basic RP and Config RP."
     },
     {
         "test-name": "oidcc-client-test-rp-init-logout-other-state",

@@ -23,12 +23,11 @@ use Lcobucci\JWT\UnencryptedToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Claims a client maps to paths on the host's user model (handoff 3,
- * assumed choice 14): released with the profile scope, from userinfo by
- * scope and in the ID token or userinfo when asked for by name, and only to
- * a client registered for profile; refused when the map is set, and every
- * claim checked again when it's read. The commands' side is in
- * ClientSettingsCommandTest.
+ * Claims a client maps to paths on the host's user model: released with the
+ * profile scope, from userinfo by scope and in the ID token or userinfo when
+ * asked for by name, and only to a client registered for profile; refused when
+ * the map is set, and every claim checked again when it's read. The commands'
+ * side is in ClientSettingsCommandTest.
  */
 final class MappedClaimsTest extends TestCase
 {

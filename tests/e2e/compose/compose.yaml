@@ -19,58 +19,60 @@ services:
         <<: *php
         profiles: [tools]
         user: www-data
-        working_dir: /src/keyring-sso-idp
+        working_dir: /src/lanyard
         environment:
             SSO_CA_BUNDLE: /ca/ca.crt
+            # The relying party's copy, for bin/ci/sso-app-path in here.
+            SSO_APP_PATH: /src/test-relying-party
         volumes:
-            - idp:/src/keyring-sso-idp
-            - app:/src/keyring-sso-app
+            - idp:/src/lanyard
+            - app:/src/test-relying-party
             - ca:/ca
 
     idp:
         <<: *php
         volumes:
-            - idp:/src/keyring-sso-idp
+            - idp:/src/lanyard
             - ca:/ca:ro
         healthcheck:
             <<: *https-up
-            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://keyring-sso-idp.test/up
+            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://lanyard.test/up
 
     # App A and app B: one codebase, told apart by host (its bootstrap/app.php).
     app:
         <<: *php
         volumes:
-            - app:/src/keyring-sso-app
+            - app:/src/test-relying-party
             - ca:/ca:ro
         healthcheck:
             <<: *https-up
-            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://keyring-sso-app.test/up https://keyring-sso-app-b.test/up
+            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://test-relying-party.test/up https://test-relying-party-b.test/up
 
     # The CA too: a command that takes someone's access away (lanyard:member
     # remove, lanyard:sweep) sends the app its logout token from here.
     artisan:
         <<: *php
         user: www-data
-        command: php -S 0.0.0.0:8080 /src/keyring-sso-idp/tests/e2e/compose/artisan.php
+        command: php -S 0.0.0.0:8080 /src/lanyard/tests/e2e/compose/artisan.php
         volumes:
-            - idp:/src/keyring-sso-idp
-            - app:/src/keyring-sso-app
+            - idp:/src/lanyard
+            - app:/src/test-relying-party
             - ca:/ca:ro
 
     proxy:
         image: mirror.gcr.io/library/caddy:2.11.9-alpine
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
-            - idp:/src/keyring-sso-idp:ro
-            - app:/src/keyring-sso-app:ro
+            - idp:/src/lanyard:ro
+            - app:/src/test-relying-party:ro
             - ca:/ca:ro
         networks:
             default:
                 aliases:
-                    - keyring-sso-idp.test
-                    - keyring-sso-app.test
-                    - keyring-sso-app-b.test
-                    - keyring-sso-rp.test
+                    - lanyard.test
+                    - test-relying-party.test
+                    - test-relying-party-b.test
+                    - lanyard-rp.test
                     - lanyard-breeze.test
 
     # The version of @playwright/test in package-lock.json.
@@ -79,17 +81,17 @@ services:
         profiles: [tools]
         init: true
         shm_size: 1gb
-        working_dir: /src/keyring-sso-idp
+        working_dir: /src/lanyard
         environment:
-            E2E_IDP_URL: https://keyring-sso-idp.test
-            E2E_APP_A_URL: https://keyring-sso-app.test
-            E2E_APP_B_URL: https://keyring-sso-app-b.test
-            E2E_SP_PATH: /src/keyring-sso-app
-            E2E_ARTISAN_IDP: node /src/keyring-sso-idp/tests/e2e/compose/artisan.mjs keyring-sso-idp
-            E2E_ARTISAN_SP: node /src/keyring-sso-idp/tests/e2e/compose/artisan.mjs keyring-sso-app
+            E2E_IDP_URL: https://lanyard.test
+            E2E_APP_A_URL: https://test-relying-party.test
+            E2E_APP_B_URL: https://test-relying-party-b.test
+            E2E_SP_PATH: /src/test-relying-party
+            E2E_ARTISAN_IDP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard
+            E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs test-relying-party
         volumes:
-            - idp:/src/keyring-sso-idp
-            - app:/src/keyring-sso-app
+            - idp:/src/lanyard
+            - app:/src/test-relying-party
             - ../../../test-results:/results
 
 volumes:

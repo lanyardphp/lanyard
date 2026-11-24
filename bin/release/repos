@@ -1,0 +1,78 @@
+# shellcheck shell=bash disable=SC2034
+# The one place for what publishing names: the repositories and their push
+# URLs, the exported commits' author and date, the test relying party's folder,
+# the export's name rewrites and what never leaves this machine. Sourced by the
+# scripts beside it (. "$(dirname "$0")/repos"); a different answer is a
+# one-line change here and a rerun. Bash 3.2 (macOS), so no associative arrays.
+# (SC2034: the variables are for the scripts that source this file.)
+
+org=lanyardphp
+monorepo=lanyard
+# packages/<folder>:<split repository>; the Composer names (lanyard/lanyard,
+# lanyard/keyring, ...) are in each package's composer.json.
+splits=(lanyard:lanyard-core keyring:lanyard-keyring laravel:lanyard-laravel directory:lanyard-directory connect:lanyard-connect)
+starter_kit=starter-kit
+example_app=example-app
+
+# Pushes go to this URL, never to a configured remote, and never with a token
+# in it: Git's credential helper (gh auth setup-git) supplies one at push time.
+push_url() { printf 'https://github.com/%s/%s.git\n' "$org" "$1"; }
+
+# Every exported commit has this author and committer and this date, so the
+# same tree always gives the same commit, and splits made later match it.
+author_name='Robert Boes'
+author_email='2871897+RobertBoes@users.noreply.github.com'
+release_date='2026-11-24T12:00:00+0000'
+as_release_author() {
+    GIT_AUTHOR_NAME=$author_name GIT_AUTHOR_EMAIL=$author_email GIT_AUTHOR_DATE=$release_date \
+        GIT_COMMITTER_NAME=$author_name GIT_COMMITTER_EMAIL=$author_email GIT_COMMITTER_DATE=$release_date \
+        "$@"
+}
+
+# The test relying party's folder in the monorepo: never published, never hosted.
+rp_dir=test-relying-party
+
+# The private checkouts' names, rewritten in the export to the monorepo's, in
+# this order, as literal strings (from|to): hosts (keyring-sso-idp.test),
+# container paths (/src/keyring-sso-app) and folders (../keyring-sso-app) alike,
+# so the export's compose, e2e and conformance still agree with each other.
+# The relying party's own files take rp_rewrites first: its path repository
+# and lock point at the connector beside it in the monorepo.
+rp_rewrites=('../keyring-sso-idp/packages/|../packages/')
+rewrites=('keyring-sso-idp|lanyard' "keyring-sso-app|$rp_dir" 'keyring-sso-|lanyard-')
+rewrite_names() { # [--rp] file...
+    local rule rules=("${rewrites[@]}")
+    if [[ ${1-} == --rp ]]; then
+        rules=("${rp_rewrites[@]}" "${rules[@]}")
+        shift
+    fi
+    for rule in "${rules[@]}"; do
+        FROM=${rule%%|*} TO=${rule#*|} perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$@"
+    done
+}
+
+# What stays out of the repositories (paths from the repo root, shell
+# patterns): the run's notes and records and the design notes that cite them,
+# and bin/release/local, this checkout's defaults (where the scripts write).
+# For the relying party, its own .github/: the monorepo's workflows test it.
+deny=(PROGRESS.md 'TRACK-*.md' 'NOTES-*.md' 'docs/progress-archive/*' 'docs/lanyard/*' docs/keyring-example.md bin/release/local)
+rp_deny=('.github/*')
+private_path() { # path from the monorepo's root; matches at any depth too
+    local pattern
+    for pattern in "${deny[@]}" "${rp_deny[@]/#/$rp_dir/}"; do
+        # shellcheck disable=SC2254 # shell patterns, on purpose
+        case $1 in $pattern | */$pattern) return 0 ;; esac
+    done
+    return 1
+}
+
+# The only files in the export that may hold a PEM private key header
+# (bin/release/export refuses any other), each test-only:
+private_keys=(
+    # The browser suite's signal sender: tests/e2e/sso-signals.spec.ts signs
+    # its SETs with it, and only bin/sso-demo trusts its public half
+    # (signal-sender.jwks.json), as the demo IdP's sender demo-sender.example.
+    tests/e2e/fixtures/signal-sender.key
+    # Holds no key: it asserts that stored signing keys never hold a PEM header.
+    tests/Feature/Oidc/SecretsTest.php
+)

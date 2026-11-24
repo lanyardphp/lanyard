@@ -44,8 +44,8 @@ final readonly class SsfDeliveries
     public const string VERIFICATION = 'https://schemas.openid.net/secevent/ssf/event-type/verification';
 
     /**
-     * How old a SET receivers accept (the iat window of connect's receiver
-     * and spike 0.3's), so an older one is cancelled. SigningKeys keeps a
+     * How old a SET receivers accept (the iat window of connect's
+     * receiver), so an older one is cancelled. SigningKeys keeps a
      * retired key this long after PushSecurityEvent's last attempt.
      */
     public const int MAX_AGE_HOURS = 24;

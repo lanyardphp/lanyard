@@ -13,7 +13,7 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * POST {prefix}/revoke (RFC 7009, choice 29): a refresh token takes its
+ * POST {prefix}/revoke (RFC 7009): a refresh token takes its
  * chain and the chain's access tokens, an access token only itself. A
  * token that isn't the client's, or isn't one at all, gets the same 200
  * and changes nothing, so the endpoint can't tell anyone whether a token

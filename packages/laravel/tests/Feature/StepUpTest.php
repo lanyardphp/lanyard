@@ -31,7 +31,7 @@ final class StepUpTest extends TestCase
         $this->assertSame(['aal1'], $this->get(route('lanyard.discovery'))->json('acr_values_supported'));
     }
 
-    /** Robert's answer 3: a voluntary acr_values the host can't reach gets the session's level, said in acr. */
+    /** A voluntary acr_values the host can't reach gets the session's level, said in acr. */
     public function test_acr_values_for_a_level_the_host_lacks_are_answered_at_aal1(): void
     {
         $app = $this->registerApp('app');
@@ -71,7 +71,7 @@ final class StepUpTest extends TestCase
     }
 
     /**
-     * Handoff 3, assumed choice 18: what the session proved meets a minimum
+     * What the session proved meets a minimum
      * for the rest of the session. Keyring would ask again once aal2 idled
      * out (an hour); here only max_age and prompt=login do.
      */

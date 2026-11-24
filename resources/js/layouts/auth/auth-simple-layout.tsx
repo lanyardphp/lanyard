@@ -20,7 +20,7 @@ export default function AuthSimpleLayout({
             <div className="flex w-full max-w-[400px] flex-col gap-6">
                 <Link
                     href={home()}
-                    className="flex items-center gap-2.5 self-center rounded-lg text-[15px] font-medium outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                    className="flex items-center gap-2.5 self-center rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                     <AppLogoMark />
                     {name}

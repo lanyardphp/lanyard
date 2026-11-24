@@ -1,5 +1,19 @@
 # Upgrading
 
+## From phase 5's build (before Lanyard's phase 6)
+
+Nothing to change in an app without a login of its own. What changes:
+
+- **A new unique index**, (`issuer`, `user_id`) in `sso_identities`, in its create migration: nothing of the connector has been released, so build its tables afresh (`php artisan migrate:fresh`). A copy published earlier lacks it; publish again or add it.
+- **Three new routes**, all on by default: `POST auth/link/{provider?}` (`oidc.link`) and `DELETE auth/link/{provider?}` (`oidc.unlink`), both `auth` and `password.confirm` (`routes.link_middleware`), which redirects to the app's `password.confirm` route, and `POST auth/email` (`oidc.email`, `guest`) (README, "Linking accounts" and "SSO required per email domain"). A published `routes` array lacks them and gets their defaults; set `routes.link` or `routes.email` to `false` to leave them out. An app without a `password.confirm` route sets `routes.link_middleware` to middleware of its own.
+- **Automatic linking** (`link_by_verified_email`) needs the user's model to implement `MustVerifyEmail` and the address verified, and the provider's `scopes` to ask for `email`.
+- **Signing out a session the connector didn't sign in** (one of the app's own login, without `SsoSessions::remember()`) now only signs out here. Before, it was sent on to the provider's end-session endpoint without an `id_token_hint`.
+- **The `eloquent` and `database` user providers come wrapped** (`SsoDomainsUserProvider`, the password path closed for SSO domains), forwarding every other method to Laravel's provider: code that checks `Auth::getProvider() instanceof EloquentUserProvider` no longer matches, and an app that registers its own `eloquent` or `database` driver replaces the wrapper (its guard keeps the `Validated` check, Fortify's two-factor login doesn't).
+- **Laravel's password brokers come wrapped** (`SsoDomainsPasswordBroker`, resets closed for SSO domains), forwarding every other method to Laravel's broker: code that type-hints `Illuminate\Auth\Passwords\PasswordBroker` rather than the contract gets the wrapper and fails, and an app that binds `auth.password` itself has it replaced by the connector's manager.
+- **Registration calls `SsoDomains::assertMayUsePassword()`**, which now also takes an email address, in an app with SSO domains and a registration of its own (README, "SSO required per email domain").
+- **New config keys**, each with its default when a published config lacks it: `routes.names`, `routes.link_middleware` (`password.confirm`), `domains` (none), `users.email_column` (`email`) and each provider's `link_by_verified_email` (`false`).
+- **New requirements:** `illuminate/auth` and `illuminate/validation` (the password check for SSO domains), which every Laravel app has; `symfony/polyfill-intl-idn` and `symfony/polyfill-intl-normalizer` (matching domains), which use `ext-intl` where it's installed.
+
 ## From phase 4's build (Lanyard's phase 5)
 
 Still unreleased and deployed nowhere, so build the connector's tables afresh (`php artisan migrate:fresh`). Nothing else to change unless you use what's new (README, "Security events" and "MCP servers"):
@@ -8,6 +22,8 @@ Still unreleased and deployed nowhere, so build the connector's tables afresh (`
 - **A new route**, `POST api/ssf/events` (`oidc.ssf-events`), outside every middleware group, on by default: it acts only on SETs signed with keys from a configured provider's SSF configuration. Its path is `routes.ssf_events`; a published `routes` array lacks it and the connector reads it with its default, so add it to change the path, or set it to `false` to leave the route out.
 - **Config keys**: `signals.credential_change` (`revoked`) and `agents.resource` (`OIDC_MCP_RESOURCE`, null), each filled in from the package's file when a published config lacks it.
 - **For code that calls them**: `SsoSessions::end()` takes `(Provider $provider, ?string $sub, ?string $sid, int $before)`, where it took a logout token's claims; `RequireRecentVerification`'s constructor takes `SsoSessions` too.
+
+## From phase 3's build (before Lanyard's phase 4)
 
 Nothing to change in most apps. Two things change:
 

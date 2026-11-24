@@ -72,6 +72,7 @@ final class SenderKeysTest extends TestCase
 
     public function test_an_unknown_kid_fetches_the_jwks_again_at_most_once_a_minute_per_sender(): void
     {
+        $this->freezeTime();
         $this->published = ['keys' => [self::jwk('rsa', 'one')]];
         $sender = $this->atUri();
         $keys = app(SenderKeys::class);
