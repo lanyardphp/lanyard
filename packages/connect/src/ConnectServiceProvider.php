@@ -4,8 +4,6 @@ namespace Lanyard\Connect;
 
 use Carbon\FactoryImmutable;
 use Illuminate\Auth\AuthManager;
-use Illuminate\Auth\DatabaseUserProvider;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Validated;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Passwords\PasswordBrokerManager;
@@ -123,19 +121,24 @@ class ConnectServiceProvider extends PackageServiceProvider
     }
 
     /**
-     * Laravel's eloquent and database user providers, each wrapped so every
-     * password check through it refuses a user at an SSO domain, also one
-     * that skips the guard (Fortify's two-factor login). Each is made from
-     * the container the guard asks, which under Octane is the request's copy.
+     * Laravel's eloquent and database user providers, each subclassed so
+     * every password check through it refuses a user at an SSO domain, also
+     * one that skips the guard (Fortify's two-factor login), while it stays
+     * an EloquentUserProvider or DatabaseUserProvider to code that asks.
+     * Each is made from the container the guard asks, which under Octane is
+     * the request's copy.
      */
     private function closePasswordPathInUserProviders(AuthManager $auth): void
     {
-        $auth->provider('eloquent', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
-            new EloquentUserProvider($app->make(Hasher::class), $config['model']),
+        $auth->provider('eloquent', static fn (Container $app, array $config) => new SsoDomainsEloquentUserProvider(
+            $app->make(Hasher::class),
+            $config['model'],
             $app->make(SsoDomains::class),
         ));
-        $auth->provider('database', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
-            new DatabaseUserProvider($app->make(ConnectionResolverInterface::class)->connection($config['connection'] ?? null), $app->make(Hasher::class), $config['table']),
+        $auth->provider('database', static fn (Container $app, array $config) => new SsoDomainsDatabaseUserProvider(
+            $app->make(ConnectionResolverInterface::class)->connection($config['connection'] ?? null),
+            $app->make(Hasher::class),
+            $config['table'],
             $app->make(SsoDomains::class),
         ));
     }

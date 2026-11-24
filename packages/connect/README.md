@@ -149,7 +149,7 @@ What the app does on each password path:
 
 | Password path | What the app does |
 |---|---|
-| Login through `Auth::attempt()`, Breeze or Fortify (two-factor on or off) | nothing: the connector wraps the user providers |
+| Login through `Auth::attempt()`, Breeze or Fortify (two-factor on or off) | nothing: the connector replaces the user providers with subclasses of its own |
 | `Fortify::authenticateUsing()`, or any login that checks the password itself | `assertMayUsePassword($user)` once the password is right |
 | A reset through a password broker (Breeze's and Fortify's routes) | nothing: the connector wraps the brokers |
 | A reset that saves the password itself | `assertMayUsePassword($user)` before it saves |
@@ -172,7 +172,7 @@ In detail:
   ```
 
 - **The provider has to vouch for the domain.** A sign in started for a domain only comes back with an email the provider verified (`email_verified` `true`) at that domain, so a provider that signs in people of many domains can't hand back someone else. A sign in or link whose email is at a domain of another provider is refused, and so is one that resolves, through an earlier link, to a user whose stored email is at another provider's domain, whatever email the token carries, or none.
-- **The password path is closed.** A user whose stored email is at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge, and only once the password is right, so a wrong one still reads as wrong. The connector wraps Laravel's `eloquent` and `database` user providers, so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
+- **The password path is closed.** A user whose stored email is at a configured domain is refused with a validation error on the email field ("company.com accounts sign in with single sign-on."), before they're signed in or sent to a two-factor challenge, and only once the password is right, so a wrong one still reads as wrong. The connector replaces Laravel's `eloquent` and `database` user providers with subclasses of its own (still an `EloquentUserProvider` or `DatabaseUserProvider` to code that asks), so every password check through them refuses (`Auth::attempt()`, `validate()`, `once()`, HTTP basic, and Fortify's own login, two-factor on or off), and listens for `Illuminate\Auth\Events\Validated` for a guard on a provider driver of the app's own. Breeze and Fortify need no change. A login that checks the password itself, as in `Fortify::authenticateUsing()`, calls `Lanyard\Connect\SsoDomains::assertMayUsePassword($user)` with the user it found:
 
   ```php
   Fortify::authenticateUsing(function (Request $request) {

@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Lanyard\Connect\SsoDomainsEloquentUserProvider;
 use Lanyard\Connect\SsoDomainsPasswordBroker;
-use Lanyard\Connect\SsoDomainsUserProvider;
 use Tests\FakeIdp;
 use Tests\WithLocalLogin;
 
@@ -137,7 +137,7 @@ it('lets them disconnect it, after which that company account signs in as someon
 });
 
 it('closes the password path where lanyard/connect says a host must: its user provider and password broker in place, and registration asking first', function () {
-    expect(Auth::guard('web')->getProvider())->toBeInstanceOf(SsoDomainsUserProvider::class)
+    expect(Auth::guard('web')->getProvider())->toBeInstanceOf(SsoDomainsEloquentUserProvider::class)
         ->and(Password::broker())->toBeInstanceOf(SsoDomainsPasswordBroker::class);
 
     // The app has no Fortify::authenticateUsing(). Registration asks before it validates anything else.
