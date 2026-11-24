@@ -3,7 +3,9 @@
 namespace Lanyard\Connect\Tests\Feature;
 
 use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Lanyard\Connect\Directory;
 use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\OidcClients;
 use Lanyard\Connect\ProviderUnavailable;
@@ -16,10 +18,11 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * No answer from the provider is read past OidcClient::MAX_BYTES or
- * inflated (ASVS 15.3.2): a hostile provider can't send a gzip bomb as
- * discovery, its keys, a token or userinfo answer. On a real port of this
- * machine, as fakes never reach curl.
+ * No answer from the provider is read past OidcClient::MAX_BYTES (its
+ * directory's past API_MAX_BYTES) or inflated (ASVS 15.3.2), whether or not
+ * its size is announced: a hostile provider can't send a gzip bomb as
+ * discovery, its keys, a token, userinfo or directory answer. On a real
+ * port of this machine, as fakes never reach curl.
  */
 class AnswerSizeTest extends TestCase
 {
@@ -114,6 +117,56 @@ class AnswerSizeTest extends TestCase
     }
 
     #[Test]
+    public function a_discovery_document_over_the_limit_whose_size_isnt_announced_isnt_read(): void
+    {
+        [$server, $port] = $this->answeringOnce(self::chunkedAnswer((string) json_encode([
+            'issuer' => 'http://127.0.0.1',
+            'padding' => str_repeat('x', OidcClient::MAX_BYTES),
+        ])));
+        config(['lanyard-connect.providers.default' => ['issuer' => "http://127.0.0.1:{$port}", 'client_id' => 'a', 'client_secret' => 's']]);
+
+        try {
+            app(OidcClients::class)->for()->discovery();
+            $this->fail('A discovery document over the limit was read');
+        } catch (ProviderUnreachable) {
+            // curl stopped reading it.
+        } finally {
+            proc_close($server);
+        }
+
+        $this->assertSame([], $this->sizes, 'The answer was read');
+    }
+
+    #[Test]
+    public function a_compressed_directory_answer_is_never_inflated(): void
+    {
+        $this->assertNeverInflated(function (string $listener) {
+            $this->directoryAt($listener);
+
+            $this->assertSame([], app(Directory::class)->people(['sub-bob']), 'It isn\'t JSON as sent, so it names nobody.');
+        });
+    }
+
+    #[Test]
+    public function a_directory_answer_over_its_limit_isnt_read(): void
+    {
+        $people = array_fill(0, intdiv(OidcClient::API_MAX_BYTES, 64) + 1, ['sub' => 'sub-bob', 'name' => str_repeat('x', 40)]);
+        [$server, $port] = $this->answeringOnce(self::chunkedAnswer((string) json_encode(['data' => $people])));
+        $this->directoryAt("http://127.0.0.1:{$port}");
+
+        try {
+            app(Directory::class)->people(['sub-bob']);
+            $this->fail('A directory answer over the limit was read');
+        } catch (ConnectionException) {
+            // curl stopped reading it.
+        } finally {
+            proc_close($server);
+        }
+
+        $this->assertSame([], $this->sizes, 'The answer was read');
+    }
+
+    #[Test]
     public function a_token_answer_over_the_limit_isnt_read(): void
     {
         $idp = new FakeIdp;
@@ -184,5 +237,25 @@ class AnswerSizeTest extends TestCase
     private static function rawAnswer(string $body, string $headers = ''): string
     {
         return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{$headers}Content-Length: ".strlen($body)."\r\nConnection: close\r\n\r\n{$body}";
+    }
+
+    /** As rawAnswer(), with no Content-Length: the body comes in 1 KB chunks, so its size is never announced. */
+    private static function chunkedAnswer(string $body): string
+    {
+        $chunks = implode('', array_map(fn (string $chunk) => dechex(strlen($chunk))."\r\n{$chunk}\r\n", str_split($body, 1024)));
+
+        return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{$chunks}0\r\n\r\n";
+    }
+
+    /**
+     * A Lanyard provider whose directory API is at this base URL, as its
+     * issuer: discovery and its client token are faked, and fetched already,
+     * so the only answer from the real port is the directory's.
+     */
+    private function directoryAt(string $issuer): void
+    {
+        new FakeIdp(issuer: $issuer, config: ['profile' => 'lanyard', 'directory' => ['path' => '/api/people', 'cache_ttl' => 60]]);
+        app(OidcClients::class)->for()->clientToken();
+        $this->sizes = [];
     }
 }

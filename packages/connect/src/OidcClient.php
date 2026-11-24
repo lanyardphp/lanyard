@@ -31,7 +31,8 @@ use Throwable;
  * every token the provider signs (RS256 only, whatever the profile).
  * Endpoints come from the provider's discovery document, https outside
  * local and testing as the issuer is, no call follows a redirect, and no
- * answer is read past MAX_BYTES or inflated.
+ * answer is read past MAX_BYTES (the directory API's past API_MAX_BYTES)
+ * or inflated.
  * Built by OidcClients.
  */
 class OidcClient
@@ -50,9 +51,12 @@ class OidcClient
     /**
      * The most of an answer read from the provider (discovery, the SSF
      * configuration, its keys, the token, userinfo and introspection
-     * endpoints), in bytes as sent; the directory API's isn't capped.
+     * endpoints), in bytes as sent; the directory API's has API_MAX_BYTES.
      */
     public const int MAX_BYTES = 65536;
+
+    /** The most of an answer read from the provider's API (the directory), in bytes as sent: a lookup's people. */
+    public const int API_MAX_BYTES = 2097152;
 
     /** How long a started sign in may take before its state is refused. */
     public const int FLOW_TTL = 600;
@@ -545,13 +549,14 @@ class OidcClient
 
     /**
      * A call to the provider's API as this client (client credentials). A
-     * token the provider no longer takes is replaced once.
+     * token the provider no longer takes is replaced once. Its answer is
+     * read at most API_MAX_BYTES as sent, as capped() reads the others'.
      *
      * @param  array<string, mixed>  $data  query for GET, JSON body otherwise
      */
     public function callApi(string $method, string $path, array $data = []): Response
     {
-        $send = fn () => $this->http()->timeout(10)->withToken($this->clientToken())
+        $send = fn () => $this->capped(self::API_MAX_BYTES)->timeout(10)->withToken($this->clientToken())
             ->send($method, rtrim($this->provider->issuer, '/').$path, [$method === 'GET' ? 'query' : 'json' => $data]);
 
         $response = $send();
@@ -821,28 +826,23 @@ class OidcClient
     }
 
     /**
-     * A call to the provider whose answer is read at most MAX_BYTES, as
+     * A call to the provider whose answer is read at most $maxBytes, as
      * core's MetadataDocuments and SenderKeys read theirs: curl stops once
-     * the answer announces or reaches more (Guzzle aborts when the progress
-     * callback answers true), so it's a failed connection and the provider
-     * can't be reached. Counted as sent and never inflated, so a small
-     * compressed answer can't grow past it: asked for as it is (identity),
-     * and one compressed anyway isn't JSON as sent, so it's refused.
+     * the answer announces or reaches more (CappedAnswer), so it's a failed
+     * connection and the provider can't be reached. Counted as sent and
+     * never inflated, so a small compressed answer can't grow past it: asked
+     * for as it is (identity), and one compressed anyway isn't JSON as sent,
+     * so it's refused. One request per call: the cap holds that answer.
      */
-    private function capped(): PendingRequest
+    private function capped(int $maxBytes = self::MAX_BYTES): PendingRequest
     {
-        $tooBig = false;
+        $cap = new CappedAnswer($maxBytes, function () use ($maxBytes): void {
+            $this->log->warning("The identity provider's answer is over {$maxBytes} bytes, so it isn't read.", ['provider' => $this->provider->name]);
+        });
 
         return $this->http()
             ->withHeaders(['Accept-Encoding' => 'identity'])
-            ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
-                if (! $tooBig && ($expected > self::MAX_BYTES || $received > self::MAX_BYTES)) {
-                    $tooBig = true;
-                    $this->log->warning('The identity provider\'s answer is over '.self::MAX_BYTES.' bytes, so it isn\'t read.', ['provider' => $this->provider->name]);
-                }
-
-                return $tooBig;
-            }]);
+            ->withOptions($cap->options());
     }
 
     /**
