@@ -3,7 +3,11 @@
 namespace Lanyard\Laravel\Tests\Feature;
 
 use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Auth;
 use Lanyard\Contracts\HostSessions;
+use Lanyard\Laravel\Http\Middleware\TrackHostSession;
+use Lanyard\Laravel\Tests\Fixtures\BreezeAuth;
 use Lanyard\Laravel\Tests\Fixtures\User;
 use Lanyard\Laravel\Tests\SignsIn;
 use Lanyard\Laravel\Tests\TestCase;
@@ -23,6 +27,28 @@ final class HostSessionsTest extends TestCase
         parent::setUp();
 
         $this->freezeSecond();
+    }
+
+    /**
+     * A host's way to change the guard's user without a sign in, as an
+     * impersonation package's quiet login does (no Login event), and its
+     * confirm on a route outside the web group.
+     *
+     * @param  Router  $router
+     */
+    protected function defineWebRoutes($router): void
+    {
+        parent::defineWebRoutes($router);
+
+        $router->post('/switch-to/{id}', function (string $id) {
+            $guard = Auth::guard('web');
+            $user = User::query()->findOrFail($id);
+            session()->put($guard->getName(), $user->getAuthIdentifier());
+            $guard->setUser($user);
+
+            return 'switched';
+        })->middleware('auth');
+        $router->post('/confirm-password-outside-the-group', [BreezeAuth::class, 'confirmPassword'])->middleware('auth')->withoutMiddleware(TrackHostSession::class);
     }
 
     public function test_signing_in_starts_a_session_with_the_password_proved_then(): void
@@ -152,6 +178,59 @@ final class HostSessionsTest extends TestCase
         $this->assertNull($this->hostSession()->ended_at);
     }
 
+    public function test_a_password_confirmed_while_the_session_is_someone_elses_never_counts_for_its_owner(): void
+    {
+        $app = $this->registerApp('app');
+        $ada = User::fixture('Ada');
+        $mallory = User::fixture('Mallory');
+        $remembered = $this->signIn($ada, remember: true)->getCookie($recaller = $this->app['auth']->guard('web')->getRecallerName());
+        $this->assertNotNull($remembered);
+        $this->inBrowser('the same one, later');
+        $this->withCookie($recaller, (string) $remembered->getValue())->get('/dashboard')->assertOk();
+        $this->travel(5)->minutes();
+
+        $this->switchTo($mallory);
+        $this->post('/confirm-password', ['password' => 'password'])->assertSessionHasNoErrors();
+        $this->get('/dashboard')->assertOk();
+        $this->switchTo($ada);
+
+        $this->get($this->authorizeUrl($app))->assertRedirect(route('password.confirm'));
+        $this->assertNull($this->hostSession()->password_verified_at);
+    }
+
+    public function test_a_password_confirmed_while_the_session_is_someone_elses_doesnt_meet_prompt_login(): void
+    {
+        $app = $this->registerApp('app');
+        $ada = User::fixture('Ada');
+        $this->signIn($ada);
+        $signedInAt = now()->getTimestamp();
+        $this->travel(30)->minutes();
+
+        $this->switchTo(User::fixture('Mallory'));
+        $this->post('/confirm-password', ['password' => 'password'])->assertSessionHasNoErrors();
+        $this->switchTo($ada);
+
+        $this->get($this->authorizeUrl($app).'&prompt=login')->assertRedirect(route('password.confirm'));
+        $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+    }
+
+    /** Confirmed where the middleware doesn't look, then switched back in a request it does: seen before the switch, so counted for nobody. */
+    public function test_a_password_confirmed_outside_the_group_while_the_session_is_someone_elses_never_counts_for_its_owner(): void
+    {
+        $app = $this->registerApp('app');
+        $ada = User::fixture('Ada');
+        $this->signIn($ada);
+        $signedInAt = now()->getTimestamp();
+        $this->travel(30)->minutes();
+
+        $this->switchTo(User::fixture('Mallory'));
+        $this->post('/confirm-password-outside-the-group', ['password' => 'password'])->assertSessionHasNoErrors();
+        $this->switchTo($ada);
+
+        $this->get($this->authorizeUrl($app).'&max_age=60')->assertRedirect(route('password.confirm'));
+        $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+    }
+
     public function test_a_new_sign_in_in_the_same_browser_ends_the_session_it_had(): void
     {
         $app = $this->registerApp('app');
@@ -181,5 +260,11 @@ final class HostSessionsTest extends TestCase
         $this->get($this->authorizeUrl($app))->assertRedirect('/login');
         $this->assertGuest();
         $this->assertNull(session('lanyard_laravel.handle'));
+    }
+
+    private function switchTo(User $user): void
+    {
+        $this->post('/switch-to/'.$user->getKey())->assertOk();
+        $this->app['auth']->forgetGuards();
     }
 }

@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  * host doesn't use Laravel's auth.session, so the host and Lanyard agree on
  * who is signed in. A browser whose session is someone else's (the guard's
  * user changed without a sign in) is left alone, and Lanyard treats it as
- * no session. After the request, a password the host confirmed in it counts
+ * no session, and a password confirmed there counts for nobody. After the request, a password the host confirmed in it counts
  * from then (LaravelSessions::handled()).
  */
 final readonly class TrackHostSession
@@ -66,8 +66,12 @@ final readonly class TrackHostSession
             return;
         }
 
+        // A password confirmed since the last request, outside the group,
+        // while the session is someone else's counts for nobody.
         if ($hostSession->isOf($user)) {
             $this->sessions->seen($session, $hostSession);
+        } else {
+            $this->sessions->notCounted($session);
         }
     }
 }

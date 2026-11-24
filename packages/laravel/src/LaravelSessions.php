@@ -223,17 +223,36 @@ final readonly class LaravelSessions implements HostSessions
      * whenever the browser next comes back, and the Laravel session the
      * response saves holds it as seen, so a copy of that session sent again
      * brings nothing new. What stood in for the password stands in for a
-     * confirmation made by now and no later one.
+     * confirmation made by now and no later one. A confirmation made while
+     * the browser's session isn't the guard's user's counts for nobody
+     * (notCounted()), so it can't be credited to the session's owner once
+     * they're the guard's user again.
      */
     public function handled(Session $session): void
     {
-        $hostSession = $this->confirmationIsNew($session) ? $this->liveIn($session) : null;
+        if ($this->confirmationIsNew($session)) {
+            $hostSession = $this->liveIn($session);
 
-        if ($hostSession !== null) {
-            $this->seen($session, $hostSession);
+            if ($hostSession !== null) {
+                $this->seen($session, $hostSession);
+            } else {
+                $this->notCounted($session);
+            }
         }
 
         $session->forget(self::CONFIRMED_WITHOUT_PASSWORD);
+    }
+
+    /**
+     * A password confirmed while this browser's session isn't the guard's
+     * user's (the user changed without a sign in) is seen without counting,
+     * now or later: it was someone else's password.
+     */
+    public function notCounted(Session $session): void
+    {
+        if ($this->confirmationIsNew($session)) {
+            $session->put(self::CONFIRMATION_SEEN, $session->get('auth.password_confirmed_at'));
+        }
     }
 
     /**
