@@ -99,8 +99,12 @@ final readonly class Assignments
     public function assignGroup(Client $client, string $group, DateTimeInterface|string|null $expires, ?string $actorId): void
     {
         $group = $this->groups->named($group);
+        $expiresAt = $this->expiries->parse($expires);
 
-        $this->assignGroupTo($client, $group, $this->expiries->parse($expires), $actorId);
+        $this->db->transaction(function () use ($client, $group, $expiresAt, $actorId) {
+            $this->removals->lockFirst($client);
+            $this->assignGroupTo($client, $group, $expiresAt, $actorId);
+        });
     }
 
     /**
@@ -217,8 +221,18 @@ final readonly class Assignments
         $this->changed(AccessChanged::CLIENT_ACCESS_SET, null, $actorId, ['client_id' => $client->id, 'access' => $access->value]);
     }
 
+    /**
+     * Inside a transaction that has locked the client: the group is locked
+     * shared after it, so a removal of a member or of the group under way
+     * (Groups::withClientsLocked(), which locks the clients and then the
+     * group) commits first, and the member it took out gets nothing here.
+     * Unlocked, the assignment could commit after the removal read the
+     * group's clients, and a sign in there before the removal commits would
+     * be missed by it.
+     */
     private function assignGroupTo(Client $client, Group $group, ?CarbonImmutable $expiresAt, ?string $actorId): void
     {
+        Group::query()->whereKey($group->id)->sharedLock()->first();
         $this->assign($client, ['group_id' => $group->id], $expiresAt);
         $this->changed(AccessChanged::ASSIGNED, null, $actorId, ['client_id' => $client->id, 'group_id' => $group->id, 'group' => $group->name, 'expires_at' => $expiresAt?->toIso8601ZuluString()]);
     }

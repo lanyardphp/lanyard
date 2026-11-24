@@ -243,6 +243,28 @@ final class RemovalTest extends TestCase
     }
 
     /**
+     * Assigning a group locks the client and then the group, the order a
+     * removal of a member takes them in (clients, then group, then what it
+     * reads): an assignment can't commit after the removal read the group's
+     * clients and leave a sign in there it doesn't see.
+     */
+    public function test_assigning_a_group_and_removing_a_member_lock_the_clients_then_the_group(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $outside = DB::transactionLevel();
+        $inside = fn (array $queries) => array_values(array_map(fn (array $query) => str_replace(['"', '`'], '', $query['sql']), array_filter($queries, fn (array $query) => $query['level'] > $outside)));
+
+        $assigning = $inside($this->queriesDuring(fn () => $this->assignGroup('staff', $this->appA)));
+        $this->assertStringStartsWith('select * from lanyard_clients where id in (', $assigning[0]);
+        $this->assertStringStartsWith('select * from lanyard_groups where', $assigning[1]);
+        $this->assertStringStartsWith('insert into lanyard_client_assignments', $assigning[2]);
+
+        $removing = $inside($this->queriesDuring(fn () => app(Members::class)->remove('staff', $ada->email, null)));
+        $this->assertStringStartsWith('select * from lanyard_clients where id in (', $removing[0]);
+        $this->assertStringStartsWith('select * from lanyard_groups where', $removing[1]);
+    }
+
+    /**
      * A client assigned to the group after the read before the transaction
      * (here, as the locks are taken) is locked too: the transaction begins
      * again with it, so its snapshot still comes after every lock.

@@ -118,7 +118,8 @@ final readonly class Groups
 
     /**
      * The change, in a transaction that locks the clients the group is
-     * assigned to before it reads anything (Removals::lockFirst()), given
+     * assigned to before it reads anything (Removals::lockFirst()), then the
+     * group, which an assignment of the group waits for (Assignments), given
      * those clients read again under the locks. They're found before the
      * transaction; when another was assigned to the group in between, the
      * transaction begins again with it, up to three times in all, and after
@@ -138,6 +139,10 @@ final readonly class Groups
             $missed = null;
             $result = $this->db->transaction(function () use ($group, $change, $clients, $attempt, &$missed) {
                 $this->removals->lockFirst(...$clients);
+                // Then the group, after its clients, the order an assignment
+                // of it takes the two (Assignments): none can commit after
+                // the read below until this does.
+                Group::query()->whereKey($group->id)->lockForUpdate()->first();
                 $locked = $this->clientsOf($group);
 
                 if ($attempt < self::LOCKING_ATTEMPTS && array_diff($locked->modelKeys(), $clients->modelKeys()) !== []) {
