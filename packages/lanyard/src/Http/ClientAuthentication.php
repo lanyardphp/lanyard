@@ -34,7 +34,7 @@ final readonly class ClientAuthentication
     public function authenticate(Request $request): Client
     {
         [$id, $secret] = $this->credentials($request);
-        $client = $id === null ? null : $this->clients->findFor($request->ip(), $id);
+        $client = $id === null ? null : $this->clients->findFor($request, $id);
 
         if ($client === null || ! $this->proves($client, $secret)) {
             throw OAuthServerException::invalidClient(Psr7::request($request));

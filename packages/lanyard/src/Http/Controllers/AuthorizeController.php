@@ -111,7 +111,7 @@ final readonly class AuthorizeController
             return $this->responses->json(['error' => 'invalid_request', 'error_description' => 'redirect_uri is required.'], 400);
         }
 
-        $client = $this->clients->findFor($request->ip(), $authRequest->getClient()->getIdentifier()) ?? throw (new ModelNotFoundException)->setModel(Client::class);
+        $client = $this->clients->findFor($request, $authRequest->getClient()->getIdentifier()) ?? throw (new ModelNotFoundException)->setModel(Client::class);
         $resource = $this->resource($request, $authRequest, $client);
         $levels = AcrLevels::of($this->assurance);
         $oidc = $this->authenticationRequests->read($request, $authRequest, $client, $levels, forResource: $resource !== null);

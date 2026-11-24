@@ -6,6 +6,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -53,7 +54,7 @@ class Clients
      */
     public function find(string $id): ?Client
     {
-        return $this->resolve($id, counted: false);
+        return $this->resolve($id, withinLimit: fn () => true);
     }
 
     /**
@@ -61,23 +62,21 @@ class Clients
      * finds it, except that a metadata document it makes the IdP fetch
      * counts against its address (MetadataDocumentFetches), and past that
      * limit nothing is fetched: null, as for a fetch that fails.
-     *
-     * @param  string|null  $ip  the request's address (Request::ip())
      */
-    public function findFor(?string $ip, string $id): ?Client
+    public function findFor(Request $request, string $id): ?Client
     {
-        return $this->resolve($id, counted: true, ip: $ip);
+        return $this->resolve($id, withinLimit: fn () => $this->fetches->take($request->ip()));
     }
 
     /**
-     * @param  bool  $counted  whether a fetch counts against $ip (findFor())
+     * @param  callable(): bool  $withinLimit  asked just before a metadata document would be fetched: whether the fetch is within the caller's limit, counting it (findFor()), or always (find())
      */
-    private function resolve(string $id, bool $counted, ?string $ip = null): ?Client
+    private function resolve(string $id, callable $withinLimit): ?Client
     {
         $client = Client::query()->whereKey($id)->first();
 
         if ($client === null || $client->metadata_document) {
-            return $this->fromMetadataDocument($id, $client, $counted, $ip);
+            return $this->fromMetadataDocument($id, $client, $withinLimit);
         }
 
         return $client->revoked ? null : $client;
@@ -350,11 +349,13 @@ class Clients
      * (grantRefreshTokens(), so dropping it revokes them; no operator sets
      * either). Null while the feature is off or its host isn't allowed, once it
      * is revoked, when the fetch fails, which the next call tries again, and
-     * when the address it's counted against is over its limit (findFor()). An
-     * ID that matches a stored one only without regard to case (MySQL's
-     * collation) isn't that client.
+     * when the fetch isn't within the caller's limit (the address findFor()
+     * counts it against is over). An ID that matches a stored one only
+     * without regard to case (MySQL's collation) isn't that client.
+     *
+     * @param  callable(): bool  $withinLimit  see resolve()
      */
-    private function fromMetadataDocument(string $id, ?Client $stored, bool $counted, ?string $ip): ?Client
+    private function fromMetadataDocument(string $id, ?Client $stored, callable $withinLimit): ?Client
     {
         if (! $this->mayFetch($id, $stored)) {
             return null;
@@ -364,7 +365,7 @@ class Clients
             return $stored;
         }
 
-        if ($counted && ! $this->fetches->take($ip)) {
+        if (! $withinLimit()) {
             return null;
         }
 
