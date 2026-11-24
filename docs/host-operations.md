@@ -32,7 +32,7 @@ Three are expression indexes, raw SQL in the migrations (SQLite, PostgreSQL and 
 
 **Foreign keys.** Every `client_id` but `security_events`' (which has none, so an event outlives its client) points at `clients` and cascades on delete (codes, access and refresh tokens, session clients, grants, assignments, access requests, claim groups, signal senders, deliveries, streams, resources, consents), so a deleted client leaves nothing that still works. `session_clients` cascades from `sessions` and from `security_events`, `event_deliveries` from `security_events` and `session_clients`, and `group_members`, `client_assignments` and `client_claim_groups` from `groups`. Nothing points at the host's `users` table (user IDs are kept as strings).
 
-**The adapters and the connector.** `lanyard/laravel` (`lanyard-laravel.run_migrations`, `--tag=lanyard-laravel-migrations`) keys `lanyard_host_sessions` by `handle_hash`, its primary key. `lanyard/connect` (`lanyard-connect.run_migrations`, `--tag=lanyard-connect-migrations`) keeps `sso_sessions.session_id` and `sso_identities (issuer, sub)` unique.
+**The adapters and the connector.** `lanyard/laravel` (`lanyard-laravel.run_migrations`, `--tag=lanyard-laravel-migrations`) keys `lanyard_host_sessions` by `handle_hash`, its primary key. `lanyard/connect` (`lanyard-connect.run_migrations`, `--tag=lanyard-connect-migrations`) keeps `sso_sessions.session_id`, `sso_identities (issuer, sub)` and `sso_identities (issuer, user_id)` unique.
 
 ## Rotating `LANYARD_SECRETS`
 
