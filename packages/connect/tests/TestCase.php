@@ -131,7 +131,8 @@ abstract class TestCase extends Testbench
             'id_token' => $idp->idToken(['nonce' => $query['nonce'], ...$claims]),
         ];
 
-        return $this->get('/auth/callback?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => $idp->issuer, ...$response]));
+        // At the redirect URI the request named, as the provider sends it.
+        return $this->get($query['redirect_uri'].'?'.http_build_query(['code' => 'the-code', 'state' => $query['state'], 'iss' => $idp->issuer, ...$response]));
     }
 
     /**

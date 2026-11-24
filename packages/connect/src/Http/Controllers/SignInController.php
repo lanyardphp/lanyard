@@ -40,8 +40,10 @@ class SignInController
     /** Send the browser to the provider to sign in. */
     public function redirect(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             intended: $this->safeIntended($request->session()->pull('url.intended')),
         ));
     }
@@ -128,19 +130,36 @@ class SignInController
 
         $loginHint = $this->text($request, 'login_hint');
 
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             $loginHint === '' ? [] : ['login_hint' => $loginHint],
             intended: $target,
         ));
     }
 
-    public function callback(Request $request, OidcClients $clients, LoggerInterface $log): RedirectResponse
+    /**
+     * The provider's answer, at its own redirect URI (OidcClients::callbackUrl()).
+     * One that lands on another provider's is refused before anything else:
+     * the flow's provider could have sent the browser on to that one, and
+     * would be handed its code (a mix-up, OAuth 2.0 Security BCP 4.4), which
+     * iss only catches when the provider sends it.
+     */
+    public function callback(Request $request, OidcClients $clients, LoggerInterface $log, ?string $provider = null): RedirectResponse
     {
         $flow = $clients->takeFlow($request->session(), $this->text($request, 'state'));
 
         if ($flow === null) {
             return $this->redirector->to($this->home())->with('error', 'That sign in link expired or was not started here. Try again.');
+        }
+
+        $provider ??= $this->providers->defaultName();
+
+        if ($flow['provider'] !== $provider) {
+            $log->warning('Refused an authorization response at another provider\'s redirect URI.', ['provider' => $flow['provider'], 'redirect_uri_of' => $provider]);
+
+            return $this->refuse($request, 'Sign in failed: the answer did not come from the identity provider.');
         }
 
         $oidc = $clients->for($flow['provider']);

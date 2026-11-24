@@ -99,7 +99,10 @@ return [
         // GET, named oidc.initiate-login; a POST is sent on as that GET by a
         // 303, outside these middleware (no session, no CSRF check).
         'initiate_login' => 'auth/initiate-login',
-        'callback' => 'auth/callback',                           // GET, named oidc.callback
+        // The default provider's redirect URI; each other provider's is
+        // this path and its name (auth/callback/other). Register each one
+        // at its provider. GET, named oidc.callback.
+        'callback' => 'auth/callback',
         'sign_out' => 'logout',                                  // POST, named logout
         // A signed-in user connects their SSO identity to their account here,
         // and disconnects it: form buttons the app shows (README, "Linking

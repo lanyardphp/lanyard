@@ -14,6 +14,11 @@ Nothing to change in an app without a login of its own. What changes:
 - **New config keys**, each with its default when a published config lacks it: `routes.names`, `routes.link_middleware` (`password.confirm`), `domains` (none), `users.email_column` (`email`) and each provider's `link_by_verified_email` (`false`).
 - **New requirements:** `illuminate/auth` and `illuminate/validation` (the password check for SSO domains), which every Laravel app has; `symfony/polyfill-intl-idn` and `symfony/polyfill-intl-normalizer` (matching domains), which use `ext-intl` where it's installed.
 
+## Since phase 5's build
+
+- **Each provider has its own redirect URI.** The callback route is `GET auth/callback/{provider?}` (still `oidc.callback`, its path still `routes.callback`), and every sign in, initiated login and step-up sends a provider its own: the default provider (`lanyard-connect.default`) keeps `auth/callback`, every other one gets `auth/callback/{name}`, its key under `providers`. A callback whose path names another provider than the one the sign in went to is refused before its code goes anywhere, so a provider that sends no `iss` (RFC 9207) can no longer have its code taken by another configured provider that forwarded the sign in to it (a mix-up). An app with one provider changes nothing. An app with more registers `https://your-app/auth/callback/{name}` as the redirect URI at each provider other than the default one, and **removes `auth/callback` from those providers' registrations**: the honest provider only sends an answer to a URI registered with it, and the old one, left there, lets a hostile provider forward a sign in to it again. Sign ins with those providers started before the deploy fail once. Renaming a provider in config, or changing which one is the default, changes its redirect URI too.
+- **For code that calls them**: `OidcClients` takes the `UrlGenerator` too, and gives a provider's redirect URI (`callbackUrl(OidcClient)`); `RequireRecentVerification`'s constructor no longer takes the `UrlGenerator`. Code that calls `OidcClient::beginSignIn()` itself passes `callbackUrl()` as the redirect URI, or its answer is refused at the callback.
+
 ## From phase 4's build (Lanyard's phase 5)
 
 Still unreleased and deployed nowhere, so build the connector's tables afresh (`php artisan migrate:fresh`). One change reaches every app:

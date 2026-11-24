@@ -226,8 +226,13 @@ class ConnectServiceProvider extends PackageServiceProvider
                 $router->get($initiateLogin, [SignInController::class, 'initiate'])->name('oidc.initiate-login');
             }
 
+            // One redirect URI per provider, so an answer is only ever taken
+            // as its own provider's (the controller checks it against the
+            // flow's): the default one at the path itself, each other one
+            // under its name (OidcClients::callbackUrl()).
             if ($callback = $path('callback', 'auth/callback')) {
-                $router->get($callback, [SignInController::class, 'callback'])->name('oidc.callback');
+                $router->get($callback.'/{provider?}', [SignInController::class, 'callback'])
+                    ->whereIn('provider', $providers)->name('oidc.callback');
             }
 
             if ($signOut = $path('sign_out', 'logout')) {

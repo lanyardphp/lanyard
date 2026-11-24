@@ -233,6 +233,58 @@ class SignInTest extends TestCase
     }
 
     #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function each_provider_is_sent_its_own_redirect_uri_and_the_default_one_keeps_the_path(): void
+    {
+        new FakeIdp;
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $this->assertSame(url('/auth/callback'), $this->authorizeQuery($this->get('/login'))['redirect_uri']);
+        $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/login/other'), $other->issuer)['redirect_uri']);
+        $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $other->issuer])), $other->issuer)['redirect_uri']);
+        $this->get('/auth/callback/unknown')->assertNotFound();
+    }
+
+    /**
+     * A mix-up (OAuth 2.0 Security BCP 4.4): the hostile provider sends the
+     * victim's sign in on to the honest one, which sends no iss and answers
+     * at its own redirect URI. Its code must never reach the hostile
+     * provider's token endpoint, whichever of the two is the default.
+     */
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    #[DataProvider('mixUps')]
+    public function an_answer_at_another_providers_redirect_uri_is_refused_before_its_code_goes_anywhere(string $honest, string $hostile): void
+    {
+        $providers = [
+            'default' => new FakeIdp,
+            'other' => new FakeIdp('other', 'https://other.example', ['client_id' => 'client-at-b', 'client_secret' => 'secret-at-b']),
+        ];
+        $providers['default']->metadata = $providers['other']->metadata = [];
+        $login = fn (string $name): string => $name === 'default' ? '/login' : "/login/{$name}";
+
+        $honestRedirectUri = $this->authorizeQuery($this->get($login($honest)), $providers[$honest]->issuer)['redirect_uri'];
+        $victim = $this->authorizeQuery($this->get($login($hostile)), $providers[$hostile]->issuer);
+
+        $this->get($honestRedirectUri.'?'.http_build_query(['code' => 'code-of-the-honest-one', 'state' => $victim['state']]))
+            ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertGuest();
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
+        $this->assertArrayNotHasKey($victim['state'], session('oidc.flows'));
+    }
+
+    /** @return array<string, array{string, string}> the honest provider, then the hostile one */
+    public static function mixUps(): array
+    {
+        return [
+            'the default one is honest' => ['default', 'other'],
+            'the other one is honest' => ['other', 'default'],
+        ];
+    }
+
+    #[Test]
     public function it_comes_back_to_the_page_asked_for_but_only_on_this_app(): void
     {
         $idp = new FakeIdp;
