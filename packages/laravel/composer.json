@@ -34,6 +34,7 @@
         "larastan/larastan": "^3.9",
         "laravel/fortify": "^1.43",
         "laravel/framework": "^13.31",
+        "lanyard/connect": "self.version",
         "lanyard/directory": "self.version",
         "laravel/passkeys": "^0.3",
         "lcobucci/jwt": "^5.6",
