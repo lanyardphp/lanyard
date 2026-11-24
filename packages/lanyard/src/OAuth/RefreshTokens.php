@@ -46,47 +46,38 @@ final readonly class RefreshTokens
 
     /**
      * What a refresh token keeps of the sign in, encrypted for its row: the
-     * level the session met at authorize among it (AuthCodes::levelOf()).
+     * level the session met at authorize among it (AuthCodes::context()).
      *
-     * @param  array{amr: list<string>, auth_time: int, claims: ClaimsRequest}  $context
+     * @param  array{level: string, amr: list<string>, auth_time: int, claims: ClaimsRequest}  $context
      */
-    public function seal(array $context, string $level): string
+    public function seal(array $context): string
     {
         return $this->secrets->encrypt(Secrets::REFRESH_TOKEN_CONTEXTS, json_encode([
             'amr' => $context['amr'],
             'auth_time' => $context['auth_time'],
             'claims' => $context['claims']->toArray(),
-            'level' => $level,
+            'level' => $context['level'],
         ], JSON_THROW_ON_ERROR));
     }
 
     /**
-     * The level the session met when the chain's code was issued, which a
-     * refresh is held to the minimums by (Refreshes). Not the token's acr:
-     * that answers what the app asked, and for an essential acr can be below
-     * the session's. A chain sealed without it falls back to its acr.
-     */
-    public function levelOf(RefreshToken $token): string
-    {
-        $sealed = json_decode($this->secrets->decrypt(Secrets::REFRESH_TOKEN_CONTEXTS, $token->context), true, flags: JSON_THROW_ON_ERROR);
-        $level = is_array($sealed) ? $sealed['level'] ?? null : null;
-
-        return is_string($level) ? $level : $token->acr;
-    }
-
-    /**
      * The sign in the token was issued for, as AuthCodes::context() gives a
-     * code's, without a nonce (OIDC Core 12.2).
+     * code's, without a nonce (OIDC Core 12.2). Its level is the one the
+     * session met when the chain's code was issued, which a refresh is held
+     * to the minimums by (Refreshes). Not the token's acr: that answers what
+     * the app asked, and for an essential acr can be below the session's. A
+     * chain sealed without it falls back to its acr.
      *
-     * @return array{acr: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
+     * @return array{acr: string, level: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
      */
     public function contextOf(RefreshToken $token): array
     {
-        /** @var array{amr: list<string>, auth_time: int, claims: array<mixed>} $sealed */
+        /** @var array{amr: list<string>, auth_time: int, claims: array<mixed>, level?: mixed} $sealed */
         $sealed = json_decode($this->secrets->decrypt(Secrets::REFRESH_TOKEN_CONTEXTS, $token->context), true, flags: JSON_THROW_ON_ERROR);
 
         return [
             'acr' => $token->acr,
+            'level' => is_string($sealed['level'] ?? null) ? $sealed['level'] : $token->acr,
             'amr' => $sealed['amr'],
             'auth_time' => $sealed['auth_time'],
             'session' => (string) $token->idp_session_id,

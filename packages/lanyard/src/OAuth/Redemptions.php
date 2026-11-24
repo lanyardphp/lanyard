@@ -6,11 +6,9 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
-use Lanyard\Assurance\AcrLevels;
 use Lanyard\Assurance\Minimums;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
-use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\People;
 use Lanyard\Models\Client;
 use Lanyard\Sessions\IdpSessions;
@@ -39,21 +37,21 @@ final readonly class Redemptions
         private AuthCodes $codes,
         private Resources $resources,
         private Minimums $minimums,
-        private Assurance $assurance,
     ) {}
 
     /**
      * @template T
      *
+     * @param  array{session: string, level: string}  $context  the code's (AuthCodes::context())
      * @param  Closure(Authenticatable, Client): T  $signIn  what the redemption records while the client is locked (IdTokens: the grant and the sid)
      * @return T what $signIn returned
      *
      * @throws OAuthServerException
      */
-    public function redeem(string $codeId, AccessTokenEntityInterface $accessToken, string $session, Closure $signIn): mixed
+    public function redeem(string $codeId, AccessTokenEntityInterface $accessToken, array $context, Closure $signIn): mixed
     {
         try {
-            return $this->check($accessToken, $session, $this->codes->resourceOf($codeId), $this->codes->levelOf($codeId), $signIn);
+            return $this->check($accessToken, $context['session'], $this->codes->resourceOf($codeId), $context['level'], $signIn);
         } catch (OAuthServerException $refusal) {
             $this->revocations->ofCode($codeId);
 
@@ -105,12 +103,8 @@ final readonly class Redemptions
 
             // Read under the locks, so a minimum raised and applied now
             // (RaisedMinimums) that committed while this waited holds here.
-            $levels = AcrLevels::of($this->assurance);
-
-            foreach ($this->minimums->of($client, $userId, $owner) as $acr) {
-                if (! is_string($acr) || ! $levels->meets($level, $acr)) {
-                    self::refuse('The code was issued below a minimum level that now holds the user here.');
-                }
+            if (! $this->minimums->allMetBy($level, $client, $userId, $owner)) {
+                self::refuse('The code was issued below a minimum level that now holds the user here.');
             }
 
             return $signIn($user, $client);

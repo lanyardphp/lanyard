@@ -47,9 +47,13 @@ final readonly class AuthCodes
 
     /**
      * The context the authorize request stored on the code, checked to be
-     * complete.
+     * complete. Its level is the one the session met when the code was
+     * issued, which the minimums are held against at the token endpoint
+     * (Redemptions). Not the ID token's acr: that answers what the app
+     * asked, and for an essential acr can be below the session's. A code
+     * stored without it falls back to its acr.
      *
-     * @return array{nonce: string|null, acr: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
+     * @return array{nonce: string|null, acr: string, level: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
      */
     public function context(string $codeId): array
     {
@@ -62,6 +66,7 @@ final readonly class AuthCodes
             || ! is_string($context['session'] ?? null)
             || ! is_array($context['amr'] ?? null) || ! array_is_list($context['amr'])
             || array_filter($context['amr'], fn ($value) => ! is_string($value)) !== []
+            || (isset($context['level']) && ! is_string($context['level']))
             || (isset($context['nonce']) && ! is_string($context['nonce']))
             || (isset($context['claims']) && ! is_array($context['claims']))) {
             throw new RuntimeException('The code has no complete OpenID Connect context.');
@@ -70,31 +75,12 @@ final readonly class AuthCodes
         return [
             'nonce' => $context['nonce'] ?? null,
             'acr' => $context['acr'],
+            'level' => $context['level'] ?? $context['acr'],
             'amr' => $context['amr'],
             'auth_time' => $context['auth_time'],
             'session' => $context['session'],
             'claims' => ClaimsRequest::fromArray($context['claims'] ?? []),
         ];
-    }
-
-    /**
-     * The level the session met when the code was issued, which the
-     * minimums are held against at the token endpoint (Redemptions). Not
-     * the ID token's acr: that answers what the app asked, and for an
-     * essential acr can be below the session's. A code stored without it
-     * falls back to its acr.
-     */
-    public function levelOf(string $codeId): string
-    {
-        $stored = AuthCode::query()->whereKey($codeId)->value('context');
-        $context = is_string($stored) ? json_decode($stored, true) : null;
-        $level = is_array($context) ? ($context['level'] ?? $context['acr'] ?? null) : null;
-
-        if (! is_string($level)) {
-            throw new RuntimeException('The code has no complete OpenID Connect context.');
-        }
-
-        return $level;
     }
 
     /** The protected resource a token redeemed from the code is bound to (RFC 8707); null for this provider itself. */

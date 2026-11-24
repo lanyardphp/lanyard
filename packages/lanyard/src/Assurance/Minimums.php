@@ -4,6 +4,7 @@ namespace Lanyard\Assurance;
 
 use Illuminate\Contracts\Config\Repository;
 use Lanyard\Access\Access;
+use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
 
 /**
@@ -17,7 +18,7 @@ final readonly class Minimums
     /** The provider-wide minimum level: null, the weakest level the host declares. */
     public const string MINIMUM_ACR = 'lanyard.minimum_acr';
 
-    public function __construct(private Access $access, private Repository $config) {}
+    public function __construct(private Access $access, private Repository $config, private Assurance $assurance) {}
 
     /**
      * Every minimum level this sign in is held to, by the setting that holds
@@ -37,5 +38,23 @@ final readonly class Minimums
             ...($resourceOwner === null ? [] : ["the resource's client's minimum level (lanyard:client-settings {$resourceOwner->id} --min-acr)" => $resourceOwner->min_acr]),
             ...$groups->all(),
         ], fn (mixed $acr) => $acr !== null);
+    }
+
+    /**
+     * Whether a sign in at this level meets every minimum it's held to
+     * (of()). A minimum the host doesn't declare meets nothing, so it
+     * isn't met either.
+     */
+    public function allMetBy(string $level, Client $client, string $userId, ?Client $resourceOwner = null): bool
+    {
+        $levels = AcrLevels::of($this->assurance);
+
+        foreach ($this->of($client, $userId, $resourceOwner) as $acr) {
+            if (! is_string($acr) || ! $levels->meets($level, $acr)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

@@ -6,11 +6,9 @@ use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
-use Lanyard\Assurance\AcrLevels;
 use Lanyard\Assurance\Minimums;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
-use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\People;
 use Lanyard\Events\RefreshTokenReused;
 use Lanyard\Models\Client;
@@ -44,7 +42,6 @@ final readonly class Refreshes
         private People $people,
         private Access $access,
         private Minimums $minimums,
-        private Assurance $assurance,
         private Resources $resources,
     ) {}
 
@@ -138,7 +135,7 @@ final readonly class Refreshes
      * for the sweep: the person is gone or may no longer use the client, or
      * a minimum level there (the provider's, the client's, a group's) is now
      * above the level the session met when the chain began
-     * (RefreshTokens::levelOf()); for a chain bound to a
+     * (RefreshTokens::contextOf()); for a chain bound to a
      * resource, at the client that owns it too, which a chain whose
      * resource has no client any more can't be held to. A minimum the host
      * doesn't declare meets nothing, so it refuses too.
@@ -155,13 +152,8 @@ final readonly class Refreshes
             throw RefusedChain::resourceLost($token);
         }
 
-        $levels = AcrLevels::of($this->assurance);
-        $level = $this->tokens->levelOf($token);
-
-        foreach ($this->minimums->of($client, $token->user_id, $owner) as $acr) {
-            if (! is_string($acr) || ! $levels->meets($level, $acr)) {
-                throw RefusedChain::belowMinimum($token);
-            }
+        if (! $this->minimums->allMetBy($this->tokens->contextOf($token)['level'], $client, $token->user_id, $owner)) {
+            throw RefusedChain::belowMinimum($token);
         }
     }
 
