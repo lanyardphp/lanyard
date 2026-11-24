@@ -16,7 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  * rate limits (ThrottleTokenRequests) read it: under a JSON type Laravel's
  * request bag is the JSON, which names a client the endpoint never reads,
  * so a 429 must never come back where the 400 is due, and a refused body
- * counts against nobody.
+ * counts against nobody. The refusal is no-store, as the endpoints' other
+ * answers are.
  */
 final class RequireFormBody
 {
@@ -25,7 +26,7 @@ final class RequireFormBody
         if (! FormBody::is($request)) {
             return Psr7::toResponse(
                 OAuthServerException::invalidRequest('Content-Type', 'Send the request as application/x-www-form-urlencoded.')
-                    ->generateHttpResponse(Psr7::response()),
+                    ->generateHttpResponse(Psr7::response()->withHeader('Cache-Control', 'no-store')),
             );
         }
 

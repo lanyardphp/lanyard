@@ -86,7 +86,7 @@ final class RateLimitTest extends TestCase
 
         foreach (['lanyard.token', 'lanyard.revoke'] as $route) {
             foreach ([$right, $wrong] as $body) {
-                $json($route, [...$body, 'token' => 'a-token'])->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertHeaderMissing('Retry-After');
+                $json($route, [...$body, 'token' => 'a-token'])->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertHeaderMissing('Retry-After')->assertHeader('Cache-Control', 'no-store, private');
             }
         }
 
@@ -127,8 +127,8 @@ final class RateLimitTest extends TestCase
         $credentials = ['client_id' => $app->id, 'client_secret' => $this->secretOf('app')];
         $json = fn (string $route) => $this->call('POST', route($route), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode(['token' => 'a-token', ...$credentials], JSON_THROW_ON_ERROR));
 
-        $json('lanyard.revoke')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
-        $json('lanyard.introspect')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
+        $json('lanyard.revoke')->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertHeader('Cache-Control', 'no-store, private');
+        $json('lanyard.introspect')->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertHeader('Cache-Control', 'no-store, private');
         $json('lanyard.introspect')->assertStatus(400)->assertJson(['error' => 'invalid_request']);
         $this->post(route('lanyard.introspect'), ['token' => 'a-token', ...$credentials, 'client_secret' => 'wrong'])->assertUnauthorized();
         $this->travel(61)->seconds();
