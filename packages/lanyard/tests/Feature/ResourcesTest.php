@@ -317,6 +317,16 @@ final class ResourcesTest extends TestCase
         $this->assertRefused(fn () => $this->registerOwnerWith(['http://app.example/mcp']), 'A resource (resources) is an https URL of up to 255 characters without a user name, password or fragment, matched exactly: "http://app.example/mcp" isn\'t one.', 'resources.0');
     }
 
+    public function test_a_client_registered_again_as_public_gives_up_its_resources_and_the_tokens_bound_to_them(): void
+    {
+        $this->redeemAt($this->agentCode(), [])->assertOk();
+
+        app(Clients::class)->register(app(ClientRegistrations::class)->make(name: 'app', redirectUris: ['https://app.example/callback'], id: $this->owner->id, public: true));
+
+        $this->assertSame([], app(Resources::class)->of($this->owner));
+        $this->assertSame([], AccessToken::query()->where('resource', self::RESOURCE)->where('revoked', false)->pluck('id')->all());
+    }
+
     public function test_the_commands_set_and_clear_a_clients_resources(): void
     {
         $owns = 'Agents may ask for tokens bound to '.self::RESOURCE.', '.self::OTHER_RESOURCE.' (scope mcp:use); only "app" gets to know who each is for.';

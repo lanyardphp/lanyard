@@ -104,7 +104,7 @@ class Clients
      * only those assigned to it, nobody may ask, and it has no minimum level,
      * mapped claims or initiate login URI of its own. Its resources are
      * replaced when the registration lists them (Resources::set()), and a
-     * new client has none otherwise. Its sector can't change once someone
+     * new client has none otherwise, nor does one registered again as public. Its sector can't change once someone
      * has signed in to it: everyone the client knows would become someone
      * else to it. What its own client credentials did under a registration
      * that no longer holds goes in the same transaction
@@ -171,6 +171,9 @@ class Clients
 
         if ($registration->resources !== null) {
             $this->resources->set($client, $registration->resources);
+        } elseif ($secretBefore !== null && ! $client->confidential()) {
+            // A public client owns none (Resources::set()), so one that was confidential gives up its own.
+            $this->resources->set($client, []);
         }
 
         return $client;
