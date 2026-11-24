@@ -173,6 +173,10 @@ class Clients
         $client = Client::query()->lockForUpdate()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
         [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
+        // One instant for both sides, so a previous secret whose window closes
+        // in between doesn't count as stopped by the registration.
+        $now = $this->clock->now();
+        $workingBefore = $client->workingSecrets($now);
 
         if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
             throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
@@ -194,7 +198,8 @@ class Clients
         ])->save();
 
         if ($registered) {
-            $this->narrowClientCredentials($client, $secretBefore, $scopesBefore, $clientCredentialsBefore);
+            $secretStopped = array_diff($workingBefore, $client->workingSecrets($now)) !== [];
+            $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
             $this->changeSettings($client, $registration);
         }
 
@@ -454,27 +459,31 @@ class Clients
 
     /**
      * A registered client's client credentials, once its registration
-     * changed. When its secret stops working at once (replaced with no
-     * overlap, which is what a leak needs, or taken away: a public client),
-     * it no longer has client_credentials, or it lost a scope, the client
+     * changed. When a secret that worked before no longer does (its secret
+     * replaced with no overlap, which is what a leak needs, or taken away: a
+     * public client; or a previous secret still in its window replaced or
+     * dropped, as rotating again with an overlap does), it no longer has
+     * client_credentials, or it lost a scope, the client
      * credentials tokens it holds are revoked: they were minted with that
      * secret, by that grant or with that scope, and the bearer check reads
      * the scopes stored on the token, so one carrying ssf.manage would
      * otherwise make a stream again within its hour. A stream it made itself
      * (Stream::RECEIVER) goes, with the SETs still owed on it
-     * (Streams::remove()), when its secret stopped working at once or it may
+     * (Streams::remove()), when a secret stopped working or it may
      * no longer manage one (client_credentials and ssf.manage): whoever held
      * the old secret chose where it pushes to. A public client keeps no
      * stream at all, an operator's included (Streams::checkMayHaveOne()). A
-     * secret replaced with an overlap (routine rotation) keeps both.
+     * secret replaced with an overlap (routine rotation) keeps both, as does
+     * a previous secret replaced once its window had closed. Neither a token
+     * nor a stream records which secret it was made with, so a stopped
+     * secret takes them all.
      *
-     * @param  string|null  $secretBefore  its hashed secret before
+     * @param  bool  $secretStopped  whether a secret it accepted before no longer works
      * @param  list<string>  $scopesBefore  the scopes it was registered with before
      * @param  bool  $clientCredentialsBefore  whether it had the grant before
      */
-    private function narrowClientCredentials(Client $client, ?string $secretBefore, array $scopesBefore, bool $clientCredentialsBefore): void
+    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): void
     {
-        $secretStopped = $secretBefore !== null && $client->secret !== $secretBefore && $client->previous_secret === null;
         $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
 
         if ($secretStopped || ($clientCredentialsBefore && ! $client->handlesGrant('client_credentials')) || array_diff($scopesBefore, $client->scopes) !== []) {

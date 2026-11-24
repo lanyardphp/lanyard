@@ -361,6 +361,41 @@ final class StreamsTest extends TestCase
         $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
     }
 
+    public function test_a_previous_secret_replaced_inside_its_window_takes_the_stream_its_holder_made_and_the_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->registerAgain($app, secret: $this->secretOf('rotated'), keepPreviousSecretFor: CarbonInterval::hour());
+        $leaked = $this->tokenFor($app);
+        $this->withToken($leaked)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+        $current = $this->tokenFor($app, secret: $this->secretOf('rotated'));
+
+        // The old secret leaks: rotating again, with an overlap, keeps the
+        // current one working but stops the leaked one at once.
+        $this->registerAgain($app, secret: $this->secretOf('rotated-again'), keepPreviousSecretFor: CarbonInterval::hour());
+
+        $this->assertNull(app(Streams::class)->of($app));
+        $this->withToken($leaked)->postJson(route('lanyard.ssf.stream.create'), [])->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        $this->withToken($current)->getJson(route('lanyard.ssf.stream.read'))->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+        $this->assertSame(0, AccessToken::query()->where('client_id', $app->id)->where('revoked', false)->count());
+        $this->post(route('lanyard.token'), ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app'), 'scope' => 'ssf.read'])->assertUnauthorized();
+        $this->withToken($this->tokenFor($app, secret: $this->secretOf('rotated')))->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+    }
+
+    public function test_a_previous_secret_replaced_after_its_window_closed_keeps_the_stream_and_the_tokens(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->registerAgain($app, secret: $this->secretOf('rotated'), keepPreviousSecretFor: CarbonInterval::hour());
+        $this->travel(2)->hours();
+        $token = $this->tokenFor($app, secret: $this->secretOf('rotated'));
+        $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated();
+
+        $this->registerAgain($app, secret: $this->secretOf('rotated-again'), keepPreviousSecretFor: CarbonInterval::hour());
+
+        $this->assertNotNull(app(Streams::class)->of($app));
+        $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
+        $this->assertSame(0, AccessToken::query()->where('client_id', $app->id)->where('revoked', true)->count());
+    }
+
     public function test_a_client_registered_again_as_public_keeps_no_stream_an_operators_included(): void
     {
         foreach ([Stream::RECEIVER, Stream::OPERATOR] as $i => $createdBy) {
