@@ -5,7 +5,6 @@ namespace Lanyard\OAuth\Repositories;
 use DateInterval;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
-use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
@@ -138,7 +137,7 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
      */
     private function stillAsAuthenticated(AccessTokenEntityInterface $accessTokenEntity): void
     {
-        $client = Clients::sharedLocked($accessTokenEntity->getClient()->getIdentifier())->first();
+        $client = Client::query()->sharedLocked($accessTokenEntity->getClient()->getIdentifier())->first();
         $scopes = AuthCodeRepository::scopeNames($accessTokenEntity->getScopes());
 
         if ($client === null

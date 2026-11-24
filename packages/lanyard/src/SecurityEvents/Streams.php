@@ -9,7 +9,6 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\ClientRegistrations;
-use Lanyard\Clients\Clients;
 use Lanyard\Exceptions\MayNoLongerManageStream;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
@@ -155,7 +154,7 @@ final readonly class Streams
      */
     private function stillManagedWith(AccessToken $token): void
     {
-        $client = Clients::sharedLocked($token->client_id)->first();
+        $client = Client::query()->sharedLocked($token->client_id)->first();
         // Locked, so a revocation that committed while this waited on the client is seen, whatever snapshot the transaction began with.
         $live = AccessToken::query()->whereKey($token->id)->tap(new LiveToken($this->clock->now()))->sharedLock()->first(['id']) !== null;
 

@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\AccessRequest;
-use Lanyard\Clients\Clients;
 use Lanyard\Contracts\People;
 use Lanyard\Models\Client;
 use Psr\Clock\ClockInterface;
@@ -62,7 +61,7 @@ final readonly class AccessRequests
 
         return $this->db->transaction(function () use ($userId, $clientId, $reason) {
             // Locked, so two requests at once can't each find none pending.
-            $client = Clients::lockForUpdate($clientId)->first();
+            $client = Client::query()->lockedForUpdate($clientId)->first();
 
             if ($client === null || $client->revoked || ! $client->requestable || $this->access->mayUse($userId, $client)) {
                 throw ValidationException::withMessages(['client_id' => 'There is no app with that ID you can ask to use (client_id).']);

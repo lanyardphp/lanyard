@@ -7,7 +7,6 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
 use Lanyard\Assurance\Minimums;
-use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
 use Lanyard\Contracts\People;
 use Lanyard\Models\Client;
@@ -87,7 +86,7 @@ final readonly class Redemptions
             // order, as a removal locks several. Nothing is read in the
             // transaction before them, so MySQL's repeatable read takes its
             // snapshot after them.
-            $locked = Clients::sharedLocked(...$ownerId === null ? [$clientId] : [$clientId, $ownerId]);
+            $locked = Client::query()->sharedLocked($ownerId === null ? [$clientId] : [$clientId, $ownerId])->get()->keyBy('id');
             $client = $locked->get($clientId) ?? self::refuse('The client this code was issued to is revoked.');
             $owner = $resource === null ? null : $this->resources->ownedBy($resource, $locked->get($ownerId)) ?? self::refuse('The resource this code was issued for has no client any more.');
             $userId = (string) $user->getAuthIdentifier();

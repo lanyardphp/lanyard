@@ -4,6 +4,7 @@ namespace Lanyard\Models;
 
 use Carbon\CarbonInterface;
 use DateTimeInterface;
+use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -67,6 +68,41 @@ class Client extends Model
     protected function notRevoked(Builder $query): void
     {
         $query->where('revoked', false);
+    }
+
+    /**
+     * These clients locked for update, in ID order, revoked ones too. In ID
+     * order, so transactions that lock several wait on each other in one
+     * order and never deadlock. A change that signs people out (Removals)
+     * takes this as the first statement of its transaction, before it reads
+     * the assignment, the membership or the clients it changes: a plain read
+     * before it would fix the snapshot MySQL's repeatable read reads who
+     * lost access from, and a first sign in that committed in between would
+     * be missed (no tokens revoked, no logout token owed). A subquery of IDs
+     * is read inside the locking statement itself, so nothing is read first.
+     *
+     * @param  Builder<self>  $query
+     * @param  string|array<string>|QueryBuilder  $ids  the IDs, or a subquery that selects them
+     */
+    #[Scope]
+    protected function lockedForUpdate(Builder $query, string|array|QueryBuilder $ids): void
+    {
+        $query->whereIn('id', is_string($ids) ? [$ids] : $ids)->orderBy('id')->lockForUpdate();
+    }
+
+    /**
+     * These clients, unless revoked, read with a shared lock in ID order (as
+     * lockedForUpdate() locks them): a change holding one locked for update
+     * makes this wait until it commits, and one that comes after waits for
+     * this transaction.
+     *
+     * @param  Builder<self>  $query
+     * @param  string|array<string>  $ids
+     */
+    #[Scope]
+    protected function sharedLocked(Builder $query, string|array $ids): void
+    {
+        $query->notRevoked()->whereIn('id', is_string($ids) ? [$ids] : $ids)->orderBy('id')->sharedLock();
     }
 
     protected function casts(): array

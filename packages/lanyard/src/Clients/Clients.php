@@ -5,7 +5,6 @@ namespace Lanyard\Clients;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
@@ -161,41 +160,10 @@ class Clients
 
         return $this->db->transaction(function () use ($registration) {
             // Locked before anything is read, as a removal locks its client
-            // (lockForUpdate()), since closing the client signs out whoever
-            // loses access.
-            return $this->store($registration, self::lockForUpdate($registration->id)->first());
+            // (Client's lockedForUpdate()), since closing the client signs
+            // out whoever loses access.
+            return $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first());
         });
-    }
-
-    /**
-     * Lock these clients for update, in ID order, and return them by ID
-     * (revoked ones too). In ID order, so transactions that lock several
-     * wait on each other in one order and never deadlock. A change that
-     * signs people out (Removals) takes this as the first statement of its
-     * transaction, before it reads the assignment, the membership or the
-     * clients it changes: a plain read before it would fix the snapshot
-     * MySQL's repeatable read reads who lost access from, and a first sign
-     * in that committed in between would be missed (no tokens revoked, no
-     * logout token owed).
-     *
-     * @return Collection<string, Client>
-     */
-    public static function lockForUpdate(string ...$ids): Collection
-    {
-        return $ids === [] ? new Collection : Client::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-    }
-
-    /**
-     * These clients, unless revoked, read with a shared lock in ID order
-     * (as lockForUpdate() locks them), by ID: a change holding one locked
-     * for update makes this wait until it commits, and one that comes
-     * after waits for this transaction.
-     *
-     * @return Collection<string, Client>
-     */
-    public static function sharedLocked(string ...$ids): Collection
-    {
-        return $ids === [] ? new Collection : Client::query()->notRevoked()->whereIn('id', $ids)->orderBy('id')->sharedLock()->get()->keyBy('id');
     }
 
     /**
@@ -204,7 +172,7 @@ class Clients
      * document's, which MetadataDocuments checked (fromMetadataDocument()),
      * with the columns only such a client has.
      *
-     * @param  Client|null  $locked  the client's row as the caller locked it for update (lockForUpdate()), or null for a new client. Locked, so a client credentials token being minted or a stream being made under the registration as it was (which read it with a shared lock: AccessTokenRepository, Streams::create()) either commits first, and is revoked or removed below, or waits and finds the registration changed.
+     * @param  Client|null  $locked  the client's row as the caller locked it for update (Client's lockedForUpdate()), or null for a new client. Locked, so a client credentials token being minted or a stream being made under the registration as it was (which read it with a shared lock: AccessTokenRepository, Streams::create()) either commits first, and is revoked or removed below, or waits and finds the registration changed.
      * @param  array<string, mixed>  $document  a metadata document client's own columns
      *
      * @throws ValidationException
@@ -428,7 +396,7 @@ class Clients
 
         try {
             return $this->db->transaction(function () use ($registration, $document) {
-                $client = $this->store($registration, self::lockForUpdate($registration->id)->first(), [
+                $client = $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first(), [
                     'metadata_document' => true,
                     'metadata_document_fetched_at' => $document['metadata_document_fetched_at'],
                     'metadata_document_expires_at' => $document['metadata_document_expires_at'],

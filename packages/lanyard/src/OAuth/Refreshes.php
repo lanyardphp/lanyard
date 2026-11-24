@@ -7,7 +7,6 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
 use Lanyard\Assurance\Minimums;
-use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
 use Lanyard\Contracts\People;
 use Lanyard\Events\RefreshTokenReused;
@@ -97,7 +96,7 @@ final readonly class Refreshes
         // access is gone, or this refresh does and the removal revokes its
         // tokens with the rest. Taken before the token's row, in the order a
         // removal takes the two.
-        $locked = Clients::sharedLocked(...$ownerId === null ? [$clientId] : [$clientId, $ownerId]);
+        $locked = Client::query()->sharedLocked($ownerId === null ? [$clientId] : [$clientId, $ownerId])->get()->keyBy('id');
         $client = $locked->get($clientId) ?? throw OAuthServerException::invalidRefreshToken('The client this refresh token was issued to is revoked.');
         $owner = is_string($resource) && $ownerId !== null ? $this->resources->ownedBy($resource, $locked->get($ownerId)) : null;
         // Locked, so a revocation of its chain that committed while this

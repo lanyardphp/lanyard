@@ -59,7 +59,7 @@ final class ClientSettingsCommand extends Command
             [$losing, $signedOut] = $db->transaction(function () use ($clients, $assignments, $requests, $minimums, $claimGroups, $resources, $client, $appliesNow, $streams) {
                 // Before anything is read: --access and --apply-now sign out
                 // whoever they reach from what this transaction reads.
-                Clients::lockForUpdate($client->id);
+                Client::query()->lockedForUpdate($client->id)->get();
                 $this->applyRequestable($requests, $client);
                 $this->applyMinimumAcr($clients, $client);
                 $this->applyClaims($clients, $client);

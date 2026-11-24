@@ -387,10 +387,12 @@ final class ClientsTest extends TestCase
         $a = $this->register(self::OLD_SECRET, 'aaaaaaaa-0000-4000-8000-000000000000');
         $b->forceFill(['revoked' => true])->save();
 
-        $this->assertSame([$a->id, $b->id], Clients::lockForUpdate($b->id, $a->id)->keys()->all());
-        $this->assertSame([$a->id], Clients::sharedLocked($b->id, $a->id)->keys()->all());
-        $this->assertTrue(Clients::lockForUpdate()->isEmpty());
-        $this->assertTrue(Clients::sharedLocked()->isEmpty());
+        $this->assertSame([$a->id, $b->id], Client::query()->lockedForUpdate([$b->id, $a->id])->pluck('id')->all());
+        $this->assertSame([$a->id], Client::query()->sharedLocked([$b->id, $a->id])->pluck('id')->all());
+        $this->assertSame([$b->id], Client::query()->lockedForUpdate($b->id)->pluck('id')->all());
+        $this->assertSame([$a->id, $b->id], Client::query()->lockedForUpdate(Client::query()->select('id'))->pluck('id')->all(), 'A subquery of IDs.');
+        $this->assertFalse(Client::query()->lockedForUpdate([])->exists());
+        $this->assertFalse(Client::query()->sharedLocked([])->exists());
     }
 
     protected function withoutTheProfileScope(Application $app): void

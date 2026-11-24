@@ -698,7 +698,7 @@ final class RemovalTest extends TestCase
         }
     }
 
-    /** Clients::lockForUpdate()'s query, not Groups::clientsOf()'s, which has the same start. */
+    /** Client's lockedForUpdate() query, not Groups::clientsOf()'s, which has the same start. */
     private function isLockOfClients(QueryExecuted $query): bool
     {
         $sql = str_replace(['"', '`'], '', strtolower($query->sql));

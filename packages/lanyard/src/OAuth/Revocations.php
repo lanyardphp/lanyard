@@ -7,7 +7,6 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Collection;
-use Lanyard\Clients\Clients;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\AuthCode;
 use Lanyard\Models\Client;
@@ -154,7 +153,7 @@ final readonly class Revocations
     public function chainAt(Client $client, string $refreshTokenId): void
     {
         $this->db->transaction(function () use ($client, $refreshTokenId) {
-            Clients::lockForUpdate($client->id);
+            Client::query()->lockedForUpdate($client->id)->get();
             $this->ofChains(RefreshToken::query()->whereKey($refreshTokenId)->where('client_id', $client->id)->pluck('chain_id'));
         });
     }
@@ -205,7 +204,7 @@ final readonly class Revocations
     private function lockingClients(Builder|array $clientIds, Closure $revoke): void
     {
         $this->db->transaction(function () use ($clientIds, $revoke) {
-            Client::query()->whereIn('id', $clientIds)->orderBy('id')->lockForUpdate()->get();
+            Client::query()->lockedForUpdate($clientIds)->get();
             $revoke();
         });
     }
