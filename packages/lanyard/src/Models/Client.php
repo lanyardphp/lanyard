@@ -80,6 +80,8 @@ class Client extends Model
      * lost access from, and a first sign in that committed in between would
      * be missed (no tokens revoked, no logout token owed). A subquery of IDs
      * is read inside the locking statement itself, so nothing is read first.
+     * MySQL may run that subquery as a semi-join, which may not lock
+     * in ID order (unconfirmed; PostgreSQL keeps it); look here if deadlocks show.
      *
      * @param  Builder<self>  $query
      * @param  string|array<string>|QueryBuilder  $ids  the IDs, or a subquery that selects them
