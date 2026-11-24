@@ -5,6 +5,9 @@ namespace Tests\Feature\Oidc;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Models\Authenticator;
+use Lanyard\Access\ClientAccess;
+use Lanyard\Clients\Clients;
+use Lanyard\Consent\Consents;
 
 /**
  * id_token_hint and login_hint on the authorize request (OIDC Core
@@ -13,7 +16,9 @@ use Keyring\Models\Authenticator;
  * or is logged in as a result of the request [...] the Authorization Server
  * returns a positive response; otherwise, it MUST return an error, such as
  * login_required". A login_hint fills in the login form, and a silent
- * request whose login_hint names someone else gets the same error.
+ * request whose login_hint names someone else gets the same error, but only
+ * where a code would otherwise go: before that, a client the person hasn't
+ * allowed gets the same answer whatever address it hints.
  */
 class HintsTest extends OidcTestCase
 {
@@ -87,6 +92,34 @@ class HintsTest extends OidcTestCase
 
         // Signing in isn't needed, so a login_hint has nothing to say here.
         $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['login_hint' => 'bob@example.test']))));
+    }
+
+    public function test_a_silent_login_hint_changes_nothing_until_access_and_consent_have_passed()
+    {
+        $thirdParty = $this->makeClient('Third', 'http://t.test');
+        app(Clients::class)->setFirstParty($thirdParty, false);
+        $assigned = $this->makeClient('Assigned', 'http://n.test', access: ClientAccess::Assigned);
+
+        // As a browser sends a top-level navigation another site started.
+        $crossSite = ['Sec-Fetch-Site' => 'cross-site', 'Sec-Fetch-Mode' => 'navigate', 'Sec-Fetch-Dest' => 'document'];
+        $this->signedIn();
+
+        foreach (['no consent' => [$thirdParty, 'consent_required'], 'no access' => [$assigned, 'access_denied']] as $what => [$client, $error]) {
+            $answer = fn (?string $hint) => $this->redirectQuery($this->withHeaders($crossSite)->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => $hint], $client)), $client);
+            $unhinted = $answer(null);
+
+            $this->assertSame($error, $unhinted['error'], $what);
+
+            foreach (['alice@example.test', 'bob@example.test', 'nobody@example.test'] as $hint) {
+                $this->assertSame($unhinted, $answer($hint), "{$what}, login_hint={$hint}");
+            }
+        }
+
+        // Once the person has allowed the third party, a hint for someone else is refused there too.
+        app(Consents::class)->remember((string) $this->user->id, $thirdParty, null, ['openid', 'email', 'profile']);
+
+        $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => 'alice@example.test'], $thirdParty)), $thirdParty));
+        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => 'bob@example.test'], $thirdParty)), $thirdParty)['error']);
     }
 
     public function test_a_login_hint_fills_in_the_login_form()

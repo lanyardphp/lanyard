@@ -128,7 +128,7 @@ final readonly class AuthorizeController
 
         $user = $guard->user() ?? throw new LogicException('A guard that is no guest has a user.');
 
-        if (! $oidc->isFor($user, $client, $this->people, $this->subjects)) {
+        if (! $oidc->isFor($user, $client, $this->subjects)) {
             $this->authorizationResponse->fail($authRequest, 'login_required', 'Someone else is signed in: the person this request is for has to sign in.');
         }
 
@@ -164,6 +164,12 @@ final readonly class AuthorizeController
 
         if ($consent !== null) {
             return $consent;
+        }
+
+        // Only where a code would go, so no earlier answer says whether the
+        // address is the signed-in person's (AuthenticationRequest::loginHintNames()).
+        if (! $oidc->loginHintNames($user, $this->people)) {
+            $this->authorizationResponse->fail($authRequest, 'login_required', 'Someone else is signed in: the person this request is for has to sign in.');
         }
 
         $request->session()->forget(self::ARRIVALS.'.'.$this->arrivalKey($request));
