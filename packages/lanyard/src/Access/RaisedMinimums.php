@@ -28,9 +28,9 @@ use stdClass;
  * minimum. Everyone it holds, whatever their session's level, which the IdP
  * can only judge inside a request. The codes it holds that nobody has
  * redeemed yet are revoked with them, a client's minimum taking the codes
- * for its resources too: the token endpoint
- * doesn't ask for a minimum, and a code issued just before would otherwise
- * buy a session below this one, for someone with no grant yet too.
+ * for its resources too. The token endpoint also refuses a code issued
+ * below a minimum that holds now (Redemptions), which covers a code issued
+ * while this runs, before the minimum commits.
  *
  * Each client is locked for update before anyone is read or signed out of
  * it, as a removal locks it (Removals): a code being redeemed or a token
@@ -38,9 +38,10 @@ use stdClass;
  * or waits and finds them revoked. Unlocked, PostgreSQL's update doesn't
  * see the tokens a refresh stores after the update began, and they stay
  * live. One transaction for each client, inside the caller's if it has one,
- * where the logout tokens go once it commits. A caller that reads anything
- * in that transaction locks the clients before it does (lockEveryClient(),
- * Removals::lockFirst()).
+ * where the logout tokens go once it commits; a caller whose transaction
+ * reads anything first locks the client before that (Removals::lockFirst(),
+ * lanyard:client-settings). A group's minimum is applied after it commits
+ * (lanyard:group), so each client is locked only for its own sign outs.
  */
 final readonly class RaisedMinimums
 {
@@ -86,18 +87,6 @@ final readonly class RaisedMinimums
         $this->revocations->codes(AuthCode::query());
 
         return $this->signOut(Client::query()->lazyById(), fn (Query $people) => $people);
-    }
-
-    /**
-     * Lock every client for update, in ID order, as the first statement of
-     * a caller's transaction that applies a group's minimum later in it
-     * (lanyard:group --apply-now): on MySQL's repeatable read, a plain read
-     * before the locks would fix the snapshot signOut() reads who to sign
-     * out from, and a sign in that committed in between would be missed.
-     */
-    public function lockEveryClient(): void
-    {
-        Client::query()->orderBy('id')->lockForUpdate()->pluck('id');
     }
 
     /**

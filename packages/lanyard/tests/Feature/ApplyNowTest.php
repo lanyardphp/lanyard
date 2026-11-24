@@ -4,7 +4,9 @@ namespace Lanyard\Tests\Feature;
 
 use Closure;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
@@ -124,9 +126,11 @@ final class ApplyNowTest extends TestCase
      * Apply now locks each client for update before it reads who to sign
      * out of it and revokes their tokens, as a removal does: unlocked,
      * PostgreSQL's update doesn't see the tokens a refresh under way stores
-     * after the update began, and they stay live. A command that reads
-     * anything in its transaction first locks the clients before that, so
-     * MySQL's repeatable read takes its snapshot after them. Run on every
+     * after the update began, and they stay live. lanyard:client-settings,
+     * which reads in its transaction first, locks its client before that,
+     * so MySQL's repeatable read takes its snapshot after the lock;
+     * lanyard:group commits the new minimum before it locks anything, so
+     * no client is held locked for the whole command. Run on every
      * database: the order shows on SQLite too, the locks themselves on
      * PostgreSQL and MySQL only.
      *
@@ -144,6 +148,11 @@ final class ApplyNowTest extends TestCase
         DB::listen(function (QueryExecuted $query) use (&$timeline) {
             $timeline[] = ['sql' => str_replace(['"', '`'], '', strtolower($query->sql)), 'bindings' => $query->bindings, 'level' => $query->connection->transactionLevel()];
         });
+        Event::listen(TransactionCommitted::class, function (TransactionCommitted $commit) use (&$timeline, $outside) {
+            if ($commit->connection->transactionLevel() === $outside) {
+                $timeline[] = ['sql' => 'commit', 'bindings' => [], 'level' => $outside];
+            }
+        });
 
         $this->assertSame(0, $this->runCommand($command, array_map(fn (mixed $value) => $value === 'app-a' ? $this->appA->id : $value, $parameters))[0]);
 
@@ -156,6 +165,13 @@ final class ApplyNowTest extends TestCase
 
         if ($locksFirst) {
             $this->assertTrue($isLock($inside[0]), "{$command} locks the clients before its transaction reads anything: ".$inside[0]['sql']);
+        }
+
+        if ($command === 'lanyard:group') {
+            $raised = $this->firstIndex($timeline, fn (array $query) => str_starts_with($query['sql'], 'update lanyard_groups set min_acr'));
+            $committed = $this->firstIndex($timeline, fn (array $query) => $query['sql'] === 'commit');
+            $locked = $this->firstIndex($timeline, fn (array $query) => $query['level'] > $outside && $isLock($query));
+            $this->assertTrue($raised < $committed && $committed < $locked, 'The new minimum commits before any client is locked.');
         }
 
         foreach (array_map(fn (string $app) => $this->{$app}, $apps) as $client) {
@@ -171,7 +187,7 @@ final class ApplyNowTest extends TestCase
     {
         return [
             'a client minimum' => ['lanyard:client-settings', ['client-id' => 'app-a', '--min-acr' => 'high', '--apply-now' => true], ['appA'], true],
-            'a group minimum' => ['lanyard:group', ['action' => 'update', 'name' => 'devs', '--min-acr' => 'high', '--apply-now' => true], ['appA', 'appB'], true],
+            'a group minimum' => ['lanyard:group', ['action' => 'update', 'name' => 'devs', '--min-acr' => 'high', '--apply-now' => true], ['appA', 'appB'], false],
             'the provider\'s minimum' => ['lanyard:apply-minimum', [], ['appA', 'appB'], false],
         ];
     }

@@ -29,9 +29,8 @@ final class GroupCommand extends Command
 
         try {
             return match ($action) {
-                // One transaction each, so a refused --min-acr makes or renames nothing.
-                'create' => $db->transaction(fn () => $this->create($groups, $minimums)),
-                'update' => $db->transaction(fn () => $this->update($groups, $minimums)),
+                'create' => $this->create($groups, $minimums, $db),
+                'update' => $this->update($groups, $minimums, $db),
                 'delete' => $this->delete($groups),
                 'list' => $this->showAll($groups),
                 default => throw ValidationException::withMessages(['action' => "The action is create, update, delete or list, not \"{$action}\" (action)."]),
@@ -41,12 +40,26 @@ final class GroupCommand extends Command
         }
     }
 
-    /** Made, or kept and renamed when given another display name, so a setup script can run again. */
-    private function create(Groups $groups, RaisedMinimums $minimums): int
+    /**
+     * Made, or kept and renamed when given another display name, so a setup
+     * script can run again. In one transaction, so a refused --min-acr makes
+     * nothing. --apply-now signs the members out once the new minimum has
+     * committed: RaisedMinimums locks each client in turn, and a code issued
+     * below the minimum meanwhile redeems nothing (Redemptions). Holding
+     * every client locked until the minimum commits would stop every sign
+     * in and refresh at once. A run stopped part way has set the minimum;
+     * run it again with --apply-now to sign out the rest.
+     */
+    private function create(Groups $groups, RaisedMinimums $minimums, DatabaseManager $db): int
     {
-        $this->lockClientsToApplyNow($minimums);
-        $group = $groups->create($this->groupName(), $this->option('display-name'), null);
-        $signedOut = $this->setMinimumAcr($groups, $minimums, $group->name);
+        $appliesNow = $this->appliesNow();
+        $group = $db->transaction(function () use ($groups) {
+            $group = $groups->create($this->groupName(), $this->option('display-name'), null);
+            $this->setMinimumAcr($groups, $group->name);
+
+            return $group;
+        });
+        $signedOut = $appliesNow ? $minimums->applyToMembersOf($group) : [];
 
         $this->components->info("Group \"{$group->name}\" ({$group->display_name}) is ready.");
         $this->reportMinimumAcr($group->name, $signedOut);
@@ -54,22 +67,28 @@ final class GroupCommand extends Command
         return self::SUCCESS;
     }
 
-    private function update(Groups $groups, RaisedMinimums $minimums): int
+    /** In one transaction, so a refused --min-acr renames nothing; --apply-now once it commits, as create() does. */
+    private function update(Groups $groups, RaisedMinimums $minimums, DatabaseManager $db): int
     {
-        $this->lockClientsToApplyNow($minimums);
+        $appliesNow = $this->appliesNow();
         $displayName = $this->option('display-name');
 
         if ($displayName === null && $this->option('min-acr') === null) {
             throw ValidationException::withMessages(['--display-name' => 'Give the new display name (--display-name): a group\'s name never changes.']);
         }
 
-        $group = $groups->named($this->groupName(), 'name');
+        $group = $db->transaction(function () use ($groups, $displayName) {
+            $group = $groups->named($this->groupName(), 'name');
 
-        if ($displayName !== null) {
-            $group = $groups->rename($group->name, $displayName, null);
-        }
+            if ($displayName !== null) {
+                $group = $groups->rename($group->name, $displayName, null);
+            }
 
-        $signedOut = $this->setMinimumAcr($groups, $minimums, $group->name);
+            $this->setMinimumAcr($groups, $group->name);
+
+            return $group;
+        });
+        $signedOut = $appliesNow ? $minimums->applyToMembersOf($group) : [];
 
         if ($displayName !== null) {
             $this->components->info("Group \"{$group->name}\" is now called \"{$group->display_name}\".");
@@ -80,38 +99,14 @@ final class GroupCommand extends Command
         return self::SUCCESS;
     }
 
-    /**
-     * With --apply-now, every client locked before the transaction reads
-     * anything (RaisedMinimums::lockEveryClient()), and held until the new
-     * minimum commits with the sign outs: no sign in or refresh anywhere
-     * gets through in between.
-     */
-    private function lockClientsToApplyNow(RaisedMinimums $minimums): void
-    {
-        if ($this->appliesNow()) {
-            $minimums->lockEveryClient();
-        }
-    }
-
-    /**
-     * --min-acr, when given: the least level the group's members sign in to
-     * every app at, or none; and with --apply-now, its members signed out
-     * of every app now.
-     *
-     * @return array<string, int> how many --apply-now signed out of each client, by client ID
-     */
-    private function setMinimumAcr(Groups $groups, RaisedMinimums $minimums, string $name): array
+    /** --min-acr, when given: the least level the group's members sign in to every app at, or none. */
+    private function setMinimumAcr(Groups $groups, string $name): void
     {
         $given = $this->option('min-acr');
-        $appliesNow = $this->appliesNow();
 
-        if ($given === null) {
-            return [];
+        if ($given !== null) {
+            $groups->setMinimumAcr($name, $given === 'none' ? null : $given, null);
         }
-
-        $group = $groups->setMinimumAcr($name, $given === 'none' ? null : $given, null);
-
-        return $appliesNow ? $minimums->applyToMembersOf($group) : [];
     }
 
     /**
