@@ -20,7 +20,7 @@ For one provider, set the [environment variables](#environment-variables) below.
 
 | What | URL |
 |---|---|
-| redirect URI | `https://your-app/auth/callback` |
+| redirect URI | `https://your-app/auth/callback` with one provider; with several, `https://your-app/auth/callback/{name}` for each, the default one too |
 | back-channel logout URI | `https://your-app/api/oidc/backchannel-logout` for the default provider, `…/backchannel-logout/{name}` for another |
 | post-logout redirect URI | your home page (`lanyard-connect.home`) |
 | SSF push URL (a stream), when the provider sends security events | `https://your-app/api/ssf/events` |
@@ -52,9 +52,9 @@ Each provider in `config/lanyard-connect.php` has a profile:
 
 **Signatures are never lenient.** Both profiles accept RS256 only for ID tokens and logout tokens, with the key from the provider's JWKS (by `kid`, or the one RSA key when there is no `kid`). HS256 and `none` are refused, whatever the profile.
 
-Every token is checked for `iss`, `aud` (and `azp` with several audiences), `exp`, `iat` (present, and at most `max_token_age` old), and for ID tokens the `nonce`, the `sub`, and `auth_time` whenever `max_age` was asked for. Authorization responses are checked for `iss` (RFC 9207). Discovery has to name exactly the configured issuer; when it doesn't, sign in shows a "sign in is unavailable" page (502; a render callback of your own in `bootstrap/app.php`, for `ProviderUnavailable` or for any `Throwable`, comes first). So does a provider that can't be reached or answers discovery or its keys with an error (`Lanyard\Connect\ProviderUnreachable`, a `ProviderUnavailable`), which then isn't asked again for 15 seconds, so an outage can't hold a worker per request: signing out still signs out here and says the provider couldn't be told, the back-channel route answers 503 so the provider sends the token again, and keys that fail to refresh are kept. An app can catch `ProviderUnreachable` where it can do without the provider for now, as the relying party's home page does for its silent sign in. When userinfo answers 429, the sign in goes ahead with the ID token's claims.
+Every token is checked for `iss`, `aud` (and `azp` with several audiences), `exp`, `iat` (present, and at most `max_token_age` old), and for ID tokens the `nonce`, the `sub`, and `auth_time` whenever `max_age` was asked for. Authorization responses are checked for `iss` (RFC 9207). Outside `local` and `testing` the issuer has to be https (an http one throws `ConnectMisconfigured`), and so does every endpoint the provider's discovery document and SSF configuration name; no call to the provider follows a redirect. Discovery has to name exactly the configured issuer; when it doesn't, sign in shows a "sign in is unavailable" page (502; a render callback of your own in `bootstrap/app.php`, for `ProviderUnavailable` or for any `Throwable`, comes first). So does a provider that can't be reached or answers discovery or its keys with an error (`Lanyard\Connect\ProviderUnreachable`, a `ProviderUnavailable`), which then isn't asked again for 15 seconds, so an outage can't hold a worker per request: signing out still signs out here and says the provider couldn't be told, the back-channel route answers 503 so the provider sends the token again, and keys that fail to refresh are kept. An app can catch `ProviderUnreachable` where it can do without the provider for now, as the relying party's home page does for its silent sign in. When userinfo answers 429, the sign in goes ahead with the ID token's claims.
 
-Several providers: add them under `providers`, by a name of your choosing. `GET /login/{name}` signs in with one; the callback knows which from the state. In code, `Lanyard\Connect\OidcClients::for($name)` gives a provider's client, and `OidcClient` from the container is the default provider's.
+Several providers: add them under `providers`, by a name of your choosing. `GET /login/{name}` signs in with one. Each then has its own redirect URI, `auth/callback/{name}` (the default one's too, and every entry under `providers` counts), and an answer is taken only at the URI of the provider its sign in went to, so one provider can't be handed another's code (a mix-up); register exactly that URI at each, never a wildcard or a parent path. In code, `Lanyard\Connect\OidcClients::for($name)` gives a provider's client, and `OidcClient` from the container is the default provider's.
 
 Times (token ages, `max_age`, sign ins in flight) are read off a PSR-20 clock: Carbon's, where `travel()` and `Carbon::setTestNow()` put the time, unless the app binds `Psr\Clock\ClockInterface` itself.
 
@@ -64,8 +64,8 @@ Times (token ages, `max_age`, sign ins in flight) are read off a PSR-20 clock: C
 |---|---|---|
 | `GET login/{provider?}` | `login` | `guest`; remembers `url.intended` on this app only |
 | `GET auth/initiate-login` | `oidc.initiate-login` | a sign in the provider starts (below); a `POST` to the same path gets a 303 to the GET |
-| `GET auth/callback` | `oidc.callback` | |
-| `POST logout` | `logout` | `auth`; RP-initiated logout with `id_token_hint` when the provider has an end-session endpoint; a session the app's own login signed in is only signed out here |
+| `GET auth/callback/{provider?}` | `oidc.callback` | the provider's name after it only in an app with several providers |
+| `POST logout` | `logout` | `auth`; RP-initiated logout with `id_token_hint` when the provider has an end-session endpoint (https outside `local` and `testing`); a session the app's own login signed in is only signed out here |
 | `POST auth/link/{provider?}` | `oidc.link` | `auth`, `password.confirm`; a signed-in user connects their SSO identity ("Linking accounts") |
 | `DELETE auth/link/{provider?}` | `oidc.unlink` | `auth`, `password.confirm`; and disconnects it |
 | `POST auth/email` | `oidc.email` | `guest`; email first ("SSO required per email domain") |
@@ -205,7 +205,7 @@ In detail:
 
 ## Sessions
 
-`sso_sessions` holds a row per signed-in session: provider, `sub`, `sid`, the session ID and `created_at`. A logout token from a provider is only looked up among that provider's rows:
+`sso_sessions` holds a row per signed-in session: provider, `sub`, `sid`, the session ID and `created_at`, written and compared in UTC whatever `app.timezone` is (on MySQL, set the connection's `timezone` to `+00:00`). A logout token from a provider is only looked up among that provider's rows:
 - with a `sid`, it ends the local sessions of that `sid`; without one, every session of that `sub`.
 - only sessions that began before the token's `iat` (plus `leeway`) end, so a late or repeated logout never ends a newer sign in.
 - sessions end in `session_store` (default: the app's session driver), so this works on the database, file, cache and Redis drivers. On the cookie driver nothing can be ended from outside, and `EnsureSsoSessionIsLive` signs the browser out on its next request instead.
