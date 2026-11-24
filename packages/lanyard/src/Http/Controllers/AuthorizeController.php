@@ -131,8 +131,9 @@ final readonly class AuthorizeController
 
         $user = $guard->user() ?? throw new LogicException('A guard that is no guest has a user.');
 
-        // The person can see the answer to a request that asks, so tell
-        // them now; a silent one is answered at the end (hintsNameSomeoneElse()).
+        // A request that can show a page is refused at once, as before; a
+        // silent one only at the end (hintsNameSomeoneElse()). The residual
+        // is in docs/threat-model.md ("Where access is checked").
         if (! $oidc->isSilent() && ! $oidc->isFor($user, $client, $this->subjects)) {
             $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
         }
@@ -171,7 +172,7 @@ final readonly class AuthorizeController
             return $consent;
         }
 
-        if ($this->hintsNameSomeoneElse($oidc, $authRequest, $user, $client)) {
+        if ($this->hintsNameSomeoneElse($oidc, $authRequest, $user, $client, $userId, $resource['uri'] ?? null)) {
             $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
         }
 
@@ -207,13 +208,24 @@ final readonly class AuthorizeController
      * the client's hints name: a client the person withdrew consent from or
      * lost access to can't tell which of its former users is visiting, and
      * one they never allowed can't test an address. OIDC Core 3.1.2.1 asks
-     * for an error, not which comes first. A request that asks is answered
-     * at once (__invoke()), where the person sees it.
+     * for an error, not which comes first. The login_hint is held to the
+     * scopes the code will carry: those asked for that the client is
+     * registered for (ScopeRepository::finalizeScopes()), and at a third
+     * party those the person allowed as well.
      */
-    private function hintsNameSomeoneElse(AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, Authenticatable $user, Client $client): bool
+    private function hintsNameSomeoneElse(AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, Authenticatable $user, Client $client, string $userId, ?string $resource): bool
     {
-        return $oidc->isSilent() && (! $oidc->isFor($user, $client, $this->subjects)
-            || ! $oidc->loginHintNames($user, $this->people, AuthCodeRepository::scopeNames($authRequest->getScopes())));
+        if (! $oidc->isSilent()) {
+            return false;
+        }
+
+        $scopes = array_values(array_filter(AuthCodeRepository::scopeNames($authRequest->getScopes()), $client->hasScope(...)));
+
+        if (Consents::isThirdParty($client)) {
+            $scopes = array_values(array_intersect($scopes, $this->consents->remembered($userId, $client, $resource)));
+        }
+
+        return ! $oidc->isFor($user, $client, $this->subjects) || ! $oidc->loginHintNames($user, $this->people, $scopes);
     }
 
     /**

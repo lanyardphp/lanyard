@@ -151,6 +151,12 @@ class HintsTest extends OidcTestCase
         foreach (['bob@example.test', 'nobody@example.test'] as $hint) {
             $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['scope' => 'openid profile', 'prompt' => 'none', 'login_hint' => $hint]))), $hint);
         }
+
+        // Asking for email counts only when the client is registered for it: the code won't carry it otherwise.
+        $noEmail = $this->makeClient('No email', 'http://e.test', scopes: ['openid', 'profile']);
+        $query = $this->redirectQuery($this->get($this->authorizeUrl(['scope' => 'openid email', 'prompt' => 'none', 'login_hint' => 'bob@example.test'], $noEmail)), $noEmail);
+
+        $this->assertArrayHasKey('code', $query);
     }
 
     public function test_a_login_hint_fills_in_the_login_form()

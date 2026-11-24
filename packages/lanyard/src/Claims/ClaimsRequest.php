@@ -102,7 +102,14 @@ final readonly class ClaimsRequest
     public function acceptsSubject(Closure $subject): bool
     {
         foreach ($this->claims as $requests) {
-            if (isset($requests['sub']) && ! self::matches($subject(), $requests['sub'])) {
+            if (! isset($requests['sub'])) {
+                continue;
+            }
+
+            $sub = $subject();
+            $asksForOne = array_key_exists('value', $requests['sub']) || array_key_exists('values', $requests['sub']);
+
+            if ($sub === null ? $asksForOne : ! self::matches($sub, $requests['sub'])) {
                 return false;
             }
         }

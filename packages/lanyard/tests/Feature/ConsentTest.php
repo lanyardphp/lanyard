@@ -282,6 +282,18 @@ final class ConsentTest extends TestCase
         $this->assertArrayHasKey('code', $answer(['scope' => 'openid', ...$hints['another address']]));
     }
 
+    /** Someone with no subject at the client yet isn't one a claims request names, even by a null value. */
+    public function test_a_claims_sub_value_never_matches_someone_without_a_subject_yet(): void
+    {
+        $asking = fn (array $sub) => ['claims' => (string) json_encode(['id_token' => ['sub' => $sub]])];
+
+        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['value' => null]))), $this->first)['error']);
+        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['values' => [null]]))), $this->first)['error']);
+        $this->assertDatabaseCount('lanyard_subjects', 0);
+
+        $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['essential' => true]))), $this->first));
+    }
+
     /**
      * Claims asked for by name (the claims parameter) go to a third party
      * only within the scopes this request asks for, which its consent
