@@ -5,6 +5,7 @@ namespace Lanyard\Laravel\Tests\Feature;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Support\Facades\Auth;
 use Lanyard\Connect\ConnectServiceProvider;
+use Lanyard\Connect\SsoDomainsEloquentUserProvider;
 use Lanyard\LanyardServiceProvider;
 use Lanyard\Laravel\LaravelServiceProvider;
 use Lanyard\Laravel\Tests\Fixtures\User;
@@ -30,6 +31,7 @@ final class ConnectInstalledTest extends TestCase
 
     public function test_deleting_someone_ends_their_sessions_and_forgets_their_subjects(): void
     {
+        $this->assertInstanceOf(SsoDomainsEloquentUserProvider::class, Auth::guard('web')->getProvider(), 'The connector replaced the provider.');
         $this->assertInstanceOf(EloquentUserProvider::class, Auth::guard('web')->getProvider(), "The connector's user provider is still Laravel's Eloquent one.");
         $app = $this->registerApp('app');
         $deleted = User::fixture('Ada');
