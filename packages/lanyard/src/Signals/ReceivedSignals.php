@@ -168,7 +168,7 @@ final readonly class ReceivedSignals
         }
 
         if (array_key_exists('sub', $claims) || array_key_exists('exp', $claims)) {
-            throw new SignalRefused('invalid_request', 'A SET has neither sub nor exp (RFC 8417 section 2.2): its subject is in sub_id.');
+            throw new SignalRefused('invalid_request', 'A SET has neither sub nor exp (SSF 1.0 sections 4.1.2 and 4.1.7): its subject is in sub_id.');
         }
 
         $events = $claims['events'] ?? null;
@@ -264,7 +264,7 @@ final readonly class ReceivedSignals
         }
 
         if (! is_string($subject['sub'] ?? null)) {
-            throw new SignalRefused('invalid_request', 'An iss_sub subject has a sub (RFC 9493 section 3.2.6).');
+            throw new SignalRefused('invalid_request', 'An iss_sub subject has a sub (RFC 9493 section 3.2.3).');
         }
 
         return $this->subjects->userOf($sender->client_id, $subject['sub']);

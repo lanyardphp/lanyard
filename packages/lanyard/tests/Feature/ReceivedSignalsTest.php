@@ -166,6 +166,16 @@ final class ReceivedSignalsTest extends TestCase
         $this->assertNothingHappened();
     }
 
+    public function test_a_refusal_cites_the_section_that_requires_it(): void
+    {
+        $this->sender();
+
+        $this->assertRefused($this->push($this->set(['sub' => 'someone'])), 'invalid_request')
+            ->assertJson(['description' => 'A SET has neither sub nor exp (SSF 1.0 sections 4.1.2 and 4.1.7): its subject is in sub_id.']);
+        $this->assertRefused($this->push($this->set(['sub_id' => ['format' => 'iss_sub', 'iss' => app(Tokens::class)->issuer()]])), 'invalid_request')
+            ->assertJson(['description' => 'An iss_sub subject has a sub (RFC 9493 section 3.2.3).']);
+    }
+
     /** @return iterable<string, array{Closure(self): string, string}> */
     public static function refusals(): iterable
     {
