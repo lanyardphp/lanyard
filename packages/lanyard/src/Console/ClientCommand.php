@@ -16,6 +16,7 @@ use Lanyard\Access\ClaimGroups;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
+use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\SecurityEvents\Streams;
 
@@ -74,7 +75,9 @@ final class ClientCommand extends Command
 
             // One transaction, so a refused setting leaves no client behind.
             [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups, $streams) {
-                $hadStream = Stream::query()->where('client_id', $registration->id)->exists();
+                // Locked, client first, as register() reads them: a plain read here would fix MySQL's snapshot before its lock.
+                Client::query()->whereKey($registration->id)->lockForUpdate()->first();
+                $hadStream = Stream::query()->where('client_id', $registration->id)->lockForUpdate()->first(['id']) !== null;
                 $client = $clients->register($registration);
                 $streamGone = $hadStream && $streams->of($client) === null;
                 $this->applyRequestable($requests, $client);

@@ -447,7 +447,10 @@ class Clients
             $this->revocations->clientTokensAt($client);
         }
 
-        $stream = $this->streams->of($client);
+        // Locked: a plain read would see the snapshot MySQL's repeatable read
+        // took at the transaction's first read, which may come before the
+        // client's lock and miss a stream made while this waited for it.
+        $stream = Stream::query()->where('client_id', $client->id)->lockForUpdate()->first();
 
         if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
             $this->streams->remove($client);

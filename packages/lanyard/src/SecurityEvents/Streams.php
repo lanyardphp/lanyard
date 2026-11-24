@@ -154,7 +154,8 @@ final readonly class Streams
     private function stillManagedWith(AccessToken $token): void
     {
         $client = Client::query()->notRevoked()->whereKey($token->client_id)->sharedLock()->first();
-        $live = AccessToken::query()->whereKey($token->id)->where('revoked', false)->where('expires_at', '>', $this->clock->now())->exists();
+        // Locked, so a revocation that committed while this waited on the client is seen, whatever snapshot the transaction began with.
+        $live = AccessToken::query()->whereKey($token->id)->where('revoked', false)->where('expires_at', '>', $this->clock->now())->sharedLock()->first(['id']) !== null;
 
         if (! $live || $client === null || ! $client->confidential() || ! $client->handlesGrant('client_credentials') || ! $client->hasScope('ssf.manage')) {
             throw new AuthenticationException('The token no longer lets the client manage a stream.');

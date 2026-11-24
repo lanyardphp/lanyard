@@ -3,6 +3,8 @@
 namespace Lanyard\Tests\Feature;
 
 use Carbon\CarbonInterval;
+use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -415,6 +417,43 @@ final class StreamsTest extends TestCase
         $this->assertSame(0, AccessToken::query()->count());
     }
 
+    /**
+     * A registration, by the API or the command, reads the client's stream
+     * only with a lock, after the client's: under MySQL's repeatable read a
+     * plain read would see the snapshot of the transaction's first read and
+     * miss a stream made while it waited. A create reads the token it was
+     * made with locked as well, after the client.
+     */
+    public function test_a_registration_and_a_create_read_the_stream_and_the_token_locked(): void
+    {
+        $locks = match (DB::connection()->getDriverName()) {
+            'pgsql' => ['shared' => ' for share', 'update' => ' for update'],
+            'mysql', 'mariadb' => ['shared' => ' lock in share mode', 'update' => ' for update'],
+            default => $this->markTestSkipped('SQLite takes no row locks: it lets one writer in at a time.'),
+        };
+        $app = $this->registerReceiver('app');
+        $token = $this->tokenFor($app);
+        $isClient = fn (array $query) => str_contains($query['sql'], 'lanyard_clients') && str_starts_with($query['sql'], 'select');
+        $isStream = fn (array $query) => str_contains($query['sql'], 'lanyard_streams') && str_starts_with($query['sql'], 'select');
+
+        $create = $this->queriesDuring(fn () => $this->withToken($token)->postJson(route('lanyard.ssf.stream.create'), [])->assertCreated());
+        $inserted = $this->firstOf($create, fn (array $query) => str_starts_with($query['sql'], 'insert') && str_contains($query['sql'], 'lanyard_streams'));
+        $lockedClient = $this->firstOf(array_slice($create, $inserted), fn (array $query) => $isClient($query) && str_ends_with($query['sql'], $locks['shared']));
+        $this->firstOf(array_slice($create, $inserted + $lockedClient), fn (array $query) => str_contains($query['sql'], 'lanyard_access_tokens') && str_ends_with($query['sql'], $locks['shared']));
+
+        foreach ([
+            'register()' => fn () => $this->registerAgain($app),
+            'lanyard:client' => fn () => $this->assertSame(0, $this->runCommand('lanyard:client', ['name' => 'app', '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true, '--secret' => $this->secretOf('app')])[0]),
+        ] as $how => $register) {
+            $queries = $this->queriesDuring($register);
+            $client = $this->firstOf($queries, fn (array $query) => $isClient($query) && str_ends_with($query['sql'], $locks['update']));
+
+            $this->assertSame([], array_values(array_filter(array_slice($queries, 0, $client), $isStream)), "{$how} reads the stream before it locks the client.");
+            $first = array_slice($queries, $client)[$this->firstOf(array_slice($queries, $client), $isStream)];
+            $this->assertStringEndsWith($locks['update'], $first['sql'], "{$how} first reads the stream locked.");
+        }
+    }
+
     public function test_lanyard_client_says_when_registering_again_removed_the_stream(): void
     {
         $app = $this->registerReceiver('app');
@@ -442,6 +481,38 @@ final class StreamsTest extends TestCase
 
         $this->assertNotNull(app(Streams::class)->of($app));
         $this->withToken($token)->getJson(route('lanyard.ssf.stream.read'))->assertOk()->assertJsonCount(1);
+    }
+
+    /**
+     * The queries the closure runs, lowercased.
+     *
+     * @return list<array{sql: string}>
+     */
+    private function queriesDuring(Closure $run): array
+    {
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries) {
+            $queries[] = ['sql' => strtolower($query->sql)];
+        });
+
+        $run();
+
+        return $queries;
+    }
+
+    /**
+     * @param  list<array{sql: string}>  $queries
+     * @param  Closure(array{sql: string}): bool  $matches
+     */
+    private function firstOf(array $queries, Closure $matches): int
+    {
+        foreach ($queries as $index => $query) {
+            if ($matches($query)) {
+                return $index;
+            }
+        }
+
+        $this->fail('No such query among: '.implode("\n", array_column($queries, 'sql')));
     }
 
     /**
