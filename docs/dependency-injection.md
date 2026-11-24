@@ -129,7 +129,7 @@ Test call sites change only how the test gets the service or builds the object.
 
 `illuminate/testing` in the core is for `ProtocolConformance`'s `TestResponse` (shipped test support). Foundation's `TestCase` stays a docblock `@mixin` there, which the checker doesn't read.
 
-**The check has to run on a `--no-dev` install.** With `require-dev`, Testbench brings `laravel/framework`, which `replace`s every `illuminate/*`, and the checker can't see through `replace` (it would report all of them). `bin/ci/lint` copies `packages/` (tracked files, no `vendor/`) to a temp folder, runs `composer update --no-dev` in each package there (through `bin/ci/with-siblings`, which supplies the siblings and `COMPOSER_ROOT_VERSION=dev-main`), and checks that copy. Tests keep their `laravel/framework` through Testbench, so `bin/ci/package-tests` (and `--with laravel/framework:^13.32` on 8.6) don't change.
+**The check has to run on a `--no-dev` install.** With `require-dev`, Testbench brings `laravel/framework`, which `replace`s every `illuminate/*`, and the checker can't see through `replace` (it would report all of them). `bin/ci/lint` copies `packages/` (tracked and untracked files, not ignored ones, so no `vendor/`) to a temp folder, runs `composer update --no-dev` in each package there (through `bin/ci/with-siblings`, which supplies the siblings and gives every package the version `dev-main`, so `self.version` resolves on a detached checkout too), and checks that copy. Tests keep their `laravel/framework` through Testbench, so `bin/ci/package-tests` (and `--with laravel/framework:^13.32` on 8.6) don't change.
 
 ## 8. The architecture test
 
