@@ -129,11 +129,6 @@ class Client extends Model
     }
 
     /**
-     * Only a confidential client can be let off PKCE: it proves who it is
-     * when redeeming a code, while for a public client PKCE is the only
-     * thing that stops someone else redeeming a stolen one.
-     */
-    /**
      * Which secrets it has now, as a digest of their hashes: what a request
      * authenticated with, to tell later whether they were replaced in
      * between (AccessTokenRepository). Not a secret itself.
@@ -143,6 +138,11 @@ class Client extends Model
         return hash('sha256', ($this->secret ?? '')."\n".($this->previous_secret ?? ''));
     }
 
+    /**
+     * Only a confidential client can be let off PKCE: it proves who it is
+     * when redeeming a code, while for a public client PKCE is the only
+     * thing that stops someone else redeeming a stolen one.
+     */
     public function requiresPkce(): bool
     {
         return $this->require_pkce || ! $this->confidential();
