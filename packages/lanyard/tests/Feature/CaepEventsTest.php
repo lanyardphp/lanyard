@@ -7,9 +7,11 @@ use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use Lanyard\Agents\YourAgents;
 use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Assurance\AuthenticationContext;
 use Lanyard\Claims\ClaimsRequest;
+use Lanyard\Consent\Consents;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
@@ -65,6 +67,7 @@ final class CaepEventsTest extends TestCase
         return [
             'access removed' => [SecurityEvents::ACCESS_REMOVED, 'The person may no longer use this app.'],
             'minimum raised' => [SecurityEvents::MINIMUM_RAISED, 'The minimum assurance level for this app was raised.'],
+            'consent withdrawn' => [SecurityEvents::CONSENT_WITHDRAWN, 'The person took back what they allowed this app.'],
         ];
     }
 
@@ -111,9 +114,13 @@ final class CaepEventsTest extends TestCase
             $this->signInTo($app);
             $this->signInTo($other);
 
-            $type === SecurityEvents::ACCESS_REMOVED
-                ? app(SecurityEvents::class)->accessRemoved((string) $user->getAuthIdentifier(), $app)
-                : app(SecurityEvents::class)->minimumRaised((string) $user->getAuthIdentifier(), $app);
+            $userId = (string) $user->getAuthIdentifier();
+            match ($type) {
+                SecurityEvents::ACCESS_REMOVED => app(SecurityEvents::class)->accessRemoved($userId, $app),
+                SecurityEvents::MINIMUM_RAISED => app(SecurityEvents::class)->minimumRaised($userId, $app),
+                SecurityEvents::CONSENT_WITHDRAWN => $this->withdraw($userId, $app),
+                default => throw new LogicException("No sign-out of one app is {$type}."),
+            };
 
             $set = $this->setsTo($app)[0];
             $person = $this->person($app);
@@ -376,5 +383,12 @@ final class CaepEventsTest extends TestCase
                 return ['aal1', 'aal2', 'aal3'];
             }
         };
+    }
+
+    /** The person takes back what they allowed the app, through your agents. */
+    private function withdraw(string $userId, Client $app): void
+    {
+        app(Consents::class)->remember($userId, $app, null, ['openid']);
+        app(YourAgents::class)->withdraw($userId, $app->id);
     }
 }

@@ -32,6 +32,9 @@ final readonly class SecurityEvents
 
     public const string MINIMUM_RAISED = 'minimum.raised';
 
+    /** The person took back what they allowed a client (YourAgents::withdraw()). */
+    public const string CONSENT_WITHDRAWN = 'consent.withdrawn';
+
     public const string CREDENTIAL_CHANGED = 'credential.changed';
 
     public const string ASSURANCE_CHANGED = 'assurance.changed';
@@ -54,6 +57,7 @@ final readonly class SecurityEvents
     private const array SIGNED_OUT_OF_REASONS = [
         self::ACCESS_REMOVED => 'The person may no longer use this app.',
         self::MINIMUM_RAISED => 'The minimum assurance level for this app was raised.',
+        self::CONSENT_WITHDRAWN => 'The person took back what they allowed this app.',
     ];
 
     public function __construct(
@@ -116,6 +120,18 @@ final readonly class SecurityEvents
     public function minimumRaised(string $userId, Client $client): void
     {
         $this->signOutOf($userId, $client, self::MINIMUM_RAISED);
+    }
+
+    /**
+     * The person took back what they allowed the client (YourAgents::withdraw(),
+     * inside its transaction): signed out of that client alone (signOutOf()),
+     * so its earlier ID tokens no longer sign them out of the IdP without
+     * asking. Their codes and tokens there are revoked by withdraw() itself,
+     * so tokens other clients hold for this one's resources are left alone.
+     */
+    public function consentWithdrawn(string $userId, Client $client): void
+    {
+        $this->signOutOf($userId, $client, self::CONSENT_WITHDRAWN, revokingTokens: false);
     }
 
     /**
@@ -247,18 +263,21 @@ final readonly class SecurityEvents
      * though their IdP sessions go on: their access tokens at that client
      * stop working, and the client is owed a logout token for each of their
      * live IdP sessions it is in. Signing in to it again starts afresh,
-     * under a new sid.
+     * under a new sid. A caller that revokes the tokens its own way passes
+     * revokingTokens false.
      */
-    private function signOutOf(string $userId, Client $client, string $type): void
+    private function signOutOf(string $userId, Client $client, string $type, bool $revokingTokens = true): void
     {
-        $eventId = $this->db->transaction(function () use ($userId, $client, $type) {
+        $eventId = $this->db->transaction(function () use ($userId, $client, $type, $revokingTokens) {
             $eventId = (string) Str::ulid();
 
             $this->db->table($this->tables->name('security_events'))->insert(
                 $this->event($eventId, $type, self::GRANT_TARGET, ['user_id' => $userId, 'client_id' => $client->id, 'reason' => (string) json_encode(['en' => self::SIGNED_OUT_OF_REASONS[$type]])]),
             );
 
-            $this->revocations->ofPersonAt($userId, $client);
+            if ($revokingTokens) {
+                $this->revocations->ofPersonAt($userId, $client);
+            }
 
             $this->owe(
                 $this->db->table($this->tables->name('session_clients'))

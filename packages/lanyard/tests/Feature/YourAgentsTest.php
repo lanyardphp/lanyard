@@ -4,6 +4,7 @@ namespace Lanyard\Tests\Feature;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
 use Lanyard\Access\ClientAccess;
@@ -14,6 +15,7 @@ use Lanyard\Clients\Resources;
 use Lanyard\Consent\Consents;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
+use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\Testing\FakeHost;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
@@ -126,6 +128,27 @@ final class YourAgentsTest extends TestCase
         $this->assertSame([], app(Consents::class)->remembered($this->userId(), $agent, self::RESOURCE));
         $this->assertSame([], app(Consents::class)->remembered($this->userId(), $agent, null));
         $this->assertSame(['mcp:use'], app(Consents::class)->remembered((string) $bob->getKey(), $agent, self::RESOURCE));
+    }
+
+    /**
+     * Withdrawing signs the person out of that client alone, as a removal
+     * does: its row in the IdP session names the event and it gets a logout
+     * token, while the IdP session and the person's tokens other clients
+     * hold for its resources go on.
+     */
+    public function test_withdrawing_signs_the_person_out_of_that_client_and_leaves_tokens_for_its_resources_alone(): void
+    {
+        Http::fake(['*' => Http::response()]);
+        $this->allow($this->wiki, null, ['openid']);
+        $sid = $this->signInTo($this->wiki)['sid'];
+        $this->token($this->metadataDocumentClient(), self::RESOURCE, ['mcp:use']);
+
+        app(YourAgents::class)->withdraw($this->userId(), $this->wiki->id);
+
+        $this->assertSame([$sid], $this->logoutTokenSids($this->wiki));
+        $this->assertSame([SecurityEvents::CONSENT_WITHDRAWN], DB::table('lanyard_security_events')->pluck('type')->all());
+        $this->assertSame(0, DB::table('lanyard_sessions')->whereNotNull('ended_at')->count(), 'The IdP session goes on.');
+        $this->assertSame(1, AccessToken::query()->where(['client_id' => 'https://agent.example/oauth/client.json', 'revoked' => false])->count());
     }
 
     /**
