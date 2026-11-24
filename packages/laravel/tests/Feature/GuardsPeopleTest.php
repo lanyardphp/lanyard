@@ -122,12 +122,13 @@ final class GuardsPeopleTest extends TestCase
     public function test_a_provider_of_the_hosts_own_that_gives_models_is_matched_by_the_model(): void
     {
         $ada = User::fixture('Ada');
-        $elsewhere = (new User)->setConnection('other')->newQuery()->create(['name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
+        // Ada's ID given outright: on PostgreSQL and MySQL the users table's IDs don't restart with each test.
+        $elsewhere = (new User)->setConnection('other')->newQuery()->forceCreate(['id' => $ada->getKey(), 'name' => 'Mallory', 'email' => 'mallory@other.test', 'password' => 'password']);
         $sessions = app(LaravelSessions::class);
 
         $this->assertTrue($sessions->isGuards($ada));
         $this->assertFalse($sessions->isGuards($elsewhere));
-        $this->assertFalse($sessions->isGuards(new User(['id' => 2])), 'Nobody the provider loads.');
+        $this->assertFalse($sessions->isGuards(new User(['id' => $ada->getKey() + 1])), 'Nobody the provider loads.');
     }
 
     #[DefineEnvironment('withAProviderOfPlainUsers')]
