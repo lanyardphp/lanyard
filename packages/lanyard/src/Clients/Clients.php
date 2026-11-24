@@ -209,11 +209,10 @@ class Clients
     {
         $client = $locked ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
-        [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
+        $before = clone $client;
         // One instant for both sides, so a previous secret whose window closes
         // in between doesn't count as stopped by the registration.
         $now = $this->clock->now();
-        $workingBefore = $client->workingSecrets($now);
 
         if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
             throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
@@ -237,14 +236,14 @@ class Clients
         $streamRemoved = false;
 
         if ($registered) {
-            $secretStopped = array_diff($workingBefore, $client->workingSecrets($now)) !== [];
-            $streamRemoved = $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
+            $secretStopped = array_diff($before->workingSecrets($now), $client->workingSecrets($now)) !== [];
+            $streamRemoved = $this->narrowClientCredentials($client, $before, $secretStopped);
             $this->changeSettings($client, $registration);
         }
 
         if ($registration->resources !== null) {
             $this->resources->set($client, $registration->resources);
-        } elseif ($secretBefore !== null && ! $client->confidential()) {
+        } elseif ($before->secret !== null && ! $client->confidential()) {
             // A public client owns none (Resources::set()), so one that was confidential gives up its own.
             $this->resources->set($client, []);
         }
@@ -517,16 +516,15 @@ class Clients
      * nor a stream records which secret it was made with, so a stopped
      * secret takes them all.
      *
+     * @param  Client  $before  the client as it was registered before (a clone)
      * @param  bool  $secretStopped  whether a secret it accepted before no longer works
-     * @param  list<string>  $scopesBefore  the scopes it was registered with before
-     * @param  bool  $clientCredentialsBefore  whether it had the grant before
      * @return bool whether its stream was removed
      */
-    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): bool
+    private function narrowClientCredentials(Client $client, Client $before, bool $secretStopped): bool
     {
         $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
 
-        if ($secretStopped || ($clientCredentialsBefore && ! $client->handlesGrant('client_credentials')) || array_diff($scopesBefore, $client->scopes) !== []) {
+        if ($secretStopped || ($before->handlesGrant('client_credentials') && ! $client->handlesGrant('client_credentials')) || array_diff($before->scopes, $client->scopes) !== []) {
             $this->revocations->clientTokensAt($client);
         }
 
