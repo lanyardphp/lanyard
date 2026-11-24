@@ -17,7 +17,6 @@ use Lanyard\Security\CappedAnswer;
 use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Psr\Clock\ClockInterface;
-use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use stdClass;
 
@@ -101,29 +100,21 @@ class PushSecurityEvent implements ShouldQueue
 
         $connection = new PublicConnection($https->applies());
         $cap = new CappedAnswer(self::MAX_ANSWER_BYTES);
-        $answered = null;
 
         try {
             $response = $http->withBody($delivery->set, self::CONTENT_TYPE)
                 ->accept('application/json')
                 ->timeout(5)
                 ->withoutRedirecting()
-                // curl stops reading an answer that announces or reaches more than MAX_ANSWER_BYTES as sent,
-                // and never inflates one, so a small compressed body can't grow either (CappedAnswer);
-                // such an answer counts by its status and headers alone.
-                ->withOptions([
-                    ...$cap->options(),
-                    'on_headers' => function (ResponseInterface $answer) use (&$answered): void {
-                        $answered = $answer;
-                    },
-                ])
+                // An answer over MAX_ANSWER_BYTES as sent counts by its status and headers alone (CappedAnswer).
+                ->withOptions($cap->options())
                 ->withOptions($connection->options())
                 ->when($delivery->authorization, fn (PendingRequest $request, string $header) => $request->withHeaders(['Authorization' => $header]))
                 ->when($config->get('lanyard.ca_bundle'), fn (PendingRequest $request, string $ca) => $request->withOptions(['verify' => $ca]))
                 ->post($delivery->endpoint_url);
         } catch (ConnectionException|RequestException $exception) {
-            if ($cap->isOver() && $answered !== null) {
-                $response = new Response($answered);
+            if (($stopped = $cap->withoutBody()) !== null) {
+                $response = $stopped;
             } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, null, $connection->refusal()->getMessage());
 

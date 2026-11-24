@@ -187,8 +187,7 @@ final readonly class SenderKeys
 
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
-                // curl stops reading once the body announces or reaches more than the limit (CappedAnswer),
-                // as sent: it never inflates the answer, so a small compressed one can't grow past it. Asked for as it is (identity),
+                // Read at most MAX_BYTES as sent, never inflated (CappedAnswer). Asked for as it is (identity),
                 // so a server that would compress sends it plain; one that compresses anyway sends what isn't JSON as sent, and is refused.
                 ->withHeaders(['Accept-Encoding' => 'identity'])
                 ->withOptions($cap->options())

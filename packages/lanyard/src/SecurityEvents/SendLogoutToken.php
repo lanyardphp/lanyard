@@ -4,7 +4,6 @@ namespace Lanyard\SecurityEvents;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use GuzzleHttp\Psr7\Utils;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +19,6 @@ use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Lanyard\Signing\Tokens;
 use Psr\Clock\ClockInterface;
-use Psr\Http\Message\ResponseInterface;
 use stdClass;
 use Throwable;
 
@@ -101,14 +99,12 @@ class SendLogoutToken implements ShouldQueue
 
         $connection = new PublicConnection($https->applies());
         $cap = new CappedAnswer(self::MAX_ANSWER_BYTES);
-        $answered = null;
 
         try {
-            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $cap, $answered);
+            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $cap);
         } catch (ConnectionException|RequestException $exception) {
-            if ($cap->isOver() && $answered !== null) {
-                // Its status and headers only: what was read of the body is no more the client's answer than the rest.
-                $response = new Response($answered->withBody(Utils::streamFor('')));
+            if (($stopped = $cap->withoutBody()) !== null) {
+                $response = $stopped;
             } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, $connection->refusal());
 
@@ -185,22 +181,12 @@ class SendLogoutToken implements ShouldQueue
         return $date->getTimestamp() - $clock->now()->getTimestamp();
     }
 
-    /**
-     * @param  CappedAnswer  $cap  over when curl stopped reading an answer over MAX_ANSWER_BYTES
-     * @param  ResponseInterface|null  $answered  the answer's status and headers, once they came
-     */
-    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, CappedAnswer $cap, ?ResponseInterface &$answered): Response
+    /** @param  CappedAnswer  $cap  over when curl stopped reading an answer over MAX_ANSWER_BYTES, holding its status and headers */
+    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, CappedAnswer $cap): Response
     {
         return $http->asForm()->timeout(5)->withoutRedirecting()
-            // curl stops reading an answer that announces or reaches more than MAX_ANSWER_BYTES as sent,
-            // and never inflates one, so a small compressed body can't grow either (CappedAnswer);
-            // such an answer counts by its status and headers alone (as PushSecurityEvent).
-            ->withOptions([
-                ...$cap->options(),
-                'on_headers' => function (ResponseInterface $answer) use (&$answered): void {
-                    $answered = $answer;
-                },
-            ])
+            // An answer over MAX_ANSWER_BYTES as sent counts by its status and headers alone (CappedAnswer).
+            ->withOptions($cap->options())
             ->withOptions($connection->options())
             ->when($config->get('lanyard.ca_bundle'), fn ($request, string $ca) => $request->withOptions(['verify' => $ca]))
             ->post($uri, ['logout_token' => $logoutToken]);
