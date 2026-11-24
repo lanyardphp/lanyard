@@ -2,7 +2,6 @@
 
 namespace Lanyard\Laravel;
 
-use Illuminate\Cache\NullStore;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Session\SessionManager;
@@ -168,7 +167,8 @@ final readonly class Proofs
     private function dropped(Authenticatable $user, string $what): void
     {
         try {
-            if (! $this->cache->add(self::DROPPED_LOGGED.$user::class, true, 86400) && ! $this->cache->getStore() instanceof NullStore) {
+            // A store that keeps nothing (null) says no to add() and has() alike.
+            if (! $this->cache->add($key = self::DROPPED_LOGGED.$user::class, true, 86400) && $this->cache->has($key)) {
                 return;
             }
         } catch (Throwable) {
