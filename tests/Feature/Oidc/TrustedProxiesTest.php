@@ -27,7 +27,7 @@ class TrustedProxiesTest extends OidcTestCase
     public function test_every_hop_is_trusted_only_in_local_development()
     {
         foreach (['production', 'staging', 'testing'] as $env) {
-            foreach (['*', '**', '0.0.0.0/0', '::/0', '10.0.0.5, 0.0.0.0/0', '10.0.0.0/8,::/0'] as $catchAll) {
+            foreach (['*', '**', '0.0.0.0/0', '::/0', '10.0.0.5, 0.0.0.0/0', '10.0.0.0/8,::/0', '0.0.0.0/00', '0.0.0.0/+0', '0.0.0.0/-0', '0.0.0.0/0.0', '0.0.0.0/0e0', '0.0.0.0/ 0', '::0/0', '0::/0'] as $catchAll) {
                 $this->app['env'] = $env;
 
                 try {

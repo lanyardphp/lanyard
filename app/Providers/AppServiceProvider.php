@@ -41,13 +41,29 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        $catchAll = array_filter($proxies, fn (string $proxy) => in_array($proxy, ['*', '**'], true) || str_ends_with($proxy, '/0'));
+        $catchAll = array_filter($proxies, fn (string $proxy) => in_array($proxy, ['*', '**'], true) || self::isAZeroLengthPrefix($proxy));
 
         if ($catchAll !== [] && ! $this->app->isLocal()) {
             throw new RuntimeException('TRUSTED_PROXIES='.implode(',', $catchAll).' trusts every hop, so the visitor chooses the address they are counted under. Name the proxy instead (its addresses or CIDR ranges, comma-separated), or REMOTE_ADDR when exactly one proxy hop sits in front and the app cannot be reached except through it; a catch-all is only for APP_ENV=local.');
         }
 
         TrustProxies::at($proxies === ['*'] || $proxies === ['**'] ? $proxies[0] : $proxies);
+    }
+
+    /**
+     * A range of every address: Symfony reads the prefix as a number, so
+     * "/00", "/+0", "/0.0" and "/ 0" are "/0" too. Ranges that only add up to
+     * every address (0.0.0.0/1,128.0.0.0/1) aren't caught.
+     */
+    private static function isAZeroLengthPrefix(string $proxy): bool
+    {
+        if (! str_contains($proxy, '/')) {
+            return false;
+        }
+
+        $prefix = trim(substr($proxy, strrpos($proxy, '/') + 1));
+
+        return is_numeric($prefix) && (float) $prefix == 0;
     }
 
     /**
