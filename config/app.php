@@ -76,9 +76,13 @@ return [
     | is only believed about the visitor's address and HTTPS when it's listed
     | here: comma-separated addresses or CIDR ranges, every hop's. The proxy
     | must replace any X-Forwarded-Host, -Proto and -Port the visitor sent.
-    | * trusts every hop, which lets the visitor choose their address behind
-    | a proxy that appends to X-Forwarded-For: the app refuses to start with
-    | it unless APP_ENV is local.
+    | A catch-all (*, ** or a range ending in /0) trusts every hop, which
+    | lets the visitor choose their address behind a proxy that appends to
+    | X-Forwarded-For: the app refuses to start with one unless APP_ENV is
+    | local. REMOTE_ADDR trusts whichever peer connected: right only behind
+    | exactly one proxy hop, with the app unreachable except through it.
+    | Left unset on Laravel Cloud, Forge or Vapor, Laravel trusts * itself,
+    | which this check doesn't see: name the proxy there.
     |
     */
 

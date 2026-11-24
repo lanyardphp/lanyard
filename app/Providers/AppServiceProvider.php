@@ -25,24 +25,29 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Trusts the proxies TRUSTED_PROXIES names. "*" trusts every hop, so the
-     * visitor's address is the first X-Forwarded-For entry, which a proxy
-     * that appends to the header lets the visitor write, and every limit
-     * keyed by address stops counting: only in local development.
+     * Trusts the proxies TRUSTED_PROXIES names. A catch-all ("*", "**", or a
+     * range ending in /0) trusts every hop, so the visitor's address is the
+     * first X-Forwarded-For entry, which a proxy that appends to the header
+     * lets the visitor write, and every limit keyed by address stops
+     * counting: only in local development. REMOTE_ADDR trusts whichever peer
+     * connected, which is right behind one proxy the app can't be reached
+     * around.
      */
     protected function trustProxies(): void
     {
-        $proxies = trim((string) config('app.trusted_proxies'));
+        $proxies = array_values(array_filter(array_map(trim(...), explode(',', (string) config('app.trusted_proxies'))), fn (string $proxy) => $proxy !== ''));
 
-        if ($proxies === '') {
+        if ($proxies === []) {
             return;
         }
 
-        if ($proxies === '*' && ! $this->app->isLocal()) {
-            throw new RuntimeException('TRUSTED_PROXIES=* trusts every hop, so the visitor chooses the address they are counted under. Name the proxy (its addresses or CIDR ranges, comma-separated) instead; * is only for APP_ENV=local.');
+        $catchAll = array_filter($proxies, fn (string $proxy) => in_array($proxy, ['*', '**'], true) || str_ends_with($proxy, '/0'));
+
+        if ($catchAll !== [] && ! $this->app->isLocal()) {
+            throw new RuntimeException('TRUSTED_PROXIES='.implode(',', $catchAll).' trusts every hop, so the visitor chooses the address they are counted under. Name the proxy instead (its addresses or CIDR ranges, comma-separated), or REMOTE_ADDR when exactly one proxy hop sits in front and the app cannot be reached except through it; a catch-all is only for APP_ENV=local.');
         }
 
-        TrustProxies::at($proxies === '*' ? '*' : array_map(trim(...), explode(',', $proxies)));
+        TrustProxies::at($proxies === ['*'] || $proxies === ['**'] ? $proxies[0] : $proxies);
     }
 
     /**
