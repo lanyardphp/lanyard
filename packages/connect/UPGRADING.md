@@ -22,6 +22,7 @@ Still unreleased and deployed nowhere, so build the connector's tables afresh (`
 - **A new route**, `POST api/ssf/events` (`oidc.ssf-events`), outside every middleware group, on by default: it acts only on SETs signed with keys from a configured provider's SSF configuration. Its path is `routes.ssf_events`; a published `routes` array lacks it and the connector reads it with its default, so add it to change the path, or set it to `false` to leave the route out.
 - **Config keys**: `signals.credential_change` (`revoked`) and `agents.resource` (`OIDC_MCP_RESOURCE`, null), each filled in from the package's file when a published config lacks it.
 - **For code that calls them**: `SsoSessions::end()` takes `(Provider $provider, ?string $sub, ?string $sid, int $before)`, where it took a logout token's claims; `RequireRecentVerification`'s constructor takes `SsoSessions` too.
+- **Session start times are in UTC**: `sso_sessions.created_at` and `updated_at` are written in UTC whatever `app.timezone` is, and a logout token, a SET and `lanyard-connect:prune` (`SsoSessions::pruneEnded()`) compare them in UTC. Before, they were wall-clock times in `app.timezone`, so in a zone with daylight saving a logout in the hour the clocks repeat left a session that began before it, or ended one that began after it. An app in UTC sees no change; one in another zone builds the table afresh as above, since rows written before are in its zone. Code of an app's that writes rows itself writes `created_at` in UTC.
 
 ## From phase 3's build (before Lanyard's phase 4)
 
