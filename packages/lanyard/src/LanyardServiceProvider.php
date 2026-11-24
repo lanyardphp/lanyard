@@ -237,8 +237,8 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
     /**
      * Every route answers with nosniff; the browser pages also keep their
-     * URLs out of other origins' Referer and their windows from other
-     * sites' (IsolateBrowserPages), and may not be framed.
+     * URLs out of other origins' Referer (IsolateBrowserPages), and may not
+     * be framed.
      */
     private function routes(Router $router): void
     {

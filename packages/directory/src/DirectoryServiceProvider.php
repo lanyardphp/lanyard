@@ -106,9 +106,10 @@ final class DirectoryServiceProvider extends PackageServiceProvider
 
         // In the browser, with the host's session. Signed by this provider, so the
         // link only goes where an invitation said, for whom it said; the
-        // signed URL stays out of other origins' Referer, and the page out of frames.
+        // signed URL stays out of other origins' Referer, the page out of
+        // frames, and nothing it answers is sniffed.
         $router->get($invitation, InvitationController::class)
-            ->middleware([DenyFraming::class, IsolateBrowserPages::class, ...(array) $config->get('lanyard.routes.middleware'), ValidateSignature::class])
+            ->middleware([NoSniff::class, DenyFraming::class, IsolateBrowserPages::class, ...(array) $config->get('lanyard.routes.middleware'), ValidateSignature::class])
             ->name('lanyard.directory.invitation');
     }
 }

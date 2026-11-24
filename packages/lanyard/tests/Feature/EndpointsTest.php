@@ -31,9 +31,8 @@ final class EndpointsTest extends TestCase
 
     /**
      * Their URLs carry state, nonce and the hints: never in another origin's
-     * Referer, redirects included (OWASP ASVS 5.0 V3.4.4, V3.4.5, V3.4.8).
-     * Their pages keep other sites' windows out (COOP), but a redirect
-     * doesn't carry it, or a popup sign in would lose its opener.
+     * Referer, redirects included (OWASP ASVS 5.0 V3.4.4, V3.4.5). No COOP,
+     * on pages or redirects: a popup sign in or out keeps its opener.
      */
     public function test_the_browser_pages_keep_their_urls_and_windows_to_themselves(): void
     {
@@ -62,7 +61,7 @@ final class EndpointsTest extends TestCase
 
         foreach ($pages as $what => $response) {
             $response->assertStatus(400)->assertHeader('Content-Type', 'text/html; charset=utf-8');
-            $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $what);
+            $this->assertFalse($response->headers->has('Cross-Origin-Opener-Policy'), $what);
         }
     }
 
@@ -74,7 +73,7 @@ final class EndpointsTest extends TestCase
             $response->assertStatus(419);
             $this->assertSame('DENY', $response->headers->get('X-Frame-Options'), $what);
             $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'), $what);
-            $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $what);
+            $this->assertFalse($response->headers->has('Cross-Origin-Opener-Policy'), $what);
         }
     }
 

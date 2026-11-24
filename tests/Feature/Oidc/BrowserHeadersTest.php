@@ -7,9 +7,8 @@ use Lanyard\Clients\Clients;
 
 /**
  * Lanyard's browser pages keep the state, nonce and hints in their URLs to
- * this origin, don't share their window with another site's and are never
- * sniffed; its JSON answers aren't either (OWASP ASVS 5.0 V3.4.4, V3.4.5,
- * V3.4.8). The starter's copies of Lanyard's pages run no script at all.
+ * this origin, are never sniffed and keep a popup's opener; its JSON answers
+ * aren't sniffed either (OWASP ASVS 5.0 V3.4.4, V3.4.5). The starter's copies of Lanyard's pages run no script at all.
  */
 class BrowserHeadersTest extends OidcTestCase
 {
@@ -46,8 +45,27 @@ class BrowserHeadersTest extends OidcTestCase
         foreach ($pages as $what => $request) {
             $response = $this->assertIsolated($request(), $what);
             $this->assertFalse($response->isRedirection(), $what);
-            $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $what);
+            $this->assertFalse($response->headers->has('Cross-Origin-Opener-Policy'), "{$what}: a popup sign in keeps its opener.");
         }
+    }
+
+    /**
+     * An SPA that signs in in a popup (oidc-client-ts signinPopup, MSAL
+     * loginPopup) hears back through window.opener: COOP on the consent page
+     * would move the popup to a new browsing context group and the sign in
+     * would never finish.
+     */
+    public function test_the_consent_page_keeps_a_popups_opener()
+    {
+        $thirdParty = $this->makeClient('App T', 'http://t.test');
+        app(Clients::class)->setFirstParty($thirdParty, false);
+
+        $response = $this->signedIn()->get($this->authorizeUrl(['prompt' => 'consent'], client: $thirdParty))->assertOk();
+
+        $this->assertStringContainsString('App T', (string) $response->getContent());
+        $this->assertFalse($response->headers->has('Cross-Origin-Opener-Policy'));
+        $this->assertSame('DENY', $response->headers->get('X-Frame-Options'), 'Framing is still refused.');
+        $this->assertIsolated($response, 'the consent page');
     }
 
     /** What the web group answers itself: the CSRF check's 419 and the refusal of another site's request. */
