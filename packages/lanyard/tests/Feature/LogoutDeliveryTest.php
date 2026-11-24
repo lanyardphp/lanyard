@@ -331,13 +331,13 @@ final class LogoutDeliveryTest extends TestCase
         return [
             'a 200 over the limit' => [self::rawAnswer('200 OK', str_repeat('x', 1 << 20)), 'delivered'],
             'a compressed 200' => [self::rawAnswer('200 OK', (string) gzencode(str_repeat(' ', 1 << 20), 9), "Content-Encoding: gzip\r\n"), 'delivered'],
-            'a refusal over the limit' => [self::rawAnswer('400 Bad Request', str_repeat('x', 1 << 20)), 'failed'],
+            'a refusal over the limit' => [self::rawAnswer('400 Bad Request', '{"error":"'.str_repeat('x', 1 << 20).'"}'), 'failed'],
             'a 503 over the limit' => [self::rawAnswer('503 Service Unavailable', str_repeat('<p>down</p>', 1000)), 'pending'],
         ];
     }
 
     #[DataProvider('bigAnswers')]
-    public function test_a_clients_answer_is_read_up_to_4_kb_as_sent_and_past_that_counts_by_its_status(string $raw, string $status): void
+    public function test_a_clients_answer_past_4_kb_as_sent_is_cut_off_and_counts_by_its_status_alone(string $raw, string $status): void
     {
         [$server, $port] = $this->answeringOnce($raw);
         $this->client->forceFill(['backchannel_logout_uri' => "http://127.0.0.1:{$port}/backchannel"])->save();
@@ -349,6 +349,7 @@ final class LogoutDeliveryTest extends TestCase
         proc_close($server);
 
         $status === 'delivered' ? $this->assertDelivered() : $this->assertSame($status, $this->delivery()->status);
+        $this->assertStringNotContainsString('xxx', (string) DB::table('lanyard_event_deliveries')->value('last_error'), 'What was read of an answer over the limit was recorded');
         foreach ($sizes as $size) {
             $this->assertLessThanOrEqual(SendLogoutToken::MAX_ANSWER_BYTES, $size, 'More of the answer was read than the limit');
         }

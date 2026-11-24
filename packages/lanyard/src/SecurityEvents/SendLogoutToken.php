@@ -4,6 +4,7 @@ namespace Lanyard\SecurityEvents;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -32,9 +33,11 @@ use Throwable;
  * that's longer, unless the client's circuit breaker holds its deliveries
  * back (ThrottlePerClient); anything else (a redirect, any other 4xx, a
  * connection that reached a special-use address outside local and testing)
- * is a refusal, recorded without another try. At most MAX_ANSWER_BYTES of
- * an answer is read, as sent (never inflated): one over that counts by its
- * status and headers alone.
+ * is a refusal, recorded without another try. An answer is never
+ * inflated, and curl stops reading one that announces or reaches more than
+ * MAX_ANSWER_BYTES as sent (it may have buffered a little more by then):
+ * such an answer counts by its status and headers alone, its body never
+ * recorded.
  */
 class SendLogoutToken implements ShouldQueue
 {
@@ -43,7 +46,7 @@ class SendLogoutToken implements ShouldQueue
     /** Attempts at one delivery in all, the sweep's included. */
     public const int ATTEMPTS = 5;
 
-    /** The most of a client's answer read, as sent (never inflated): only its status and headers are acted on. */
+    /** Past this many bytes of a client's answer, as sent (never inflated), curl stops reading it: only its status and headers are acted on. */
     public const int MAX_ANSWER_BYTES = 4096;
 
     /** An HTTP date as RFC 9110 5.6.7 has senders write it (IMF-fixdate). */
@@ -103,7 +106,8 @@ class SendLogoutToken implements ShouldQueue
             $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $tooBig, $answered);
         } catch (ConnectionException|RequestException $exception) {
             if ($tooBig && $answered !== null) {
-                $response = new Response($answered);
+                // Its status and headers only: what was read of the body is no more the client's answer than the rest.
+                $response = new Response($answered->withBody(Utils::streamFor('')));
             } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, $connection->refusal());
 
