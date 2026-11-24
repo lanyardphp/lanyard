@@ -133,6 +133,16 @@ final readonly class Revocations
     }
 
     /**
+     * The client's own access tokens (client credentials: no person), once
+     * the registration they were minted under no longer holds
+     * (Clients::register()): none comes back to life if it holds again.
+     */
+    public function clientTokensAt(Client $client): void
+    {
+        $this->revoke(AccessToken::query()->where('client_id', $client->id)->whereNull('user_id'));
+    }
+
+    /**
      * The chain of the client's refresh token with this ID; nothing when the
      * token is another client's (RevocationController). The client is locked
      * first, as a removal locks it (Removals): a refresh of the chain under

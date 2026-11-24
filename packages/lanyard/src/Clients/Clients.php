@@ -13,7 +13,9 @@ use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Claims\MappedClaims;
 use Lanyard\Models\Client;
+use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
+use Lanyard\SecurityEvents\Streams;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -38,6 +40,7 @@ class Clients
         private readonly Revocations $revocations,
         private readonly Resources $resources,
         private readonly MetadataDocuments $metadataDocuments,
+        private readonly Streams $streams,
     ) {}
 
     /**
@@ -103,7 +106,10 @@ class Clients
      * replaced when the registration lists them (Resources::set()), and a
      * new client has none otherwise. Its sector can't change once someone
      * has signed in to it: everyone the client knows would become someone
-     * else to it.
+     * else to it. What its own client credentials did under a registration
+     * that no longer holds goes in the same transaction
+     * (narrowClientCredentials()): its client credentials tokens, and a
+     * stream it made with one.
      *
      * ponytail: checked, then saved; an admin changing the sector at the very
      * moment of the client's first sign in isn't handled. A conditional
@@ -132,6 +138,7 @@ class Clients
     {
         $client = Client::query()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
+        [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
 
         if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
             throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
@@ -153,6 +160,7 @@ class Clients
         ])->save();
 
         if ($registered) {
+            $this->narrowClientCredentials($client, $secretBefore, $scopesBefore, $clientCredentialsBefore);
             $this->changeSettings($client, $registration);
         }
 
@@ -399,6 +407,42 @@ class Clients
 
         if ($registration->access !== null) {
             $this->assignments->setAccess($client, $registration->access, null);
+        }
+    }
+
+    /**
+     * A registered client's client credentials, once its registration
+     * changed. When its secret stops working at once (replaced with no
+     * overlap, which is what a leak needs, or taken away: a public client),
+     * it no longer has client_credentials, or it lost a scope, the client
+     * credentials tokens it holds are revoked: they were minted with that
+     * secret, by that grant or with that scope, and the bearer check reads
+     * the scopes stored on the token, so one carrying ssf.manage would
+     * otherwise make a stream again within its hour. A stream it made itself
+     * (Stream::RECEIVER) goes, with the SETs still owed on it
+     * (Streams::remove()), when its secret stopped working at once or it may
+     * no longer manage one (client_credentials and ssf.manage): whoever held
+     * the old secret chose where it pushes to. A public client keeps no
+     * stream at all, an operator's included (Streams::checkMayHaveOne()). A
+     * secret replaced with an overlap (routine rotation) keeps both.
+     *
+     * @param  string|null  $secretBefore  its hashed secret before
+     * @param  list<string>  $scopesBefore  the scopes it was registered with before
+     * @param  bool  $clientCredentialsBefore  whether it had the grant before
+     */
+    private function narrowClientCredentials(Client $client, ?string $secretBefore, array $scopesBefore, bool $clientCredentialsBefore): void
+    {
+        $secretStopped = $secretBefore !== null && $client->secret !== $secretBefore && $client->previous_secret === null;
+        $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
+
+        if ($secretStopped || ($clientCredentialsBefore && ! $client->handlesGrant('client_credentials')) || array_diff($scopesBefore, $client->scopes) !== []) {
+            $this->revocations->clientTokensAt($client);
+        }
+
+        $stream = $this->streams->of($client);
+
+        if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
+            $this->streams->remove($client);
         }
     }
 
