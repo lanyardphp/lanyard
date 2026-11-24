@@ -2,7 +2,6 @@
 
 namespace Lanyard\SecurityEvents;
 
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -11,6 +10,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
+use Lanyard\Exceptions\MayNoLongerManageStream;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
@@ -70,7 +70,7 @@ final readonly class Streams
      * @param  list<string>  $eventsRequested
      *
      * @throws ValidationException
-     * @throws AuthenticationException when the token no longer lets the client manage a stream
+     * @throws MayNoLongerManageStream when the token no longer lets the client manage a stream
      */
     public function create(Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $eventsRequested, ?AccessToken $madeWith = null): ?Stream
     {
@@ -151,7 +151,7 @@ final readonly class Streams
      * token live, the client confidential with client_credentials and
      * ssf.manage.
      *
-     * @throws AuthenticationException and the stream isn't kept
+     * @throws MayNoLongerManageStream and the stream isn't kept
      */
     private function stillManagedWith(AccessToken $token): void
     {
@@ -160,7 +160,7 @@ final readonly class Streams
         $live = AccessToken::query()->whereKey($token->id)->tap(new LiveToken($this->clock->now()))->sharedLock()->first(['id']) !== null;
 
         if (! $live || $client === null || ! $client->confidential() || ! $client->handlesGrant('client_credentials') || ! $client->hasScope('ssf.manage')) {
-            throw new AuthenticationException('The token no longer lets the client manage a stream.');
+            throw new MayNoLongerManageStream;
         }
     }
 

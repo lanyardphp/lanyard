@@ -2,7 +2,6 @@
 
 namespace Lanyard\Http\Controllers;
 
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Contracts\Routing\UrlGenerator;
@@ -13,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\Clients;
+use Lanyard\Exceptions\MayNoLongerManageStream;
 use Lanyard\Http\BearerToken;
 use Lanyard\Http\Responses\BearerChallenge;
 use Lanyard\Models\Client;
@@ -103,7 +103,7 @@ final readonly class StreamController
             );
         } catch (ValidationException $refusal) {
             return self::error(400, 'invalid_request', $refusal->validator->errors()->first());
-        } catch (AuthenticationException) {
+        } catch (MayNoLongerManageStream) {
             // The client's registration changed while it asked (Streams::create()).
             return BearerChallenge::unauthenticated($request, $this->tokens->issuer());
         }
