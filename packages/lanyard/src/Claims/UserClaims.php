@@ -5,6 +5,7 @@ namespace Lanyard\Claims;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Arr;
 use Lanyard\Access\ClaimGroups;
+use Lanyard\Consent\Consents;
 use Lanyard\Contracts\ClaimsResolver;
 use Lanyard\Models\Client;
 
@@ -16,7 +17,10 @@ use Lanyard\Models\Client;
  * (5.3.2). The values come from the host's ClaimsResolver, those of the
  * claims the client maps (MappedClaims), which count as profile's, and the
  * groups claim, the groups scope's: the person's groups the client may see
- * (ClaimGroups).
+ * (ClaimGroups). Only a claim a scope lists is ever released, and only
+ * while the client is registered for that scope (a third party's, while it
+ * is also granted), checked at every release: a resolver's value under any
+ * other name (sub, acr, phone_number...) never goes out.
  */
 final readonly class UserClaims
 {
@@ -55,8 +59,11 @@ final readonly class UserClaims
     }
 
     /**
-     * Whether the client, with these scopes, may have the claim: one of its
-     * scopes asks for it, or no scope does (sub, acr, auth_time...).
+     * Whether a claims request may name the claim, with these scopes: one of
+     * them asks for it, or no scope does (sub, acr, auth_time...), so that a
+     * request for sub or acr is kept for ClaimsRequest::acceptsSubject() and
+     * essentialAcrValues(). Lanyard sets those itself: release() never takes
+     * a claim no scope lists.
      *
      * @param  list<string>  $scopes
      */
@@ -72,24 +79,46 @@ final readonly class UserClaims
     }
 
     /**
+     * The scopes whose claims the client may have: those it's registered
+     * for now; a third party's only those of them asked for or granted,
+     * which its consent covers (Consents): the consent page lists scopes.
+     *
+     * @param  list<string>  $scopes  those asked for, or granted
+     * @return list<string>
+     */
+    public static function scopesFor(Client $client, array $scopes): array
+    {
+        return Consents::isThirdParty($client) ? array_values(array_intersect($scopes, $client->scopes)) : $client->scopes;
+    }
+
+    /**
      * The claims each scope asks for, the client's mapped claims among
-     * profile's.
+     * profile's (those MappedClaims may map: never a protocol or standard
+     * claim's name).
      *
      * @return array<string, list<string>>
      */
     private static function byScope(Client $client): array
     {
-        return [...self::BY_SCOPE, 'profile' => [...self::BY_SCOPE['profile'], ...array_keys($client->claim_map ?? [])]];
+        $mapped = array_values(array_filter(array_map('strval', array_keys($client->claim_map ?? [])), MappedClaims::mayMap(...)));
+
+        return [...self::BY_SCOPE, 'profile' => [...self::BY_SCOPE['profile'], ...$mapped]];
     }
 
     /**
-     * @param  list<string>  $scopes
+     * Those of the names a scope lists that the client may have now
+     * (scopesFor(), against its registration as it is, not as it was when
+     * the claims request was stored), with the person's values.
+     *
+     * @param  list<string>  $scopes  the granted ones
      * @param  array<string>  $names
      * @param  array<string, array<string, mixed>>  $requested
      * @return array<non-empty-string, mixed>
      */
     private function release(Authenticatable $user, Client $client, array $scopes, array $names, array $requested): array
     {
+        $names = array_values(array_intersect($names, Arr::flatten(Arr::only(self::byScope($client), self::scopesFor($client, $scopes)))));
+
         $claims = [
             ...$this->resolver->claims($user, $client, $scopes),
             ...$this->mappedClaims->of($user, Arr::only($client->claim_map ?? [], $names)),

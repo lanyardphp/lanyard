@@ -5,7 +5,6 @@ namespace Lanyard\Claims;
 use Closure;
 use InvalidArgumentException;
 use JsonException;
-use Lanyard\Consent\Consents;
 use Lanyard\Models\Client;
 
 /**
@@ -76,14 +75,15 @@ final readonly class ClaimsRequest
     /**
      * Only the claims the client may have with the scopes it's registered
      * for (UserClaims::mayGoTo()); a third party's only with those of them
-     * this request asks for, which its consent covers (Consents): the
-     * consent page lists scopes, not single claims.
+     * this request asks for, which its consent covers (UserClaims::scopesFor()):
+     * the consent page lists scopes, not single claims. UserClaims checks
+     * the stored request again at every release.
      *
      * @param  list<string>  $requested  the scopes this request asks for
      */
     public function forClient(Client $client, array $requested): self
     {
-        $scopes = Consents::isThirdParty($client) ? array_values(array_intersect($requested, $client->scopes)) : $client->scopes;
+        $scopes = UserClaims::scopesFor($client, $requested);
 
         return new self(array_filter(array_map(
             fn (array $requests) => array_filter($requests, fn (string $claim) => UserClaims::mayGoTo($claim, $client, $scopes), ARRAY_FILTER_USE_KEY),
