@@ -502,6 +502,19 @@ final class StreamsTest extends TestCase
         $this->assertNull(app(Streams::class)->of($app));
     }
 
+    public function test_lanyard_client_prints_the_name_of_a_client_whose_stream_it_removed_as_data(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $hostile = "app\e[2J";
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', ['name' => $hostile, '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true, '--secret' => $this->secretOf('rotated')]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertNotEmpty(array_filter($lines, fn (string $line) => str_starts_with($line, 'WARN  "app\\u{001B}[2J"\'s security event stream was removed')));
+        $this->assertSame([], array_values(array_filter($lines, fn (string $line) => str_contains($line, "\e"))));
+    }
+
     public function test_registering_a_client_again_as_it_was_keeps_its_stream_and_tokens(): void
     {
         $app = $this->registerReceiver('app');

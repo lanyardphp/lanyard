@@ -106,7 +106,7 @@ final class ClientCommand extends Command
         }
 
         if ($streamGone) {
-            $this->components->warn("\"{$client->name}\"'s security event stream was removed, and the events still owed on it cancelled: its secret was replaced at once, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator's.");
+            $this->components->warn('"'.self::printable($client->name)."\"'s security event stream was removed, and the events still owed on it cancelled: its secret was replaced at once, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator's.");
         }
 
         $this->reportMinimumAcr($client);
