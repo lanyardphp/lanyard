@@ -91,6 +91,50 @@ final class ResourcesTest extends TestCase
         $this->assertSame(0, AuthCode::query()->count());
     }
 
+    /**
+     * The page, its answer and the way back read PHP's parsed query, the
+     * code's resource the raw one: a request they read differently never
+     * gets a page, a consent or a code.
+     */
+    public function test_a_resource_read_one_way_raw_and_another_parsed_is_an_invalid_target(): void
+    {
+        app(Resources::class)->set($this->registerApp('other'), [self::OTHER_RESOURCE]);
+        app(Clients::class)->setFirstParty($this->agent, false);
+        $one = '&resource='.urlencode(self::RESOURCE);
+        $other = urlencode(self::OTHER_RESOURCE);
+
+        foreach (["{$one}&+resource={$other}", "{$one}&%20resource={$other}", "{$one}&resource%00x={$other}", '&resource%5B%5D='.urlencode(self::RESOURCE), '&+resource%5B%5D='.urlencode(self::RESOURCE)] as $query) {
+            $this->assertSame('invalid_target', $this->errorOf($this->get($this->authorizeUrl(['resource' => null]).$query)), $query);
+        }
+
+        $this->assertSame([], $this->remembered(self::RESOURCE));
+        $this->assertSame([], $this->remembered(self::OTHER_RESOURCE));
+        $this->assertSame(0, AuthCode::query()->count());
+    }
+
+    /**
+     * resource[]= was left out of the page's form and its answer's key: an
+     * approval of a page for one resource, its way back refused, waited in
+     * the session and was taken for another sent the same way.
+     */
+    public function test_an_approval_isnt_taken_for_another_resource_sent_as_an_array(): void
+    {
+        app(Resources::class)->set($this->registerApp('other'), [self::OTHER_RESOURCE]);
+        app(Clients::class)->setFirstParty($this->agent, false);
+        $asArray = fn (string $resource) => $this->authorizeUrl(['resource' => null]).'&resource%5B%5D='.urlencode($resource);
+
+        $first = $this->get($asArray(self::RESOURCE));
+
+        // The answer that page's form would post, without the resource.
+        parse_str((string) parse_url($this->authorizeUrl(['resource' => null]), PHP_URL_QUERY), $form);
+        $this->post(route('lanyard.consent'), [...$form, 'decision' => 'approve'])->assertStatus(303);
+
+        $this->assertSame('invalid_target', $this->errorOf($this->get($asArray(self::OTHER_RESOURCE))));
+        $this->assertSame([], $this->remembered(self::OTHER_RESOURCE));
+        $this->assertSame(0, AuthCode::query()->count());
+        $this->assertSame('invalid_target', $this->errorOf($first), 'No page to approve either.');
+    }
+
     public function test_a_scope_from_another_resource_is_an_invalid_target(): void
     {
         foreach (['mcp:use email', 'openid profile mcp:use', 'mcp:use groups'] as $scope) {
@@ -396,6 +440,12 @@ final class ResourcesTest extends TestCase
         $this->assertMatchesRegularExpression('#^https://[a-z]+\.example/callback\?#', (string) $response->headers->get('Location'), 'Sent to the client, not shown here.');
 
         return $query['error'] ?? null;
+    }
+
+    /** @return list<string> the scopes Ada allowed the agent for this resource */
+    private function remembered(string $resource): array
+    {
+        return app(Consents::class)->remembered((string) User::query()->value('id'), $this->agent, $resource);
     }
 
     private function assertRefused(callable $refused, string $message, string $key = 'resources'): void

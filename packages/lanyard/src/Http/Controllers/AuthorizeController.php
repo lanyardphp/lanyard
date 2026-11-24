@@ -206,10 +206,11 @@ final readonly class AuthorizeController
     /**
      * The protected resource the request asks a token for (RFC 8707), with
      * the client that owns it, or null for a token for this provider itself:
-     * one registered resource, and only its scopes besides openid, one of which
-     * the client is registered for. A resource's scope without a resource is
-     * refused, so no token for this provider carries it, and so is a client
-     * known by its metadata document without one.
+     * one registered resource, given once as text, and only its scopes
+     * besides openid, one of which the client is registered for. A
+     * resource's scope without a resource is refused, so no token for this
+     * provider carries it, and so is a client known by its metadata document
+     * without one.
      *
      * @return array{uri: string, owner: Client}|null
      */
@@ -218,6 +219,16 @@ final readonly class AuthorizeController
         $resources = Resources::requested($request);
         $scopes = AuthCodeRepository::scopeNames($authRequest->getScopes());
         $resourceScopes = array_keys(Resources::SCOPES);
+
+        // The consent page, its answer's key and the way back read the parsed
+        // parameter (AccessRequestController::authorizeParameters()), this
+        // the raw query: both have to name the same one resource, as text,
+        // or none. PHP's parsing strips a leading space from a name and cuts
+        // it at a NUL byte, which the raw reading doesn't, and the page drops
+        // an array (resource[]=), which the raw reading takes.
+        if (count($resources) <= 1 && $request->query('resource') !== ($resources[0] ?? null)) {
+            $this->authorizationResponse->fail($authRequest, 'invalid_target', 'Give the resource (resource) once, as text.');
+        }
 
         if ($resources === []) {
             // Anyone can publish a document on an allowed host: such an
