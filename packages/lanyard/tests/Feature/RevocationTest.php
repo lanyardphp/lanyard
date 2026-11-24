@@ -298,7 +298,7 @@ final class RevocationTest extends TestCase
         $this->assertLocksTheClientBeforeRevoking($outside, fn () => app(Revocations::class)->ofAgent((string) User::query()->value('id'), $this->client), 'A withdrawn agent');
     }
 
-    /** A refresh for a resource holds its client shared too (Resources::lockedOwner()), so dropping the resource waits for it. */
+    /** A refresh for a resource holds its client shared too (Resources::ownedBy()), so dropping the resource waits for it. */
     public function test_a_resource_its_client_stops_owning_is_revoked_under_the_clients_lock(): void
     {
         if (! in_array(DB::connection()->getDriverName(), ['pgsql', 'mysql', 'mariadb'], true)) {
