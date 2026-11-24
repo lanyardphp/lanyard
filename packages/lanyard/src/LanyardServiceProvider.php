@@ -53,6 +53,8 @@ use Lanyard\Http\Middleware\AnswerSilentRequests;
 use Lanyard\Http\Middleware\AuthenticateClientToken;
 use Lanyard\Http\Middleware\AuthenticateUserToken;
 use Lanyard\Http\Middleware\DenyFraming;
+use Lanyard\Http\Middleware\IsolateBrowserPages;
+use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Http\Middleware\RefuseCookielessCrossSiteRequests;
 use Lanyard\Http\Middleware\ThrottleMetadataDocumentFetches;
 use Lanyard\Http\Middleware\ThrottleTokenRequests;
@@ -233,7 +235,17 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $schedule->command('lanyard:keys:rotate')->monthly()->onOneServer();
     }
 
+    /**
+     * Every route answers with nosniff; the browser pages also keep their
+     * URLs out of other origins' Referer and their windows from other
+     * sites' (IsolateBrowserPages), and may not be framed.
+     */
     private function routes(Router $router): void
+    {
+        $router->middleware(NoSniff::class)->group(fn (Router $router) => $this->endpoints($router));
+    }
+
+    private function endpoints(Router $router): void
     {
         // Under the issuer's own path, as OpenID Connect Discovery 1.0 section 4 says.
         $issuerPath = trim((string) parse_url((string) $this->config('issuer'), PHP_URL_PATH), '/');
@@ -244,7 +256,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $router->get(rtrim(".well-known/oauth-authorization-server/{$issuerPath}", '/'), DiscoveryController::class)->name('lanyard.oauth-authorization-server');
 
         $prefix = trim((string) $this->config('routes.prefix'), '/');
-        $browser = [...(array) $this->config('routes.middleware'), DenyFraming::class];
+        $browser = [...(array) $this->config('routes.middleware'), DenyFraming::class, IsolateBrowserPages::class];
 
         // The authorization and logout endpoints take POST too (OIDC Core
         // 3.1.2.1, RP-Initiated Logout 2), sent on as the GET each stands
@@ -253,7 +265,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
         // it would be answered with replaces the browser's, signing it out.
         // The GET is a top-level navigation, which carries them. A repeated
         // resource goes on as each of them (Resources::requested()).
-        $router->prefix($prefix)->group(function (Router $router) {
+        $router->prefix($prefix)->middleware(IsolateBrowserPages::class)->group(function (Router $router) {
             $router->post('authorize', function (Request $request, Redirector $redirector) {
                 $resources = Resources::requested($request, inBody: true);
 

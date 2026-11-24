@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Lanyard\Clients\Clients;
 use Lanyard\Events\SignalReceived;
+use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
@@ -436,7 +437,7 @@ final class ReceivedSignalsTest extends TestCase
 
     public function test_the_route_is_outside_the_web_group_and_sets_no_cookie(): void
     {
-        $this->assertSame([], Route::getRoutes()->getByName('lanyard.signals')?->gatherMiddleware());
+        $this->assertSame([NoSniff::class], Route::getRoutes()->getByName('lanyard.signals')?->gatherMiddleware());
 
         $this->sender(['event_types' => [Effects::VERIFICATION]]);
         $this->push($this->set(['events' => [Effects::VERIFICATION => []]]))->assertStatus(202)->assertHeaderMissing('Set-Cookie');

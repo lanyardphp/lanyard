@@ -26,6 +26,63 @@ final class EndpointsTest extends TestCase
         }
     }
 
+    /** Their URLs carry state, nonce and the hints: never in another origin's Referer (OWASP ASVS 5.0 V3.4.4, V3.4.5, V3.4.8). */
+    public function test_the_browser_pages_keep_their_urls_and_windows_to_themselves(): void
+    {
+        $responses = [
+            'authorize' => $this->get(route('lanyard.authorize', ['login_hint' => 'ada@example.test'])),
+            'logout' => $this->get(route('lanyard.logout')),
+            'logout, confirmed' => $this->post(route('lanyard.logout.confirm')),
+            'consent' => $this->post(route('lanyard.consent')),
+            'access request' => $this->post(route('lanyard.access-requests')),
+            'agents, revoked' => $this->post(route('lanyard.agents.revoke')),
+            'authorize, posted' => $this->post('/oidc/authorize', ['client_id' => 'app']),
+            'logout, posted' => $this->post('/oidc/logout', ['state' => 'the-state']),
+        ];
+
+        foreach ($responses as $what => $response) {
+            $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'), $what);
+            $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'), $what);
+            $this->assertSame('same-origin', $response->headers->get('Cross-Origin-Opener-Policy'), $what);
+        }
+    }
+
+    public function test_no_answer_of_lanyards_is_sniffed(): void
+    {
+        app(SigningKeys::class)->rotate();
+
+        $responses = [
+            'discovery' => $this->get('/.well-known/openid-configuration'),
+            'oauth metadata' => $this->get('/.well-known/oauth-authorization-server'),
+            'ssf configuration' => $this->get('/.well-known/ssf-configuration'),
+            'jwks' => $this->get('/oidc/jwks'),
+            'token' => $this->post('/oidc/token'),
+            'revoke' => $this->post('/oidc/revoke'),
+            'introspect' => $this->post('/oidc/introspect'),
+            'userinfo' => $this->get('/oidc/userinfo'),
+            'signals' => $this->post('/oidc/signals'),
+            'ssf stream' => $this->get('/oidc/ssf/stream'),
+        ];
+
+        foreach ($responses as $what => $response) {
+            $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'), $what);
+        }
+    }
+
+    /** No script, no image, no <base>: the one stylesheet, by its hash. */
+    public function test_lanyards_own_pages_allow_their_stylesheet_alone(): void
+    {
+        $page = view('lanyard::error', ['appName' => 'IdP', 'homeUrl' => 'https://idp.example/', 'reason' => 'No.'])->render();
+
+        preg_match('#<style>(.*?)</style>#s', $page, $style);
+        preg_match('#<meta http-equiv="Content-Security-Policy" content="([^"]+)">#', $page, $policy);
+        $this->assertArrayHasKey(1, $style, 'The page has its stylesheet.');
+
+        $hash = base64_encode(hash('sha256', $style[1] ?? '', true));
+        $this->assertSame("default-src 'none'; style-src 'sha256-{$hash}'; base-uri 'none'", $policy[1] ?? null, 'Changed the stylesheet? Put its new hash in the policy.');
+        $this->assertLessThan(strpos($page, '<style>'), strpos($page, 'Content-Security-Policy'), 'The policy comes before what it covers.');
+    }
+
     public function test_discovery_names_lanyards_endpoints_on_the_issuer(): void
     {
         app(SigningKeys::class)->rotate();

@@ -21,6 +21,8 @@ use Lanyard\Directory\Http\UsersController;
 use Lanyard\Directory\Listeners\ForgetSomeoneElsesInvitation;
 use Lanyard\Http\BearerToken;
 use Lanyard\Http\Middleware\AuthenticateClientToken;
+use Lanyard\Http\Middleware\IsolateBrowserPages;
+use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Scopes;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -91,7 +93,7 @@ final class DirectoryServiceProvider extends PackageServiceProvider
         $invitation = (string) ($config->get('lanyard-directory.routes.invitation') ?? "{$prefix}/invitations/continue");
 
         // Server to server: a client's own access token with the scope, no session.
-        $router->prefix($api)->name('lanyard.directory.')->group(function (Router $router) {
+        $router->prefix($api)->name('lanyard.directory.')->middleware(NoSniff::class)->group(function (Router $router) {
             $router->get('users', UsersController::class)
                 ->middleware([AuthenticateClientToken::using('directory.read'), ThrottleRequests::using('lanyard-directory')])
                 ->name('users');
@@ -102,9 +104,10 @@ final class DirectoryServiceProvider extends PackageServiceProvider
         });
 
         // In the browser, with the host's session. Signed by this provider, so the
-        // link only goes where an invitation said, for whom it said.
+        // link only goes where an invitation said, for whom it said; the
+        // signed URL stays out of other origins' Referer.
         $router->get($invitation, InvitationController::class)
-            ->middleware([...(array) $config->get('lanyard.routes.middleware'), ValidateSignature::class])
+            ->middleware([...(array) $config->get('lanyard.routes.middleware'), IsolateBrowserPages::class, ValidateSignature::class])
             ->name('lanyard.directory.invitation');
     }
 }
