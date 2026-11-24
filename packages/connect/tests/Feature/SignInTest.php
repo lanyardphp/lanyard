@@ -2,9 +2,10 @@
 
 namespace Lanyard\Connect\Tests\Feature;
 
-use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\OidcClients;
@@ -289,6 +290,34 @@ class SignInTest extends TestCase
 
     #[Test]
     #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_an_email_first_sign_in_sends_the_provider_its_own_redirect_uri(): void
+    {
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $query = $this->emailFirstWith($other);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+
+        $this->answer($other, $query, ['email' => 'bob@company.com', 'email_verified' => true])->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+        $this->assertSame(url('/auth/callback/other'), $other->tokenRequests[0]['redirect_uri']);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_a_link_sends_the_provider_its_own_redirect_uri(): void
+    {
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $query = $this->linkWith($other);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+
+        $this->answer($other, $query)->assertSessionMissing('error');
+        $this->assertSame(url('/auth/callback/other'), $other->tokenRequests[0]['redirect_uri']);
+        $this->assertSame(1, DB::table('sso_identities')->where('issuer', $other->issuer)->count());
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
     public function with_two_providers_an_answer_at_the_callback_path_alone_is_refused_for_either(): void
     {
         $providers = ['default' => new FakeIdp, 'other' => new FakeIdp('other', 'https://other.example')];
@@ -315,7 +344,7 @@ class SignInTest extends TestCase
      * provider's token endpoint, whichever of the two is the default, and
      * however the sign in started.
      *
-     * @param  'login'|'initiate-login'|'step-up'  $start
+     * @param  'login'|'initiate-login'|'step-up'|'email'|'link'  $start
      */
     #[Test]
     #[DefineEnvironment('withTwoProviders')]
@@ -329,6 +358,8 @@ class SignInTest extends TestCase
             'login' => $this->authorizeQuery($this->get($this->loginPath($hostile)), $providers[$hostile]->issuer),
             'initiate-login' => $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $providers[$hostile]->issuer])), $providers[$hostile]->issuer),
             'step-up' => $this->stepUpWith($providers[$hostile]),
+            'email' => $this->emailFirstWith($providers[$hostile]),
+            'link' => $this->linkWith($providers[$hostile]),
         };
         $signedIn = auth()->id();
         $providers[$hostile]->tokenRequests = [];
@@ -342,12 +373,12 @@ class SignInTest extends TestCase
         $this->assertArrayNotHasKey($victim['state'], session('oidc.flows'));
     }
 
-    /** @return array<string, array{string, string, 'login'|'initiate-login'|'step-up'}> the honest provider, the hostile one, how the victim's sign in starts */
+    /** @return array<string, array{string, string, 'login'|'initiate-login'|'step-up'|'email'|'link'}> the honest provider, the hostile one, how the victim's sign in starts */
     public static function mixUps(): array
     {
         $cases = [];
 
-        foreach (['login', 'initiate-login', 'step-up'] as $start) {
+        foreach (['login', 'initiate-login', 'step-up', 'email', 'link'] as $start) {
             $cases["the default one is honest, {$start}"] = ['default', 'other', $start];
             $cases["the other one is honest, {$start}"] = ['other', 'default', $start];
         }
@@ -395,6 +426,30 @@ class SignInTest extends TestCase
         $this->assertAuthenticated();
 
         return $this->authorizeQuery($this->get('/danger'), $idp->issuer);
+    }
+
+    /**
+     * An email-first sign in at the provider's SSO domain.
+     *
+     * @return array<string, string> its authorize request's query
+     */
+    private function emailFirstWith(FakeIdp $idp): array
+    {
+        config(['lanyard-connect.domains' => ['company.com' => $idp->provider]]);
+
+        return $this->authorizeQuery($this->post('/auth/email', ['email' => 'bob@company.com']), $idp->issuer);
+    }
+
+    /**
+     * A user of the app's own login connecting their identity at the provider.
+     *
+     * @return array<string, string> its authorize request's query
+     */
+    private function linkWith(FakeIdp $idp): array
+    {
+        $bob = User::query()->create(['email' => 'bob@example.com', 'password' => Hash::make('bobs-password')]);
+
+        return $this->authorizeQuery($this->actingAs($bob)->post($idp->provider === 'default' ? '/auth/link' : "/auth/link/{$idp->provider}"), $idp->issuer);
     }
 
     /** @return array<string, string> an authorize URL's query */

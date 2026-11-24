@@ -57,8 +57,10 @@ class SignInController
      */
     public function link(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             intended: $this->safeIntended($this->urls->previous()),
             linkTo: (string) $request->user()?->getAuthIdentifier(),
         ));
@@ -100,8 +102,10 @@ class SignInController
             return $this->redirector->back()->withInput(['email' => $email]);
         }
 
-        return $this->redirector->away($clients->for($provider)->beginSignIn(
-            $this->urls->route('oidc.callback'),
+        $oidc = $clients->for($provider);
+
+        return $this->redirector->away($oidc->beginSignIn(
+            $clients->callbackUrl($oidc),
             ['login_hint' => $email],
             intended: $this->safeIntended($request->session()->pull('url.intended')),
             domain: SsoDomains::domainOf($email),
