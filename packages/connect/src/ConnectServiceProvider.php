@@ -5,7 +5,6 @@ namespace Lanyard\Connect;
 use Carbon\FactoryImmutable;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Auth\Events\Validated;
-use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Passwords\PasswordBrokerManager;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -27,7 +26,6 @@ use Lanyard\Connect\Http\Controllers\BackchannelLogoutController;
 use Lanyard\Connect\Http\Controllers\SecurityEventController;
 use Lanyard\Connect\Http\Controllers\SignInController;
 use Lanyard\Connect\Http\Middleware\EnsureSsoSessionIsLive;
-use LogicException;
 use Psr\Clock\ClockInterface;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -151,17 +149,7 @@ class ConnectServiceProvider extends PackageServiceProvider
      */
     private function closePasswordPathInResets(PasswordBrokerManager $brokers, Application $app): PasswordBrokerManager
     {
-        return new class($app) extends PasswordBrokerManager
-        {
-            protected function resolve($name): SsoDomainsPasswordBroker
-            {
-                $broker = parent::resolve($name);
-
-                return $broker instanceof PasswordBroker
-                    ? new SsoDomainsPasswordBroker($broker, $this->app->make(SsoDomains::class))
-                    : throw new LogicException('Laravel made a password broker the connector cannot wrap, so resets would stay open for SSO domains.');
-            }
-        };
+        return new SsoDomainsPasswordBrokerManager($app, static fn () => $app->make(SsoDomains::class));
     }
 
     /**
