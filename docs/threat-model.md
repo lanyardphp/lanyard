@@ -15,7 +15,7 @@ Lanyard as it stands: the packages (`lanyard/lanyard`, the OpenID Connect core o
 
 | Boundary | What crosses it | What it trusts |
 |---|---|---|
-| Browser ↔ IdP | Sign-in, authorize, logout, settings | The session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` with `SESSION_SECURE_COOKIE`), CSRF tokens on forms |
+| Browser ↔ IdP | Sign-in, authorize, logout, settings | The session cookie (`HttpOnly`, `SameSite=Lax`; in this starter `Secure` and named `__Host-…` unless `APP_ENV` is `local` or `e2e`), CSRF tokens on forms |
 | Browser ↔ apps | Redirects carrying `code`, `state`, `iss` | Nothing the browser says without `state`, PKCE and the token endpoint behind it |
 | Apps → IdP | Token endpoint, revocation, introspection, userinfo, directory, stream management and poll, discovery, JWKS | Client secrets and bearer tokens, over TLS |
 | IdP → apps | Back-channel logout tokens POSTed to registered URIs; SETs pushed to a stream's URL | The app's TLS certificate (`LANYARD_CA_BUNDLE`), the signature at the app, a stream's authorization header |
@@ -106,7 +106,7 @@ Lanyard is installed into an app that then becomes the IdP: `lanyard/lanyard` an
 
 **What the host must configure safely**
 
-- **The session cookie** stays `SameSite=Lax` (`Strict` leaves it off every client's redirect to the IdP, so nobody is ever already signed in; `None` sends it with requests from any site and undoes the CSRF reasoning above), `HttpOnly`, and `Secure` (`SESSION_SECURE_COOKIE`) in production, on the narrowest domain that works. Prefer a host name of its own for the IdP where the host allows it.
+- **The session cookie** stays `SameSite=Lax` (`Strict` leaves it off every client's redirect to the IdP, so nobody is ever already signed in; `None` sends it with requests from any site and undoes the CSRF reasoning above), `HttpOnly`, and `Secure` (`SESSION_SECURE_COOKIE`) in production, on the narrowest domain that works: with no `SESSION_DOMAIN`, named with the `__Host-` prefix, so no sibling or parent domain, nor a plain-http page, can set one that stands in for it. This starter does both unless `APP_ENV` is `local` or `e2e` (served over plain http, where Safari keeps no `Secure` cookie even on `localhost`); a host that sets `SESSION_DOMAIN` loses the prefix. Prefer a host name of its own for the IdP where the host allows it.
 - **`LANYARD_SECRETS`**: at least 32 random bytes per entry, never `APP_KEY`, rotated as the README says. **`LANYARD_ISSUER`** (else `APP_URL`): an https URL outside local and testing, the same one every client is told.
 - **Trusted proxies and hosts**, so addresses (the per-address limit on failed client authentication) and `https` are real.
 - **A queue worker** for back-channel logout tokens and SSF pushes (unless the queue is `sync`), and **the scheduler**, or idle IdP sessions, and those of accounts the app stopped letting sign in, stay signed in at the apps until their browser returns. `LANYARD_QUEUE` gives logout tokens a queue of their own, so a host backlog doesn't delay them.
