@@ -20,6 +20,7 @@ use Lanyard\Support\Base64Url;
 use Lanyard\Testing\FakeHost;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\PremadeSigningKeys;
+use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +32,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class StreamsTest extends TestCase
 {
+    use RunsCommands;
+
     private const string PUSH = 'https://receiver.example/ssf/events';
 
     private const string VERIFIER = 'a-code-verifier-long-enough-for-rfc-7636-forty-three-at-least';
@@ -410,6 +413,23 @@ final class StreamsTest extends TestCase
 
         $this->assertTrue($replaced);
         $this->assertSame(0, AccessToken::query()->count());
+    }
+
+    public function test_lanyard_client_says_when_registering_again_removed_the_stream(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $registration = ['name' => 'app', '--id' => $app->id, '--redirect-uri' => $app->redirect_uris, '--scope' => ['openid', 'ssf.read', 'ssf.manage'], '--client-credentials' => true];
+        $removed = 'WARN  "app"\'s security event stream was removed, and the events still owed on it cancelled: its secret was replaced at once, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator\'s.';
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', [...$registration, '--secret' => $this->secretOf('app')]);
+        $this->assertSame(0, $exitCode);
+        $this->assertNotContains($removed, $lines);
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:client', [...$registration, '--secret' => $this->secretOf('rotated')]);
+        $this->assertSame(0, $exitCode);
+        $this->assertContains($removed, $lines);
+        $this->assertNull(app(Streams::class)->of($app));
     }
 
     public function test_registering_a_client_again_as_it_was_keeps_its_stream_and_tokens(): void
