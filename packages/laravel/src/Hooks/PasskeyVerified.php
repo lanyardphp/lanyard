@@ -59,7 +59,7 @@ final readonly class PasskeyVerified
     /** @param  array<string, mixed>  $credential */
     private function report(Authenticatable $user, array $credential, string $changeType): void
     {
-        if (! $this->sessions->isGuards($user)) {
+        if (! $this->sessions->isGuards($user, credentialChanged: true)) {
             return;
         }
 

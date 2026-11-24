@@ -4,6 +4,7 @@ namespace Lanyard\Laravel\Tests\Feature;
 
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Lanyard\Laravel\Proof;
@@ -85,6 +86,13 @@ final class OtherGuardsPeopleTest extends TestCase
         $router->post('/web/login', [BreezeAuth::class, 'login'])->middleware('guest');
         $router->get('/confirm-password', fn () => 'the confirm form')->middleware('auth')->name('password.confirm');
         $router->get('/confirm-with-code', fn () => 'the code form')->middleware('auth')->name('code.confirm');
+        // laravel/passkeys' confirmation on the staff guard, as PasskeysAuth::confirm() has it on web's.
+        $router->post('/staff/passkeys/confirm', function (Request $request) {
+            PasskeyVerified::dispatch(Staff::query()->whereKey($request->input('id'))->firstOrFail(), new Passkey);
+            $request->session()->passwordConfirmed();
+
+            return 'confirmed';
+        });
     }
 
     protected function setUp(): void
@@ -129,6 +137,22 @@ final class OtherGuardsPeopleTest extends TestCase
         app(Proofs::class)->record($ada, Proof::oneTimeCode());
 
         $this->assertNotNull($this->hostSession()->proofs, 'The web person\'s own proof still lands.');
+    }
+
+    /** The confirmation is session-wide, so another guard's passkey must not count as this browser's person's password either. */
+    public function test_another_guards_passkey_confirmation_isnt_counted_as_the_web_persons_password(): void
+    {
+        $ada = User::fixture('Ada');
+        [$staff] = $this->staff('one@staff.test');
+        $this->post('/web/login', ['email' => $ada->email, 'password' => 'password'])->assertRedirect('/dashboard');
+        $signedInAt = now()->getTimestamp();
+
+        $this->travel(10)->minutes();
+        $this->post('/staff/passkeys/confirm', ['id' => $staff->getKey()])->assertOk();
+        $this->get('/dashboard')->assertOk();
+
+        $this->assertEquals($signedInAt, $this->hostSession()->password_verified_at);
+        $this->assertNull($this->hostSession()->proofs);
     }
 
     public function test_another_providers_password_check_isnt_counted_for_the_web_persons_later_sign_in(): void

@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
 use Lanyard\Laravel\Assurance\Verification;
+use Lanyard\People\UserProviderPeople;
 use Lanyard\Sessions\HostSession;
 use Lanyard\Sessions\IdpSessions;
 use Lanyard\Tables;
@@ -295,27 +296,29 @@ final readonly class LaravelSessions implements HostSessions
     }
 
     /**
-     * Whether this is one of the guard's people (lanyard.guard): the record
-     * its user provider would load, not another provider's user with the
-     * same key. An ID is unique only within one table, and the events with
-     * no guard (a password reset of any broker, Fortify's, laravel/passkeys')
-     * may be about someone of another guard. For an Eloquent provider, an
-     * instance of its model on the same connection and table; for any other,
-     * the record retrieveById() loads for that ID: the same model (is()), or
-     * an equal object, as two database providers both give GenericUser. A
-     * GenericUser is compared without its password and "remember me" token,
-     * which a reset changes before it fires. When in doubt it's not theirs,
-     * which can only leave a proof or a credential change unrecorded.
+     * Whether this is one of the guard's people (lanyard.guard) as its user
+     * provider loads them now, not another provider's user with the same
+     * key: an ID is unique only within one table, and the events with no
+     * guard (a password reset of any broker, Fortify's, laravel/passkeys')
+     * may be about someone of another guard. For an Eloquent provider, a
+     * record of its model (UserProviderPeople::isModelOf(): the class, the
+     * connection, the table and the identifier's name), asking no database.
+     * For any other, what retrieveById() loads for that ID: the same model
+     * (is()), or an equal object, as two database providers both give
+     * GenericUser and only their rows' content can tell them apart, so a row
+     * of another table that matches in every column passes. After a
+     * credential change ($credentialChanged) a GenericUser is compared
+     * without its password and "remember me" token, which a reset changes
+     * before it fires, so there a row matching in every other column passes.
+     * Anything else that differs from what the provider loads now is not
+     * theirs: the proof or the change is dropped.
      */
-    public function isGuards(Authenticatable $user): bool
+    public function isGuards(Authenticatable $user, bool $credentialChanged = false): bool
     {
         $provider = $this->guard()->getProvider();
 
         if ($provider instanceof EloquentUserProvider) {
-            $model = $provider->createModel();
-
-            // The connection by name, as a model read from the database names the default one and a new model none.
-            return $user instanceof $model && $user->getConnection()->getName() === $model->getConnection()->getName() && $user->getTable() === $model->getTable();
+            return UserProviderPeople::isModelOf($provider, $user);
         }
 
         $found = $provider->retrieveById($user->getAuthIdentifier());
@@ -323,7 +326,7 @@ final readonly class LaravelSessions implements HostSessions
         return match (true) {
             $found === null => false,
             $found instanceof Model && $user instanceof Model => $found->is($user),
-            $found instanceof GenericUser && $user instanceof GenericUser => self::withoutSecrets($found) == self::withoutSecrets($user),
+            $found instanceof GenericUser && $user instanceof GenericUser && $credentialChanged => self::withoutSecrets($found) == self::withoutSecrets($user),
             default => $found == $user,
         };
     }

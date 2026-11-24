@@ -21,7 +21,7 @@ final readonly class ReportPasswordResets
 
     public function handle(PasswordReset $event): void
     {
-        if ($this->sessions->isGuards($event->user)) {
+        if ($this->sessions->isGuards($event->user, credentialChanged: true)) {
             $this->events->credentialChanged((string) $event->user->getAuthIdentifier(), 'password', 'update');
         }
     }

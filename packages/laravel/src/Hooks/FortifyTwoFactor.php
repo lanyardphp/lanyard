@@ -91,7 +91,7 @@ final readonly class FortifyTwoFactor
 
     private function report(mixed $user, string $credentialType, string $changeType): void
     {
-        if ($user instanceof Authenticatable && $this->sessions->isGuards($user)) {
+        if ($user instanceof Authenticatable && $this->sessions->isGuards($user, credentialChanged: true)) {
             $this->events->credentialChanged((string) $user->getAuthIdentifier(), $credentialType, $changeType);
         }
     }

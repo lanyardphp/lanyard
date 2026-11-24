@@ -92,9 +92,18 @@ final readonly class SignIns
         $this->idpSessions->endedByHash($this->sessions->endEveryOf($userId, exceptHandle: $here));
     }
 
-    /** A soft delete too, so a trashed person is signed out everywhere; their subjects stay until a force delete (the core's ForgetDeletedUsers). */
+    /**
+     * A soft delete too, so a trashed person is signed out everywhere; their
+     * subjects stay until a force delete (the core's ForgetDeletedUsers).
+     * The model's event comes for any connection or table, so only for a
+     * record of the guard's provider (LaravelSessions::isGuards()).
+     */
     public function userDeleted(Authenticatable $user): void
     {
+        if (! $this->sessions->isGuards($user)) {
+            return;
+        }
+
         $this->idpSessions->endedByHash($this->sessions->endEveryOf((string) $user->getAuthIdentifier()));
     }
 

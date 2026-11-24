@@ -40,6 +40,35 @@ class UserProviderPeople implements People
     }
 
     /**
+     * Whether this user is a record of the guard's Eloquent provider
+     * (isModelOf()). False for a provider that isn't Eloquent. It asks no
+     * database, so it holds for a row just deleted.
+     */
+    public function isOwnModel(Authenticatable $user): bool
+    {
+        $provider = $this->provider();
+
+        return $provider instanceof EloquentUserProvider && self::isModelOf($provider, $user);
+    }
+
+    /**
+     * Whether this user is one of the provider's records, not another
+     * table's with the same ID: an instance of its model (a subclass too), on
+     * the same connection and table, identified by the same attribute. The
+     * connection by name, as a model read from the database names the
+     * default one and a new model none.
+     */
+    public static function isModelOf(EloquentUserProvider $provider, Authenticatable $user): bool
+    {
+        $model = $provider->createModel();
+
+        return $user instanceof $model
+            && $user->getConnection()->getName() === $model->getConnection()->getName()
+            && $user->getTable() === $model->getTable()
+            && $user->getAuthIdentifierName() === $model->getAuthIdentifierName();
+    }
+
+    /**
      * In one query, matched as retrieveById() matches one: by the auth
      * identifier, which needn't be the key, through the provider's own query.
      *
