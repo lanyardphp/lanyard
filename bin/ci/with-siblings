@@ -3,9 +3,12 @@
 # offered as path repositories from outside their composer.json files, which
 # list none, so a split repository installs as it stands: a throwaway
 # COMPOSER_HOME whose config.json lists packages/*. The cache stays the normal
-# one, so nothing downloads again, and COMPOSER_ROOT_VERSION gives the package
-# being installed the version its siblings' self.version constraints need,
-# with or without a .git to read one from.
+# one, so nothing downloads again. Every package is dev-main, the version the
+# siblings' self.version constraints need, with or without a .git to read one
+# from: COMPOSER_ROOT_VERSION for the package being installed, and the path
+# repository's versions option for the siblings, whose version Composer would
+# otherwise guess from git (dev-<sha> on a detached checkout, as a pull
+# request's merge commit is in CI).
 set -euo pipefail
 
 usage='usage: bin/ci/with-siblings command [argument...]'
@@ -23,5 +26,12 @@ marker=$home/.lanyard-with-siblings
 trap '[[ -f $marker ]] && rm -rf "$home"' EXIT # only a folder this run marked
 
 export COMPOSER_HOME=$home COMPOSER_CACHE_DIR=$cache
-composer config --global repositories.lanyard path "$packages/*"
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+repository=$(php -r '$versions = [];
+    foreach (glob($argv[1]."/*/composer.json") as $file) {
+        $name = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR)["name"] ?? "";
+        $name === "" || $versions[$name] = "dev-main";
+    }
+    echo json_encode(["type" => "path", "url" => $argv[1]."/*", "options" => ["versions" => $versions]], JSON_UNESCAPED_SLASHES);' "$packages")
+composer config --global repositories.lanyard "$repository"
 "$@"
