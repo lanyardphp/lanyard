@@ -23,8 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
  * person out of the host the host's own way, which ends the host session,
  * so every client that had a token in it gets a back-channel logout token.
  * A plain link from anywhere could log people out, so without a valid
- * id_token_hint for this very person and session it asks first, and only the
- * question's own form counts as a yes.
+ * id_token_hint for this very person and session, from a client still signed
+ * in to it, it asks first, and only the question's own form counts as a yes.
  */
 final readonly class EndSessionController
 {
