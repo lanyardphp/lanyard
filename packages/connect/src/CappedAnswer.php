@@ -14,7 +14,10 @@ use GuzzleHttp\Psr7\Utils;
  * answer, so the body is written to a CappedSink that takes no more than
  * the limit, and curl stops at the short write. Either way the call fails
  * (a ConnectionException, or a RequestException for an error status), and
- * $onOver is called once. One per request: the sink holds that answer's body.
+ * $onOver is called once. One per request: the sink holds that answer's
+ * body. Under Http::fake() Laravel's sink stub fwrite()s a faked answer to
+ * the sink, which isn't a resource: the TypeError is swallowed in a
+ * promise nobody waits on, and the faked response comes back unaffected.
  *
  * @internal
  */

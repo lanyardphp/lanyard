@@ -10,6 +10,8 @@ use Psr\Http\Message\StreamInterface;
  * $maxBytes in all, and a write that would go past them takes nothing, so
  * curl stops the transfer (a short write is CURLE_WRITE_ERROR) and $onOver
  * is called. Otherwise the stream it wraps, which is the answer's body.
+ * Its twin is core's CappedSink, in its Security namespace (neither package
+ * requires the other): change both.
  *
  * @internal
  */
