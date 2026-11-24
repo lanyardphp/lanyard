@@ -75,6 +75,21 @@ final class SignalSenderCommandTest extends TestCase
         $this->assertSame(json_decode(self::jwks(), true), json_decode((string) SignalSender::query()->sole()->jwks, true));
     }
 
+    public function test_the_client_an_app_sender_is_bound_to_is_named_as_data(): void
+    {
+        $app = $this->registerApp('app');
+        $app->forceFill(['name' => "<fg=red>app</>\e]0;x\x07"])->save();
+        $shown = '"<fg=red>app</>\u{001B}]0;x\u{0007}"';
+
+        [, $lines] = $this->runCommand('lanyard:signal-sender', [
+            'action' => 'add', 'issuer' => 'https://app.example', '--jwks' => self::jwks(), '--client' => $app->id, '--event' => [Effects::SESSION_REVOKED],
+        ]);
+
+        $this->assertContains("Names people by: their sub at {$shown} (iss_sub)", $lines);
+        $this->assertContains("WARN  Many apps send session-revoked whenever someone signs out of them: each sign out at {$shown} then signs that person out everywhere.", $lines);
+        $this->assertStringContainsString("their sub at {$shown} (iss_sub)", implode("\n", $this->runCommand('lanyard:signal-sender', ['action' => 'list'])[1]));
+    }
+
     public function test_update_changes_only_what_it_is_given_and_keys_given_one_way_replace_the_other(): void
     {
         $this->runCommand('lanyard:signal-sender', ['action' => 'add', 'issuer' => self::VENDOR, '--jwks-uri' => 'https://vendor.example/jwks', '--event' => [Effects::ACCOUNT_DISABLED], '--email-subjects' => true]);

@@ -17,6 +17,8 @@ use stdClass;
 #[Description('List the back-channel logout tokens and SSF SETs clients never took (refused, or every attempt failed), and with --retry send them again')]
 final class DeliveriesCommand extends Command
 {
+    use PrintsStoredText;
+
     public function handle(LogoutDeliveries $deliveries, SsfDeliveries $ssf): int
     {
         /** @var list<string> $ids */
@@ -40,12 +42,12 @@ final class DeliveriesCommand extends Command
 
         $this->table(['ID', 'Client', 'Event', 'Channel', 'Attempts', 'Failed at', 'Error'], $failed->map(fn (stdClass $delivery) => [
             $delivery->id,
-            "{$delivery->client_name} ({$delivery->client_id})",
+            self::printable("{$delivery->client_name} ({$delivery->client_id})"),
             $delivery->event_type,
             $delivery->channel,
             $delivery->attempts,
             $delivery->failed_at,
-            $delivery->last_error,
+            self::printable($delivery->last_error),
         ]));
 
         if (! $this->option('retry')) {

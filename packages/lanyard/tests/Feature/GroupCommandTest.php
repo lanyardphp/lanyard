@@ -82,6 +82,13 @@ final class GroupCommandTest extends TestCase
         ]], $this->runCommand('lanyard:group', ['action' => 'delete', 'name' => 'staff']));
     }
 
+    public function test_a_display_name_is_printed_as_data(): void
+    {
+        $this->assertSame([0, ['INFO  Group "staff" (<fg=red>All</>\u{000A}staff\u{202E}) is ready.']], $this->runCommand('lanyard:group', ['action' => 'create', 'name' => 'staff', '--display-name' => "<fg=red>All</>\nstaff\u{202E}"]));
+        $this->assertSame([0, ['INFO  Group "staff" is now called "<bg=red>x</>\u{001B}[2J".']], $this->runCommand('lanyard:group', ['action' => 'update', 'name' => 'staff', '--display-name' => "<bg=red>x</>\e[2J"]));
+        $this->assertContains('| staff | <bg=red>x</>\u{001B}[2J |', $this->runCommand('lanyard:group', ['action' => 'list'])[1]);
+    }
+
     public function test_list_shows_every_group_by_name(): void
     {
         $this->assertSame([0, ['INFO  There are no groups yet.']], $this->runCommand('lanyard:group', ['action' => 'list']));

@@ -89,6 +89,17 @@ final class AccessRequestsCommandTest extends TestCase
         $this->assertNotSame($request->id, $this->ask()->id);
     }
 
+    public function test_approve_and_deny_print_the_apps_name_as_data(): void
+    {
+        $this->client->forceFill(['name' => "<fg=red>Pay</>\e[2Jroll\u{202E}"])->save();
+        $shown = '"<fg=red>Pay</>\u{001B}[2Jroll\u{202E}"';
+        $approved = $this->ask();
+        $denied = app(AccessRequests::class)->request((string) User::fixture('Bob')->getKey(), $this->client->id, null);
+
+        $this->assertSame([0, ["INFO  Request {$approved->id} is approved: {$this->ada->getKey()} may use {$shown}, with no expiry."]], $this->approve($approved));
+        $this->assertSame([0, ["INFO  Request {$denied->id} is denied: {$denied->user_id} may not use {$shown}, and may ask again."]], $this->runCommand('lanyard:access-requests', ['action' => 'deny', 'id' => (string) $denied->id, '--by' => $this->approver->email]));
+    }
+
     /**
      * @param  array<string, string>  $parameters  for Ada's request unless they name another; --by "ada" or "op" is that person's login
      * @param  list<string>  $errors

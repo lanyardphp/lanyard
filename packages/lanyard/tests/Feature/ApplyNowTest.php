@@ -106,6 +106,15 @@ final class ApplyNowTest extends TestCase
         $this->assertSignedOutOf([$adaAtA, $adaAtB], kept: [$bobAtA, $deeAtA]);
     }
 
+    public function test_the_apps_it_signed_people_out_of_are_named_as_data(): void
+    {
+        $this->signIn(User::fixture('Ada'), 'high', $this->appA);
+        $this->appA->forceFill(['name' => "<fg=red>app</>\r-a"])->save();
+        config(['lanyard.minimum_acr' => 'high']);
+
+        $this->assertContains('Signed 1 person out of "<fg=red>app</>\u{000D}-a": '.self::KEPT_SIGNED_IN, $this->runCommand('lanyard:apply-minimum')[1]);
+    }
+
     public function test_the_providers_minimum_applied_now_signs_everyone_out_of_every_client_they_have_signed_in_to(): void
     {
         [$adaAtA, $adaAtB] = $this->signIn(User::fixture('Ada'), 'high', $this->appA, $this->appB);

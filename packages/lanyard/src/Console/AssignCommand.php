@@ -21,6 +21,7 @@ use Lanyard\Models\Client;
 #[Description('Add (or update), remove or list the groups and people who may use a client, one at a time (lanyard:client-settings --access replaces its groups at once)')]
 final class AssignCommand extends Command
 {
+    use PrintsStoredText;
     use ReportsRefusals;
     use WarnsWithoutBackChannel;
 
@@ -48,6 +49,7 @@ final class AssignCommand extends Command
     {
         [$kind, $name] = $this->assignee();
         $expiresAt = $expiries->parse($this->option('expires'));
+        $app = self::printable($client->name);
 
         if ($kind === 'group') {
             $assignments->assignGroup($client, $name, $expiresAt, null);
@@ -58,8 +60,8 @@ final class AssignCommand extends Command
         }
 
         $this->components->info($expiresAt === null
-            ? "{$who} may use \"{$client->name}\", with no expiry."
-            : "{$who} may use \"{$client->name}\" until {$expiresAt->toIso8601ZuluString()}."
+            ? "{$who} may use \"{$app}\", with no expiry."
+            : "{$who} may use \"{$app}\" until {$expiresAt->toIso8601ZuluString()}."
         );
 
         return self::SUCCESS;
@@ -68,6 +70,7 @@ final class AssignCommand extends Command
     private function remove(Assignments $assignments, Client $client): int
     {
         [$kind, $name] = $this->assignee();
+        $app = self::printable($client->name);
 
         if ($kind === 'group') {
             $removed = $assignments->unassignGroup($client, $name, null);
@@ -78,12 +81,12 @@ final class AssignCommand extends Command
         }
 
         if (! $removed) {
-            $this->components->info("{$who} wasn't assigned to \"{$client->name}\".");
+            $this->components->info("{$who} wasn't assigned to \"{$app}\".");
 
             return self::SUCCESS;
         }
 
-        $this->components->info("{$who} is no longer assigned to \"{$client->name}\".");
+        $this->components->info("{$who} is no longer assigned to \"{$app}\".");
         $this->warnIfOnlyTokensCanBeRevoked($client);
 
         return self::SUCCESS;
@@ -91,20 +94,22 @@ final class AssignCommand extends Command
 
     private function showAll(Assignments $assignments, Client $client): int
     {
+        $app = self::printable($client->name);
+
         if ($client->access === ClientAccess::Everyone) {
-            $this->components->warn("Everyone may use \"{$client->name}\" (lanyard:client-settings --access): those assigned matter once it admits only them.");
+            $this->components->warn("Everyone may use \"{$app}\" (lanyard:client-settings --access): those assigned matter once it admits only them.");
         }
 
         $all = $assignments->of($client);
 
         if ($all->isEmpty()) {
-            $this->components->info("Nobody is assigned to \"{$client->name}\".");
+            $this->components->info("Nobody is assigned to \"{$app}\".");
 
             return self::SUCCESS;
         }
 
         $this->table(['Assigned', 'Expires'], $all->map(fn ($assignment) => [
-            $assignment->group === null ? "person {$assignment->user_id}" : "group {$assignment->group->name}",
+            $assignment->group === null ? 'person '.self::printable($assignment->user_id) : "group {$assignment->group->name}",
             $assignment->expires_at?->toIso8601ZuluString(),
         ]));
 

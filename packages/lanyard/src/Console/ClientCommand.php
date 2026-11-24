@@ -49,6 +49,7 @@ use Lanyard\SecurityEvents\Streams;
 final class ClientCommand extends Command
 {
     use AppliesClientSettings;
+    use PrintsStoredText;
     use ReportsRefusals;
 
     /** The registration's options, by the API's word for each, for ReportsRefusals. */
@@ -94,7 +95,7 @@ final class ClientCommand extends Command
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::REGISTRATION_OPTIONS]);
         }
 
-        $this->components->info("Client \"{$client->name}\" is ready.");
+        $this->components->info('Client "'.self::printable($client->name).'" is ready.');
         $this->line("OIDC_CLIENT_ID={$client->id}");
 
         if ($registration->public) {

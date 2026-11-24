@@ -8,7 +8,6 @@ use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Logins;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 
 #[Signature('lanyard:access-requests
     {action : list, approve or deny}
@@ -19,6 +18,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 #[Description('List the access requests waiting for a decision, or approve or deny one')]
 final class AccessRequestsCommand extends Command
 {
+    use PrintsStoredText;
     use ReportsRefusals;
 
     /** The API's word for each option, for ReportsRefusals. */
@@ -55,7 +55,7 @@ final class AccessRequestsCommand extends Command
             self::printable($request->user_id),
             self::printable($request->client->name),
             $request->created_at?->toIso8601ZuluString(),
-            self::printable($request->reason ?? ''),
+            self::printable($request->reason),
         ]));
 
         return self::SUCCESS;
@@ -65,10 +65,12 @@ final class AccessRequestsCommand extends Command
     {
         $request = $requests->approve($this->id(), $this->approverId($logins), $this->option('expires'));
         $expiresAt = $request->access_expires_at?->toIso8601ZuluString();
+        $person = self::printable($request->user_id);
+        $app = self::printable($request->client->name);
 
         $this->components->info($expiresAt === null
-            ? "Request {$request->id} is approved: {$request->user_id} may use \"{$request->client->name}\", with no expiry."
-            : "Request {$request->id} is approved: {$request->user_id} may use \"{$request->client->name}\" until {$expiresAt}."
+            ? "Request {$request->id} is approved: {$person} may use \"{$app}\", with no expiry."
+            : "Request {$request->id} is approved: {$person} may use \"{$app}\" until {$expiresAt}."
         );
 
         return self::SUCCESS;
@@ -78,7 +80,10 @@ final class AccessRequestsCommand extends Command
     {
         $request = $requests->deny($this->id(), $this->approverId($logins), $this->option('reason'));
 
-        $this->components->info("Request {$request->id} is denied: {$request->user_id} may not use \"{$request->client->name}\", and may ask again.");
+        $person = self::printable($request->user_id);
+        $app = self::printable($request->client->name);
+
+        $this->components->info("Request {$request->id} is denied: {$person} may not use \"{$app}\", and may ask again.");
 
         return self::SUCCESS;
     }
@@ -105,19 +110,5 @@ final class AccessRequestsCommand extends Command
         $by = $this->option('by');
 
         return $by === null ? null : $logins->userIdOf($by, 'approver');
-    }
-
-    /**
-     * What a person typed, printed as it reads in an operator's terminal:
-     * console markup ("<fg=red>") escaped, and each control or formatting
-     * character (an escape sequence, a line break, a right-to-left override)
-     * shown as its code point. The API refuses control characters in a
-     * reason, but a row written some other way is printed safely too.
-     */
-    private static function printable(string $text): string
-    {
-        $visible = preg_replace_callback('/[\p{Cc}\p{Cf}]/u', fn (array $character) => sprintf('\u{%04X}', mb_ord($character[0])), mb_scrub($text, 'UTF-8'));
-
-        return OutputFormatter::escape((string) $visible);
     }
 }

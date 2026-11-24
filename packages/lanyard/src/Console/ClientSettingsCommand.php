@@ -44,6 +44,7 @@ final class ClientSettingsCommand extends Command
 {
     use AppliesClientSettings;
     use AppliesMinimumNow;
+    use PrintsStoredText;
     use ReportsRefusals;
 
     /** The stream's options, by the API's word for what each names (Streams), for ReportsRefusals. */
@@ -77,9 +78,10 @@ final class ClientSettingsCommand extends Command
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::STREAM_OPTIONS]);
         }
 
+        $app = self::printable($client->name);
         $this->components->info($client->access === ClientAccess::Everyone
-            ? "Everyone may use \"{$client->name}\"."
-            : "Only those assigned to \"{$client->name}\" may use it (lanyard:assign list {$client->id})."
+            ? "Everyone may use \"{$app}\"."
+            : "Only those assigned to \"{$app}\" may use it (lanyard:assign list ".self::printable($client->id).').'
         );
         $this->reportMinimumAcr($client);
         $this->reportClaims($client);
@@ -149,16 +151,17 @@ final class ClientSettingsCommand extends Command
         }
 
         $stream = $streams->of($client);
+        $app = self::printable($client->name);
 
         if ($stream === null) {
-            $this->line("\"{$client->name}\" has no security event stream.");
+            $this->line("\"{$app}\" has no security event stream.");
 
             return;
         }
 
         $this->line($stream->delivery_method === Stream::PUSH
-            ? "\"{$client->name}\" is pushed security events at {$stream->endpoint_url}, naming people by {$stream->subject_format} subjects."
-            : "\"{$client->name}\" polls for security events, naming people by {$stream->subject_format} subjects.");
+            ? "\"{$app}\" is pushed security events at ".self::printable($stream->endpoint_url).", naming people by {$stream->subject_format} subjects."
+            : "\"{$app}\" polls for security events, naming people by {$stream->subject_format} subjects.");
     }
 
     private function changesStream(): bool

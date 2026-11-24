@@ -20,6 +20,7 @@ use Lanyard\Access\RaisedMinimums;
 final class GroupCommand extends Command
 {
     use AppliesMinimumNow;
+    use PrintsStoredText;
     use ReportsRefusals;
     use WarnsWithoutBackChannel;
 
@@ -61,7 +62,7 @@ final class GroupCommand extends Command
         });
         $signedOut = $appliesNow ? $minimums->applyToMembersOf($group) : [];
 
-        $this->components->info("Group \"{$group->name}\" ({$group->display_name}) is ready.");
+        $this->components->info("Group \"{$group->name}\" (".self::printable($group->display_name).') is ready.');
         $this->reportMinimumAcr($group->name, $signedOut);
 
         return self::SUCCESS;
@@ -91,7 +92,7 @@ final class GroupCommand extends Command
         $signedOut = $appliesNow ? $minimums->applyToMembersOf($group) : [];
 
         if ($displayName !== null) {
-            $this->components->info("Group \"{$group->name}\" is now called \"{$group->display_name}\".");
+            $this->components->info("Group \"{$group->name}\" is now called \"".self::printable($group->display_name).'".');
         }
 
         $this->reportMinimumAcr($group->name, $signedOut);
@@ -153,7 +154,7 @@ final class GroupCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->table(['Name', 'Display name'], $all->map(fn ($group) => [$group->name, $group->display_name]));
+        $this->table(['Name', 'Display name'], $all->map(fn ($group) => [$group->name, self::printable($group->display_name)]));
 
         return self::SUCCESS;
     }
