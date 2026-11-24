@@ -44,7 +44,9 @@ final readonly class OidcClients
 
     /**
      * The provider segment of this provider's redirect URI: none in an app
-     * with one provider, its name in an app with more. The callback takes
+     * with one provider, its name in an app with more. Every entry under
+     * providers counts, complete or not, so a provider's URI never moves
+     * because another one's settings went missing. The callback takes
      * an answer only at the redirect URI of the provider its sign in went to
      * (SignInController::callback), so a provider that sends no iss can't
      * have its answer redeemed at another configured provider, as long as

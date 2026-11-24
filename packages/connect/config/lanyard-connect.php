@@ -103,7 +103,8 @@ return [
         // is this path and its name (auth/callback/default,
         // auth/callback/other), and this path alone is refused. Register
         // each provider's exact URI there, never a wildcard or a parent
-        // path. GET, named oidc.callback.
+        // path. Every entry under providers counts, one left empty too.
+        // GET, named oidc.callback.
         'callback' => 'auth/callback',
         'sign_out' => 'logout',                                  // POST, named logout
         // A signed-in user connects their SSO identity to their account here,

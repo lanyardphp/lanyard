@@ -196,7 +196,8 @@ class ConnectServiceProvider extends PackageServiceProvider
 
     private function routes(Router $router): void
     {
-        $providers = $this->app->make(Providers::class)->names();
+        // As literal text: whereIn() joins them into a pattern as they are.
+        $providers = array_map(preg_quote(...), $this->app->make(Providers::class)->names());
 
         // A published config file may predate a key, so each falls back to its default.
         $path = fn (string $route, string $default): string|false => $this->config("routes.{$route}") ?? $default;

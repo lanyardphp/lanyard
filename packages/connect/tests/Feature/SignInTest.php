@@ -3,6 +3,7 @@
 namespace Lanyard\Connect\Tests\Feature;
 
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Connect\OidcClient;
@@ -261,6 +262,29 @@ class SignInTest extends TestCase
         $this->signIn($idp)->assertRedirect(url('/'));
         $this->assertAuthenticated();
         $this->assertSame(url('/auth/callback/default'), $idp->tokenRequests[0]['redirect_uri']);
+    }
+
+    /** Routes only take the providers configured when the app boots. */
+    protected function withAProviderNamedLikeAPattern(Application $app): void
+    {
+        $app['config']->set('lanyard-connect.providers.eu+acme', []);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withAProviderNamedLikeAPattern')]
+    public function a_provider_name_with_pattern_characters_is_matched_as_written(): void
+    {
+        new FakeIdp;
+        $acme = new FakeIdp('eu+acme', 'https://acme.example');
+
+        $query = $this->authorizeQuery($this->get('/login/eu+acme'), $acme->issuer);
+        $this->assertSame(url('/auth/callback/eu+acme'), $query['redirect_uri']);
+        $this->answer($acme, $query)->assertRedirect(url('/'));
+
+        $this->assertAuthenticated();
+        $this->assertSame('eu+acme', session('oidc.provider'));
+        $this->get('/login/euuacme')->assertNotFound();
+        $this->post('/api/oidc/backchannel-logout/eu+acme', ['logout_token' => $acme->logoutToken()])->assertOk();
     }
 
     #[Test]
