@@ -12,8 +12,9 @@ return [
     // encrypt what is stored (Lanyard\Security\Secrets). A comma-separated
     // list of "id:base64-secret" (at least 32 random bytes each), the current
     // one first. To rotate, put a new one in front and run
-    // lanyard:keys:rotate; remove the old one once its access tokens and IdP
-    // sessions are over.
+    // lanyard:keys:rotate; remove the old one only once nothing made with it
+    // is left (refresh chains, IdP sessions, stream headers): the steps are
+    // in docs/host-operations.md.
     'secrets' => env('LANYARD_SECRETS'),
 
     // A CA bundle for the provider's own calls to clients (back-channel
@@ -34,7 +35,7 @@ return [
 
     // False: migrate runs none of Lanyard's own migrations, only the copies
     // published with php artisan vendor:publish --tag=lanyard-migrations
-    // (the README's Migrations section).
+    // (docs/host-operations.md, "Running your own copies of the migrations").
     'run_migrations' => true,
 
     'routes' => [

@@ -50,6 +50,6 @@ Nothing to change in most apps. Two things change:
 Nothing of the connector has been released or deployed, so there is no upgrade path and no data carries over: build its tables afresh (`php artisan migrate:fresh`, or drop them and run `migrate`). An old database breaks on these changes:
 
 - **One migration per table.** `2026_11_20_000000_create_sso_tables` became `2026_11_20_000000_create_sso_sessions_table` and `2026_11_20_000001_create_sso_identities_table`, with the same columns. `migrate` on a database that ran the old one tries to create tables that exist.
-- **New config key:** `run_migrations` (default `true`), and the `lanyard-connect-migrations` publish tag (README, Migrations).
+- **New config key:** `run_migrations` (default `true`), and the `lanyard-connect-migrations` publish tag ([Host operations](../../docs/host-operations.md#running-your-own-copies-of-the-migrations)).
 
 A host that had to keep such a database would replace the old migration's row in `migrations` with the two new names. Nothing does that for it, since no such database exists.

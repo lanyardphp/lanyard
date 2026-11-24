@@ -174,7 +174,8 @@ return [
 
     // False: migrate runs none of the connector's own migrations, only the
     // copies published with php artisan vendor:publish
-    // --tag=lanyard-connect-migrations (the README's Migrations section).
+    // --tag=lanyard-connect-migrations (docs/host-operations.md, "Running
+    // your own copies of the migrations").
     'run_migrations' => true,
 
     // Shadow users: the app's own user for each person, holding nothing but
