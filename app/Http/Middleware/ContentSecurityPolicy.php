@@ -20,10 +20,13 @@ use Symfony\Component\HttpFoundation\Response;
  * Sent as Content-Security-Policy-Report-Only until the host sets
  * CSP_ENFORCE=true (app.content_security_policy.enforce), so a page that
  * needs more than this shows up in reports (CSP_REPORT_URI) or the browser's
- * console before anything is blocked. A page whose URL carries a one-time
- * token (a route's token or hash, or a signed URL's signature) names no
- * report URI: a report's document-uri is that URL, token and all. Lanyard's
- * own pages carry their own, stricter policy and don't get this one.
+ * console before anything is blocked. Only a page whose URL is its route's
+ * path alone, with no route parameters and no query string, names the
+ * report URI: a report's document-uri is the page's URL, so a one-time
+ * token in it (a password reset's, an email change's, a signed URL's
+ * signature, or any a later route carries under another name) would go to
+ * the collector too. Lanyard's own pages carry their own, stricter policy
+ * and don't get this one.
  *
  * Not form-action: browsers hold a form's redirect to it too, and signing in
  * redirects on to a client's authorize request. Not frame-ancestors either:
@@ -43,7 +46,7 @@ class ContentSecurityPolicy
 
         if ($this->isTheShell($response)) {
             $header = config('app.content_security_policy.enforce') ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
-            $response->headers->set($header, $this->policy($nonce, $this->carriesASecret($request)), replace: false);
+            $response->headers->set($header, $this->policy($nonce, $this->reportUriFor($request)), replace: false);
         }
 
         return $response;
@@ -57,7 +60,8 @@ class ContentSecurityPolicy
         return $view instanceof View && $view->name() === 'app';
     }
 
-    private function policy(string $nonce, bool $withoutReports): string
+    /** @param  string|null  $reportUri  where violation reports go, or null for none (reportUriFor()) */
+    private function policy(string $nonce, ?string $reportUri): string
     {
         $assets = array_values(array_unique(array_filter([$this->devServer(), $this->origin((string) config('app.asset_url'))])));
         $from = fn (string ...$sources) => implode(' ', [...$sources, ...$assets]);
@@ -73,24 +77,31 @@ class ContentSecurityPolicy
             'base-uri' => "'self'",
         ];
 
-        if (! $withoutReports && is_string($reportTo = config('app.content_security_policy.report_uri')) && $reportTo !== '') {
-            $directives['report-uri'] = $reportTo;
+        if ($reportUri !== null) {
+            $directives['report-uri'] = $reportUri;
         }
 
         return implode('; ', array_map(fn (string $name, string $value) => "{$name} {$value}", array_keys($directives), $directives));
     }
 
     /**
-     * Whether the page's URL holds a one-time secret: a password reset's or
-     * an email change's token, an email verification's hash, or a signed
-     * URL's signature, any of which a violation report would send on.
+     * Where this page's violation reports go (CSP_REPORT_URI): nowhere
+     * unless its URL can hold no secret, a route with no parameters and no
+     * query string. A report would send on whatever the URL holds, a
+     * password reset's or an email change's token, an email verification's
+     * hash or a signed URL's signature, and a route or query added later
+     * may hold one under any name.
      */
-    private function carriesASecret(Request $request): bool
+    private function reportUriFor(Request $request): ?string
     {
+        $reportUri = config('app.content_security_policy.report_uri');
         $route = $request->route();
 
-        return ($route instanceof Route && ($route->hasParameter('token') || $route->hasParameter('hash')))
-            || $request->query->has('signature');
+        if (! is_string($reportUri) || $reportUri === '' || ! $route instanceof Route) {
+            return null;
+        }
+
+        return $route->parameterNames() === [] && $request->getQueryString() === null ? $reportUri : null;
     }
 
     /** The Vite dev server's origin while it runs (public/hot), which serves the scripts, styles and fonts then. */

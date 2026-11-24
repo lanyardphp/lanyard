@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
+use Inertia\Inertia;
 use Tests\TestCase;
 
 /**
@@ -56,9 +58,11 @@ class ContentSecurityPolicyTest extends TestCase
         $this->assertStringEndsWith('; report-uri https://csp-reports.example/', (string) array_values(array_diff($policies, ["frame-ancestors 'none'"]))[0]);
     }
 
-    public function test_a_page_whose_url_holds_a_one_time_token_names_no_report_uri()
+    /** A report's document-uri is the page's URL: only one that's a route's path alone, which can hold no secret, names where reports go. */
+    public function test_only_a_page_without_route_parameters_or_a_query_string_names_the_report_uri()
     {
         config(['app.content_security_policy.report_uri' => 'https://csp-reports.example/', 'keyring.registration.reveal_taken' => true]);
+        Route::middleware('web')->get('/a-later-page/{anything}', fn () => Inertia::render('welcome'));
         $user = User::factory()->unverified()->create();
         $verify = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())], absolute: false);
 
@@ -67,7 +71,10 @@ class ContentSecurityPolicyTest extends TestCase
         $pages = [
             'a password reset (its token)' => fn () => $this->get(route('password.reset', ['token' => 'a-token', 'email' => 'nora@example.com'])),
             'any signed URL' => fn () => $this->get(route('login', ['signature' => 'a-signature'])),
-            'an email verification (its hash, signed)' => fn () => $this->actingAs($user)->get($verify),
+            'a token in the query string' => fn () => $this->get(route('login', ['token' => 'a-token'])),
+            'any query string' => fn () => $this->get(route('login', ['code' => 'a-code'])),
+            'a route parameter of any name' => fn () => $this->get('/a-later-page/a-token'),
+            'an email verification (its hash, signed; signed in, so last)' => fn () => $this->actingAs($user)->get($verify),
         ];
 
         foreach ($pages as $page => $visit) {
