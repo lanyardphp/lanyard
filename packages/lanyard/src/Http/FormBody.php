@@ -11,8 +11,8 @@ use Illuminate\Http\Request;
  * contains /json or +json, parameters included) and league's PSR bridge
  * (which decodes application/json and application/x-json). The token,
  * revocation and introspection endpoints take nothing else (RFC 6749
- * 4.1.3, RFC 7009 2.1, RFC 7662 2.1), so their rate limits read what the
- * code they guard reads.
+ * 4.1.3, RFC 7009 2.1, RFC 7662 2.1; RequireFormBody), so their rate
+ * limits read what the code they guard reads.
  */
 final class FormBody
 {

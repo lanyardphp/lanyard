@@ -65,6 +65,37 @@ final class RateLimitTest extends TestCase
     }
 
     /**
+     * A body that isn't a form is refused (RequireFormBody) before the
+     * limits read it: with the client's budget and the address's failures
+     * used up, a JSON body still gets 400 invalid_request, not 429, at the
+     * token and revocation endpoints, and the refusal counts against
+     * neither.
+     */
+    public function test_a_body_that_isnt_a_form_is_refused_before_the_limits_are_checked(): void
+    {
+        config(['lanyard.rate_limits.token_per_minute' => 1, 'lanyard.rate_limits.failed_authentication_per_minute' => 1]);
+        $app = $this->registerApp('app', clientCredentials: true);
+        $right = ['grant_type' => 'client_credentials', 'client_id' => $app->id, 'client_secret' => $this->secretOf('app')];
+        $wrong = [...$right, 'client_id' => 'nobody'];
+        $json = fn (string $route, array $body) => $this->call('POST', route($route), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode($body, JSON_THROW_ON_ERROR));
+
+        $this->post(route('lanyard.token'), $right)->assertOk();
+        $this->post(route('lanyard.token'), $right)->assertTooManyRequests();
+        $this->post(route('lanyard.token'), $wrong)->assertUnauthorized();
+        $this->post(route('lanyard.token'), $wrong)->assertTooManyRequests();
+
+        foreach (['lanyard.token', 'lanyard.revoke'] as $route) {
+            foreach ([$right, $wrong] as $body) {
+                $json($route, [...$body, 'token' => 'a-token'])->assertStatus(400)->assertJson(['error' => 'invalid_request'])->assertHeaderMissing('Retry-After');
+            }
+        }
+
+        $this->travel(61)->seconds();
+        $this->post(route('lanyard.token'), $right)->assertOk();
+        $this->post(route('lanyard.token'), $wrong)->assertUnauthorized();
+    }
+
+    /**
      * A form is a form in any case and with any parameters, multipart too;
      * a body without a type, or with one Laravel's isJson() reads as JSON
      * (a parameter containing /json), isn't.

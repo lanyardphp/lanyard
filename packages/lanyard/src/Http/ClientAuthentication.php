@@ -23,20 +23,16 @@ final readonly class ClientAuthentication
     public function __construct(private Clients $clients) {}
 
     /**
-     * Only from a form body (FormBody): under a JSON content type Laravel
-     * reads the request bag from the JSON instead.
+     * Only from a form body, which the routes that call it require
+     * (RequireFormBody): under a JSON content type Laravel reads the
+     * request bag from the JSON instead.
      *
      * @throws OAuthServerException invalid_client (401, with WWW-Authenticate when it came in Basic) for no client, an
      *                              unknown or revoked one, a confidential one without its secret and a public one with a
-     *                              secret; invalid_request for a body that isn't a form and for credentials sent two
-     *                              ways at once
+     *                              secret; invalid_request for credentials sent two ways at once
      */
     public function authenticate(Request $request): Client
     {
-        if (! FormBody::is($request)) {
-            throw OAuthServerException::invalidRequest('Content-Type', 'Send the request as application/x-www-form-urlencoded.');
-        }
-
         [$id, $secret] = $this->credentials($request);
         $client = $id === null ? null : $this->clients->findFor($request, $id);
 

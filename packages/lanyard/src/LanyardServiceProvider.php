@@ -56,6 +56,7 @@ use Lanyard\Http\Middleware\DenyFraming;
 use Lanyard\Http\Middleware\IsolateBrowserPages;
 use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Http\Middleware\RefuseCookielessCrossSiteRequests;
+use Lanyard\Http\Middleware\RequireFormBody;
 use Lanyard\Http\Middleware\ThrottleMetadataDocumentFetches;
 use Lanyard\Http\Middleware\ThrottleTokenRequests;
 use Lanyard\Http\Middleware\ThrottleUserinfoRequests;
@@ -279,17 +280,18 @@ final class LanyardServiceProvider extends PackageServiceProvider
         });
 
         $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($headers, $web, $browser) {
-            // Server to server: no session.
+            // Server to server: no session. A body that isn't a form is
+            // refused before the limits read it (RequireFormBody).
             $router->get('jwks', JwksController::class)->name('jwks');
-            $router->post('token', TokenController::class)->middleware(ThrottleTokenRequests::class)->name('token');
+            $router->post('token', TokenController::class)->middleware([RequireFormBody::class, ThrottleTokenRequests::class])->name('token');
             // RFC 7009, held to the token endpoint's limits: one budget per client, one for failures per address.
-            $router->post('revoke', RevocationController::class)->middleware(ThrottleTokenRequests::class)->name('revoke');
+            $router->post('revoke', RevocationController::class)->middleware([RequireFormBody::class, ThrottleTokenRequests::class])->name('revoke');
             // RFC 8935 push from registered signal senders, rate limited in the controller: per address, then per sender once verified.
             $router->post('signals', SignalController::class)->name('signals');
             $router->match(['get', 'post'], 'userinfo', UserinfoController::class)
                 ->middleware([ThrottleUserinfoRequests::class, AuthenticateUserToken::using('openid')])
                 ->name('userinfo');
-            $router->post('introspect', IntrospectionController::class)->name('introspect');
+            $router->post('introspect', IntrospectionController::class)->middleware(RequireFormBody::class)->name('introspect');
 
             // In the browser, with the host's session. A request naming a
             // metadata document to fetch counts against its address
