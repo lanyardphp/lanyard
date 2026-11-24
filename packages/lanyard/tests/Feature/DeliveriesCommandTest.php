@@ -111,6 +111,16 @@ final class DeliveriesCommandTest extends TestCase
         }
     }
 
+    public function test_a_long_error_is_cut_to_200_columns_once_its_code_points_are_spelled_out(): void
+    {
+        DB::table('lanyard_event_deliveries')->where('client_id', $this->refusing->id)->update(['last_error' => str_repeat("\n", 100).str_repeat('x', 400)]);
+
+        $output = $this->deliveries();
+
+        $this->assertStringContainsString(' '.str_repeat('\u{000A}', 24).'\u{000A…'." |\n", $output);
+        $this->assertStringNotContainsString('x', $output, 'What a long error says past the cut can\'t wrap into place as a row of its own.');
+    }
+
     public function test_a_back_channel_answers_line_breaks_and_markup_stay_in_its_row(): void
     {
         DB::table('lanyard_event_deliveries')->delete();

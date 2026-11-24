@@ -19,6 +19,9 @@ final class DeliveriesCommand extends Command
 {
     use PrintsStoredText;
 
+    /** How much of an error prints, so a long one can't wrap text into place as another row. */
+    private const int ERROR_WIDTH = 200;
+
     public function handle(LogoutDeliveries $deliveries, SsfDeliveries $ssf): int
     {
         /** @var list<string> $ids */
@@ -47,7 +50,7 @@ final class DeliveriesCommand extends Command
             $delivery->channel,
             $delivery->attempts,
             $delivery->failed_at,
-            self::printable($delivery->last_error),
+            self::printable($delivery->last_error, self::ERROR_WIDTH),
         ]));
 
         if (! $this->option('retry')) {
