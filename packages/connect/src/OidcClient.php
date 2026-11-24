@@ -30,7 +30,8 @@ use Throwable;
  * client_secret_basic at the token endpoint, and complete validation of
  * every token the provider signs (RS256 only, whatever the profile).
  * Endpoints come from the provider's discovery document, https outside
- * local and testing as the issuer is, and no call follows a redirect.
+ * local and testing as the issuer is, no call follows a redirect, and no
+ * answer is read past MAX_BYTES or inflated.
  * Built by OidcClients.
  */
 class OidcClient
@@ -45,6 +46,13 @@ class OidcClient
 
     /** What a client credentials token asks for: Lanyard's directory. */
     private const string API_SCOPES = 'directory.read directory.invite';
+
+    /**
+     * The most of an answer read from the provider (discovery, the SSF
+     * configuration, its keys, the token, userinfo and introspection
+     * endpoints), in bytes as sent; the directory API's isn't capped.
+     */
+    public const int MAX_BYTES = 65536;
 
     /** How long a started sign in may take before its state is refused. */
     public const int FLOW_TTL = 600;
@@ -154,7 +162,7 @@ class OidcClient
         }
 
         $url = (string) preg_replace('#^(https?://[^/]+)#', '$1/.well-known/ssf-configuration', rtrim($this->provider->issuer, '/'));
-        $document = $this->reaching(fn () => self::notRedirected($this->http()->timeout(5)->get($url))->throw()->json());
+        $document = $this->reaching(fn () => self::notRedirected($this->capped()->timeout(5)->get($url))->throw()->json());
 
         if (! is_array($document) || ($document['issuer'] ?? null) !== $this->provider->issuer) {
             throw new ProviderUnavailable('The SSF configuration names a different issuer.');
@@ -286,7 +294,7 @@ class OidcClient
      */
     private function userinfo(string $accessToken, string $sub): array
     {
-        $response = $this->reaching(fn () => $this->http()->timeout(10)->withToken($accessToken)->get($this->endpoint('userinfo_endpoint')));
+        $response = $this->reaching(fn () => $this->capped()->timeout(10)->withToken($accessToken)->get($this->endpoint('userinfo_endpoint')));
         $claims = $response->json();
 
         if ($response->tooManyRequests()) {
@@ -765,7 +773,7 @@ class OidcClient
         }
 
         try {
-            return $this->reaching(fn () => self::notRedirected($this->http()->timeout(5)->get($url))->throw()->json());
+            return $this->reaching(fn () => self::notRedirected($this->capped()->timeout(5)->get($url))->throw()->json());
         } catch (ProviderUnreachable $exception) {
             $this->cache()->put($unreachable, true, self::UNREACHABLE_FOR);
 
@@ -796,7 +804,7 @@ class OidcClient
     /** A request to the token endpoint, the client authenticated with HTTP Basic (RFC 6749 2.3.1). */
     private function tokenRequest(): PendingRequest
     {
-        return $this->http()->asForm()->timeout(10)
+        return $this->capped()->asForm()->timeout(10)
             ->withBasicAuth(urlencode($this->provider->clientId), urlencode($this->provider->clientSecret));
     }
 
@@ -810,6 +818,31 @@ class OidcClient
     {
         return $this->http->acceptJson()->withoutRedirecting()
             ->when($this->provider->caBundle, fn (PendingRequest $http, string $ca) => $http->withOptions(['verify' => $ca]));
+    }
+
+    /**
+     * A call to the provider whose answer is read at most MAX_BYTES, as
+     * core's MetadataDocuments and SenderKeys read theirs: curl stops once
+     * the answer announces or reaches more (Guzzle aborts when the progress
+     * callback answers true), so it's a failed connection and the provider
+     * can't be reached. Counted as sent and never inflated, so a small
+     * compressed answer can't grow past it: asked for as it is (identity),
+     * and one compressed anyway isn't JSON as sent, so it's refused.
+     */
+    private function capped(): PendingRequest
+    {
+        $tooBig = false;
+
+        return $this->http()
+            ->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions(['decode_content' => false, 'progress' => function (int $expected, int $received) use (&$tooBig): bool {
+                if (! $tooBig && ($expected > self::MAX_BYTES || $received > self::MAX_BYTES)) {
+                    $tooBig = true;
+                    $this->log->warning('The identity provider\'s answer is over '.self::MAX_BYTES.' bytes, so it isn\'t read.', ['provider' => $this->provider->name]);
+                }
+
+                return $tooBig;
+            }]);
     }
 
     /**
