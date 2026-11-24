@@ -42,7 +42,7 @@ composer require lanyard/connect                     # an app that signs in thro
 | `conformance/` | the OpenID conformance suite's plans, baselines and sign-in bridges, for the provider and the connector |
 | `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call |
 | `bin/release/` | the release scripts and what they name |
-| `docs/` | [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md) and [dependency injection in the packages](docs/dependency-injection.md) |
+| `docs/` | [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md) and [dependency injection in the packages](docs/dependency-injection.md) |
 
 ## Development
 
