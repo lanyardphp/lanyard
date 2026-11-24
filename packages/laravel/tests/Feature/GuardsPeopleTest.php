@@ -56,6 +56,12 @@ final class GuardsPeopleTest extends TestCase
         $app['config']->set('auth.providers.users', ['driver' => 'plain']);
     }
 
+    /** @param  Application  $app */
+    protected function onTheNullCacheStore($app): void
+    {
+        $app['config']->set('cache.default', 'null');
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -113,6 +119,20 @@ final class GuardsPeopleTest extends TestCase
         $staff = StaffUser::query()->forceCreate(['email' => 'one@staff.test', 'password' => 'staff-password']);
         $this->signIn(User::fixture('Ada'));
         $this->app->instance(Cache::class, Mockery::mock(Cache::class)->shouldReceive('add')->andThrow(new RuntimeException('The cache is down.'))->getMock());
+
+        app(Proofs::class)->record($staff, Proof::oneTimeCode());
+        app(Proofs::class)->passwordChecked($staff);
+
+        $log->shouldHaveReceived('warning')->twice()->with(Mockery::on(fn (string $message) => str_starts_with($message, 'Lanyard dropped ')));
+    }
+
+    /** The null store keeps nothing, so add() says no every time: each drop is logged rather than none. */
+    #[DefineEnvironment('onTheNullCacheStore')]
+    public function test_a_dropped_proof_is_logged_on_the_null_cache_store(): void
+    {
+        $log = Log::spy();
+        $staff = StaffUser::query()->forceCreate(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->signIn(User::fixture('Ada'));
 
         app(Proofs::class)->record($staff, Proof::oneTimeCode());
         app(Proofs::class)->passwordChecked($staff);

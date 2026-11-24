@@ -2,6 +2,7 @@
 
 namespace Lanyard\Laravel;
 
+use Illuminate\Cache\NullStore;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Session\SessionManager;
@@ -157,13 +158,17 @@ final readonly class Proofs
     /**
      * Warns that a proof for someone who isn't one of the guard's people was
      * dropped: once a day per user class, since it happens at every sign in
-     * of theirs. Not their ID, which says nothing the class doesn't. A cache
+     * of theirs. Not their ID, which says nothing the class doesn't. The
+     * once-a-day is only as good as the default cache store: on the array
+     * store it lasts one PHP process, so under PHP-FPM every drop is logged
+     * (a queue worker or Octane process, once a day per process), and on the
+     * null store, which keeps nothing, every drop is logged too. A cache
      * that fails never fails the sign in: the warning is logged anyway.
      */
     private function dropped(Authenticatable $user, string $what): void
     {
         try {
-            if (! $this->cache->add(self::DROPPED_LOGGED.$user::class, true, 86400)) {
+            if (! $this->cache->add(self::DROPPED_LOGGED.$user::class, true, 86400) && ! $this->cache->getStore() instanceof NullStore) {
                 return;
             }
         } catch (Throwable) {
