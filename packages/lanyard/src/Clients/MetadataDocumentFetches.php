@@ -25,16 +25,14 @@ final readonly class MetadataDocumentFetches
 
     public function __construct(private RateLimiter $limiter, private Repository $config) {}
 
-    /** Whether the request may make the IdP fetch one more document now, counting it if so. */
+    /**
+     * Whether the request may make the IdP fetch one more document now,
+     * counting it either way: counted first, then compared, so requests in
+     * parallel can't all pass one check before any is counted.
+     */
     public function take(Request $request): bool
     {
-        if ($this->exhausted($request) !== null) {
-            return false;
-        }
-
-        $this->limiter->hit(self::key($request));
-
-        return true;
+        return $this->limiter->hit(self::key($request)) <= $this->limit();
     }
 
     /** Seconds until the request's address may fetch again, or null while it may. */

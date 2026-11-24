@@ -149,12 +149,13 @@ final readonly class StreamController
         // time it deletes and recreates its stream (it has at most one).
         $key = "lanyard_ssf_verify:{$stream->client_id}";
 
-        if ($this->limiter->tooManyAttempts($key, self::VERIFICATIONS_PER_MINUTE)) {
+        // Counted first, then compared, so a burst in parallel can't pass
+        // one check before any of it is counted.
+        if ($this->limiter->hit($key, 60) > self::VERIFICATIONS_PER_MINUTE) {
             return self::error(429, 'too_many_requests', 'Too many verification requests: ask again later.')
                 ->header('Retry-After', (string) $this->limiter->availableIn($key));
         }
 
-        $this->limiter->hit($key, 60);
         $this->events->verificationRequested($stream, $state);
 
         return $this->responses->noContent();
