@@ -66,6 +66,10 @@ final readonly class RaisedMinimums
      * A group's minimum, which holds its live members on every client: each of
      * them, at every client they have signed in to.
      *
+     * Not inside a transaction of the caller's: each client's lock is held
+     * until it commits, so every client would stay locked, and every sign
+     * in and refresh wait, for the whole run.
+     *
      * @return array<string, int> how many were signed out of each client, by client ID
      */
     public function applyToMembersOf(Group $group): array
@@ -79,6 +83,10 @@ final readonly class RaisedMinimums
     /**
      * The provider's minimum (lanyard.minimum_acr): everyone, at every
      * client they have signed in to.
+     *
+     * Not inside a transaction of the caller's: each client's lock is held
+     * until it commits, so every client would stay locked, and every sign
+     * in and refresh wait, for the whole run.
      *
      * @return array<string, int> how many were signed out of each client, by client ID
      */
