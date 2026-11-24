@@ -2,8 +2,6 @@
 
 namespace Lanyard\Console;
 
-use Symfony\Component\Console\Formatter\OutputFormatter;
-
 /**
  * Text someone other than the operator chose (a person's reason or user ID,
  * a client's or metadata document's name, a receiver's error, a refusal
@@ -28,6 +26,23 @@ trait PrintsStoredText
             $visible = mb_strimwidth($visible, 0, $width, '…');
         }
 
-        return OutputFormatter::escape($visible);
+        return self::escapeMarkup($visible);
+    }
+
+    /**
+     * As OutputFormatter::escape() is in recent symfony/console: every "<"
+     * and ">" escaped, one after a backslash too (older releases leave that
+     * one alone, and the formatter then drops the backslash), and trailing
+     * backslashes held as NULs, which the formatter prints as backslashes,
+     * so they can't escape markup that follows. Every allowed version's
+     * formatter prints this as the text it was. The text holds no NUL of its
+     * own: printable() spells controls out.
+     */
+    private static function escapeMarkup(string $text): string
+    {
+        $escaped = str_replace(['<', '>'], ['\\<', '\\>'], $text);
+        $unended = rtrim($escaped, '\\');
+
+        return $unended.str_repeat("\0", strlen($escaped) - strlen($unended));
     }
 }
