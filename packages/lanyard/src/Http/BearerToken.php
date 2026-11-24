@@ -62,7 +62,7 @@ final readonly class BearerToken
         return $id === null ? null : AccessToken::query()
             ->whereKey($id)
             ->where('revoked', false)
-            ->where('expires_at', '>', UtcDateTime::of($this->clock->now()))
+            ->where('expires_at', '>', UtcDateTime::now($this->clock))
             ->whereIn('client_id', fn ($clients) => $clients->select('id')->from($this->tables->name('clients'))->where('revoked', false))
             ->first();
     }

@@ -507,7 +507,7 @@ class Clients
      */
     public function forgetExpiredPreviousSecrets(): int
     {
-        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::of($this->clock->now()))
+        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::now($this->clock))
             ->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
     }
 
