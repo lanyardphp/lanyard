@@ -17,7 +17,8 @@ return [
             'profile' => env('OIDC_PROFILE', 'standard'),
 
             // Its discovery document must name exactly this issuer, and every
-            // token it signs must carry it.
+            // token it signs must carry it. https outside the local and testing
+            // environments, as every endpoint it publishes must be.
             'issuer' => env('OIDC_ISSUER'),
             'client_id' => env('OIDC_CLIENT_ID'),
             'client_secret' => env('OIDC_CLIENT_SECRET'),

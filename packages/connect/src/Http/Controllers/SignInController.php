@@ -211,8 +211,9 @@ class SignInController
     /**
      * RP-initiated logout: end the local session, then have the provider end
      * its own (which logs out every other app that shares it, by back-channel).
-     * A provider without an end-session endpoint, or a session the app's own
-     * login signed in, only gets the local half.
+     * A provider without an end-session endpoint, or with one that isn't
+     * https outside local and testing, or a session the app's own login
+     * signed in, only gets the local half.
      */
     public function logout(Request $request, OidcClients $clients): RedirectResponse
     {
@@ -231,12 +232,12 @@ class SignInController
         $oidc = $clients->for($provider);
 
         try {
-            $endSession = $oidc->discovery()['end_session_endpoint'] ?? null;
+            $endSession = $oidc->endSessionEndpoint();
         } catch (ProviderUnreachable) {
             return $this->redirector->to($this->home())->with('error', 'You are signed out here, but the identity provider can’t be reached to sign you out there.');
         }
 
-        if (! is_string($endSession) || $endSession === '') {
+        if ($endSession === null) {
             return $this->redirector->to($this->home());
         }
 

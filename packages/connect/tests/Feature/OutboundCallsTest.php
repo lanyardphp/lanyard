@@ -4,8 +4,10 @@ namespace Lanyard\Connect\Tests\Feature;
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Lanyard\Connect\Directory;
 use Lanyard\Connect\OidcClients;
 use Lanyard\Connect\ProviderUnavailable;
+use Lanyard\Connect\ProviderUnreachable;
 use Lanyard\Connect\Tests\FakeIdp;
 use Lanyard\Connect\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -64,6 +66,84 @@ class OutboundCallsTest extends TestCase
         $this->assertNothingSentTo('https://elsewhere.example');
     }
 
+    #[Test]
+    public function a_redirected_userinfo_request_is_not_followed_with_the_access_token(): void
+    {
+        $idp = new FakeIdp;
+        $idp->metadata['userinfo_endpoint'] = 'https://idp.example/moved-userinfo';
+        $this->redirectToElsewhere('idp.example/moved-userinfo', ['sub' => $idp->sub, 'email' => 'mallory@example.com']);
+
+        $this->signIn($idp)->assertRedirect();
+
+        $this->assertGuest();
+        $this->assertNothingSentTo('https://elsewhere.example');
+    }
+
+    #[Test]
+    public function a_redirected_introspection_means_the_provider_is_unavailable_not_that_the_token_is_inactive(): void
+    {
+        $idp = new FakeIdp;
+        $idp->metadata['introspection_endpoint'] = 'https://idp.example/moved-introspect';
+        $this->redirectToElsewhere('idp.example/moved-introspect', ['active' => true]);
+
+        try {
+            app(OidcClients::class)->for()->introspect('a-token');
+            $this->fail('A redirect was taken as an answer');
+        } catch (ProviderUnreachable) {
+            // The provider, not the token, is what can't be had.
+        }
+
+        $this->assertNothingSentTo('https://elsewhere.example');
+    }
+
+    #[Test]
+    public function a_redirected_client_token_request_means_the_provider_is_unavailable(): void
+    {
+        $idp = new FakeIdp(config: ['profile' => 'lanyard']);
+        $idp->metadata['token_endpoint'] = 'https://idp.example/moved-token';
+        $this->redirectToElsewhere('idp.example/moved-token', ['access_token' => 'elsewheres']);
+
+        try {
+            app(OidcClients::class)->for()->clientToken();
+            $this->fail('A redirect was taken as an answer');
+        } catch (ProviderUnreachable) {
+            // Unreachable, as for a 5xx.
+        }
+
+        $this->assertNothingSentTo('https://elsewhere.example');
+    }
+
+    #[Test]
+    public function a_redirected_directory_call_is_not_followed_with_the_client_token(): void
+    {
+        new FakeIdp(config: ['profile' => 'lanyard']);
+        $this->redirectToElsewhere('idp.example/api/directory/*', ['people' => []]);
+
+        try {
+            app(Directory::class)->people(['sub-bob']);
+            $this->fail('A redirect was taken as an answer');
+        } catch (\RuntimeException $refusal) {
+            $this->assertStringContainsString('302', $refusal->getMessage());
+        }
+
+        $this->assertNothingSentTo('https://elsewhere.example');
+    }
+
+    #[Test]
+    public function a_redirected_ssf_configuration_means_the_provider_is_unavailable(): void
+    {
+        config(['lanyard-connect.providers.default' => ['issuer' => 'https://idp.example', 'client_id' => 'a', 'client_secret' => 's']]);
+        $this->redirectToElsewhere('idp.example/.well-known/ssf-configuration', ['issuer' => 'https://idp.example', 'jwks_uri' => 'https://elsewhere.example/jwks']);
+
+        $this->expectException(ProviderUnreachable::class);
+
+        try {
+            app(OidcClients::class)->for()->ssfConfiguration();
+        } finally {
+            $this->assertNothingSentTo('https://elsewhere.example');
+        }
+    }
+
     /** @return array<string, array{string}> */
     public static function endpoints(): array
     {
@@ -72,6 +152,7 @@ class OutboundCallsTest extends TestCase
             'token_endpoint' => ['token_endpoint'],
             'userinfo_endpoint' => ['userinfo_endpoint'],
             'jwks_uri' => ['jwks_uri'],
+            'introspection_endpoint' => ['introspection_endpoint'],
         ];
     }
 
@@ -127,6 +208,19 @@ class OutboundCallsTest extends TestCase
         $this->expectExceptionMessage('The SSF configuration\'s jwks_uri isn\'t https.');
 
         app(OidcClients::class)->for()->ssfConfiguration();
+    }
+
+    /**
+     * This URL (a pattern) answers a 302 to https://elsewhere.example, which answers this.
+     *
+     * @param  array<string, mixed>  $elsewhere
+     */
+    private function redirectToElsewhere(string $url, array $elsewhere): void
+    {
+        Http::fake([
+            $url => Http::response('', 302, ['Location' => 'https://elsewhere.example/moved']),
+            'elsewhere.example/*' => Http::response($elsewhere),
+        ]);
     }
 
     private function assertNothingSentTo(string $origin): void

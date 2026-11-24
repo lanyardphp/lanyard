@@ -2,6 +2,7 @@
 
 namespace Lanyard\Connect\Tests\Feature;
 
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Connect\OidcClient;
@@ -279,6 +280,22 @@ class SignInTest extends TestCase
     public function it_signs_out_locally_only_from_a_provider_without_an_end_session_endpoint(): void
     {
         $this->signIn(new FakeIdp);
+
+        $this->post('/logout')->assertRedirect(url('/'));
+
+        $this->assertGuest();
+        $this->assertSame(0, DB::table('sso_sessions')->count());
+    }
+
+    #[Test]
+    public function outside_local_and_testing_it_signs_out_locally_only_from_a_cleartext_end_session_endpoint(): void
+    {
+        $idp = new FakeIdp;
+        $idp->metadata = ['end_session_endpoint' => 'http://idp.example/logout'];
+        $this->signIn($idp);
+        $this->app?->detectEnvironment(fn () => 'production');
+        // The CSRF check lets tests through only in testing.
+        $this->withoutMiddleware(PreventRequestForgery::class);
 
         $this->post('/logout')->assertRedirect(url('/'));
 

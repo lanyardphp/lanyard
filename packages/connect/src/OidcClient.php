@@ -108,6 +108,30 @@ class OidcClient
     }
 
     /**
+     * Where the browser goes to end the provider's session (RP-Initiated
+     * Logout 1.0), or null when it names none, or one that isn't https
+     * outside local and testing: the ID token goes there as a hint, so it
+     * isn't sent in cleartext, and only the local half of a sign out
+     * happens.
+     */
+    public function endSessionEndpoint(): ?string
+    {
+        $url = $this->discovery()['end_session_endpoint'] ?? null;
+
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+
+        if (! $this->https->allows($url)) {
+            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name]);
+
+            return null;
+        }
+
+        return $url;
+    }
+
+    /**
      * The provider's Shared Signals configuration (SSF 1.0 section 7.2), at
      * the well-known segment inserted before the issuer's path. It has to
      * name exactly the configured issuer. Fetched at most once a minute
@@ -130,7 +154,7 @@ class OidcClient
         }
 
         $url = (string) preg_replace('#^(https?://[^/]+)#', '$1/.well-known/ssf-configuration', rtrim($this->provider->issuer, '/'));
-        $document = $this->reaching(fn () => $this->http()->timeout(5)->get($url)->throw()->json());
+        $document = $this->reaching(fn () => self::notRedirected($this->http()->timeout(5)->get($url))->throw()->json());
 
         if (! is_array($document) || ($document['issuer'] ?? null) !== $this->provider->issuer) {
             throw new ProviderUnavailable('The SSF configuration names a different issuer.');
@@ -535,8 +559,9 @@ class OidcClient
     /**
      * A client credentials access token for the provider's API (Lanyard's
      * directory), reused until shortly before it expires. A provider that
-     * can't be reached or answers with a 5xx is ProviderUnreachable, as on
-     * the sign-in paths; a refusal (a 4xx) stays a RequestException.
+     * can't be reached or answers with a 5xx or a redirect is
+     * ProviderUnreachable, as on the sign-in paths; a refusal (a 4xx) stays
+     * a RequestException.
      */
     public function clientToken(): string
     {
@@ -545,10 +570,10 @@ class OidcClient
 
     private function fetchClientToken(): string
     {
-        $response = $this->reaching(fn () => $this->tokenRequest()->post($this->endpoint('token_endpoint'), [
+        $response = $this->reaching(fn () => self::notRedirected($this->tokenRequest()->post($this->endpoint('token_endpoint'), [
             'grant_type' => 'client_credentials',
             'scope' => self::API_SCOPES,
-        ])->throwIfServerError())->throw();
+        ]))->throwIfServerError())->throw();
 
         $token = $response->json('access_token');
 
@@ -564,18 +589,19 @@ class OidcClient
     /**
      * What the provider's introspection endpoint (RFC 7662) says about a
      * token, asked as this client. A provider that can't be reached or
-     * answers with a 5xx is ProviderUnreachable, and a refusal (a 4xx: this
-     * client's credentials, a rate limit) a RequestException: neither says
-     * anything about the token. AgentTokens caches the answers.
+     * answers with a 5xx or a redirect is ProviderUnreachable, and a refusal
+     * (a 4xx: this client's credentials, a rate limit) a RequestException:
+     * neither says anything about the token. AgentTokens caches the
+     * answers.
      *
      * @return array<string, mixed>
      */
     public function introspect(string $token): array
     {
-        $response = $this->reaching(fn () => $this->tokenRequest()->post($this->endpoint('introspection_endpoint'), [
+        $response = $this->reaching(fn () => self::notRedirected($this->tokenRequest()->post($this->endpoint('introspection_endpoint'), [
             'token' => $token,
             'token_type_hint' => 'access_token',
-        ])->throwIfServerError())->throw();
+        ]))->throwIfServerError())->throw();
 
         return (array) $response->json();
     }
@@ -725,10 +751,10 @@ class OidcClient
 
     /**
      * A document the provider publishes (discovery, its keys). One it can't
-     * be reached for, or that it answers with an error, isn't asked for again
-     * for UNREACHABLE_FOR seconds: until then every caller is told at once,
-     * so an outage can't hold a worker per request (the back-channel route
-     * takes requests from anyone).
+     * be reached for, or that it answers with an error or a redirect, isn't
+     * asked for again for UNREACHABLE_FOR seconds: until then every caller
+     * is told at once, so an outage can't hold a worker per request (the
+     * back-channel route takes requests from anyone).
      */
     private function published(string $url): mixed
     {
@@ -739,7 +765,7 @@ class OidcClient
         }
 
         try {
-            return $this->reaching(fn () => $this->http()->timeout(5)->get($url)->throw()->json());
+            return $this->reaching(fn () => self::notRedirected($this->http()->timeout(5)->get($url))->throw()->json());
         } catch (ProviderUnreachable $exception) {
             $this->cache()->put($unreachable, true, self::UNREACHABLE_FOR);
 
@@ -774,11 +800,26 @@ class OidcClient
             ->withBasicAuth(urlencode($this->provider->clientId), urlencode($this->provider->clientSecret));
     }
 
-    /** Every call to the provider: redirects never followed (a 3xx is an answer, which no caller takes), so none reaches a host it didn't name. */
+    /**
+     * Every call to the provider: redirects never followed, so none reaches
+     * a host it didn't name. A 3xx comes back as the answer: the sign-in
+     * calls refuse it as they refuse any answer but a 2xx, and every other
+     * call through notRedirected(), as the provider being unreachable.
+     */
     private function http(): PendingRequest
     {
         return $this->http->acceptJson()->withoutRedirecting()
             ->when($this->provider->caBundle, fn (PendingRequest $http, string $ca) => $http->withOptions(['verify' => $ca]));
+    }
+
+    /**
+     * The answer, unless it's a redirect, which is thrown as an error answer
+     * (a RequestException, so reaching() makes the provider unreachable):
+     * its body is never read as the document or answer asked for.
+     */
+    private static function notRedirected(Response $response): Response
+    {
+        return $response->redirect() ? throw new RequestException($response) : $response;
     }
 
     /** The app's default cache store, as it is configured now. */
