@@ -7,6 +7,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Clients\Clients;
+use Lanyard\Clients\Resources;
 use Lanyard\Consent\Consents;
 
 /**
@@ -16,9 +17,10 @@ use Lanyard\Consent\Consents;
  * or is logged in as a result of the request [...] the Authorization Server
  * returns a positive response; otherwise, it MUST return an error, such as
  * login_required". A login_hint fills in the login form, and a silent
- * request whose login_hint names someone else gets the same error, but only
- * where a code would otherwise go: before that, a client the person hasn't
- * allowed gets the same answer whatever address it hints.
+ * request whose login_hint names someone else gets the same error, when it
+ * asks for the email scope. A silent request's hints are compared only
+ * where a code would otherwise go: before that, every answer is the same
+ * whoever they name.
  */
 class HintsTest extends OidcTestCase
 {
@@ -94,32 +96,61 @@ class HintsTest extends OidcTestCase
         $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['login_hint' => 'bob@example.test']))));
     }
 
-    public function test_a_silent_login_hint_changes_nothing_until_access_and_consent_have_passed()
+    public function test_a_silent_requests_hints_change_nothing_until_a_code_would_go()
     {
         $thirdParty = $this->makeClient('Third', 'http://t.test');
         app(Clients::class)->setFirstParty($thirdParty, false);
         $assigned = $this->makeClient('Assigned', 'http://n.test', access: ClientAccess::Assigned);
+        $local = $this->makeClient('Local', 'http://local.test', redirectUris: ['http://127.0.0.1:8000/callback'], public: true, secret: null);
+        app(Resources::class)->set($this->makeClient('Wiki', 'https://wiki.test', access: ClientAccess::Assigned), ['https://wiki.test/mcp']);
+        $agent = $this->makeClient('Agent', 'https://agent.test', scopes: ['openid', 'mcp:use']);
+
+        $cases = [
+            'no consent' => [$thirdParty, [], 'consent_required'],
+            'no access' => [$assigned, [], 'access_denied'],
+            'no access to the resource' => [$agent, ['scope' => 'openid mcp:use', 'resource' => 'https://wiki.test/mcp'], 'access_denied'],
+            'a step-up' => [$this->client, ['max_age' => '0'], 'login_required'],
+            'an interaction' => [$local, [], 'interaction_required'],
+        ];
+        $hints = [
+            'own address' => ['login_hint' => 'alice@example.test'],
+            'another address' => ['login_hint' => 'bob@example.test'],
+            'unknown address' => ['login_hint' => 'nobody@example.test'],
+            'another subject' => ['claims' => (string) json_encode(['id_token' => ['sub' => ['value' => 'someone-else']]])],
+        ];
 
         // As a browser sends a top-level navigation another site started.
         $crossSite = ['Sec-Fetch-Site' => 'cross-site', 'Sec-Fetch-Mode' => 'navigate', 'Sec-Fetch-Dest' => 'document'];
         $this->signedIn();
+        $this->travel(5)->seconds(); // so max_age=0 asks for a verification made since
 
-        foreach (['no consent' => [$thirdParty, 'consent_required'], 'no access' => [$assigned, 'access_denied']] as $what => [$client, $error]) {
-            $answer = fn (?string $hint) => $this->redirectQuery($this->withHeaders($crossSite)->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => $hint], $client)), $client);
-            $unhinted = $answer(null);
+        foreach ($cases as $what => [$client, $parameters, $error]) {
+            $answer = fn (array $hint) => $this->redirectQuery($this->withHeaders($crossSite)->get($this->authorizeUrl(['prompt' => 'none', ...$parameters, ...$hint], $client)), $client);
+            $unhinted = $answer([]);
 
             $this->assertSame($error, $unhinted['error'], $what);
 
-            foreach (['alice@example.test', 'bob@example.test', 'nobody@example.test'] as $hint) {
-                $this->assertSame($unhinted, $answer($hint), "{$what}, login_hint={$hint}");
+            foreach ($hints as $which => $hint) {
+                $this->assertSame($unhinted, $answer($hint), "{$what}, {$which}");
             }
         }
 
         // Once the person has allowed the third party, a hint for someone else is refused there too.
         app(Consents::class)->remember((string) $this->user->id, $thirdParty, null, ['openid', 'email', 'profile']);
+        $answer = fn (array $hint) => $this->redirectQuery($this->get($this->authorizeUrl(['prompt' => 'none', ...$hint], $thirdParty)), $thirdParty);
 
-        $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => 'alice@example.test'], $thirdParty)), $thirdParty));
-        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl(['prompt' => 'none', 'login_hint' => 'bob@example.test'], $thirdParty)), $thirdParty)['error']);
+        $this->assertArrayHasKey('code', $answer($hints['own address']));
+        $this->assertSame('login_required', $answer($hints['another address'])['error']);
+        $this->assertSame('login_required', $answer($hints['another subject'])['error']);
+    }
+
+    public function test_a_silent_login_hint_is_ignored_without_the_email_scope()
+    {
+        $this->signedIn();
+
+        foreach (['bob@example.test', 'nobody@example.test'] as $hint) {
+            $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl(['scope' => 'openid profile', 'prompt' => 'none', 'login_hint' => $hint]))), $hint);
+        }
     }
 
     public function test_a_login_hint_fills_in_the_login_form()

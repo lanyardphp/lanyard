@@ -94,9 +94,10 @@ final readonly class ClaimsRequest
     /**
      * Whether the subject is the one every request for sub asks for: a
      * mismatch fails the request (5.5.1). The subject is only looked up
-     * when something asks for it.
+     * when something asks for it, and null (the person has none at the
+     * client yet) is no value a request asks for.
      *
-     * @param  Closure(): string  $subject
+     * @param  Closure(): ?string  $subject
      */
     public function acceptsSubject(Closure $subject): bool
     {

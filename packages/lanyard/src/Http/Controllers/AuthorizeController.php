@@ -3,6 +3,7 @@
 namespace Lanyard\Http\Controllers;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\ResponseFactory;
@@ -61,6 +62,8 @@ final readonly class AuthorizeController
     private const int MOST_ARRIVALS = 10;
 
     private const string NO_ACCESS = 'The signed-in person may not use this app.';
+
+    private const string SOMEONE_ELSE = 'Someone else is signed in: the person this request is for has to sign in.';
 
     /**
      * Services that hold nothing a test swaps come in here, and so does
@@ -128,8 +131,10 @@ final readonly class AuthorizeController
 
         $user = $guard->user() ?? throw new LogicException('A guard that is no guest has a user.');
 
-        if (! $oidc->isFor($user, $client, $this->subjects)) {
-            $this->authorizationResponse->fail($authRequest, 'login_required', 'Someone else is signed in: the person this request is for has to sign in.');
+        // The person can see the answer to a request that asks, so tell
+        // them now; a silent one is answered at the end (hintsNameSomeoneElse()).
+        if (! $oidc->isSilent() && ! $oidc->isFor($user, $client, $this->subjects)) {
+            $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
         }
 
         // The guard's user changed without a sign in (an impersonation, Auth::setUser()):
@@ -166,10 +171,8 @@ final readonly class AuthorizeController
             return $consent;
         }
 
-        // Only where a code would go, so no earlier answer says whether the
-        // address is the signed-in person's (AuthenticationRequest::loginHintNames()).
-        if (! $oidc->loginHintNames($user, $this->people)) {
-            $this->authorizationResponse->fail($authRequest, 'login_required', 'Someone else is signed in: the person this request is for has to sign in.');
+        if ($this->hintsNameSomeoneElse($oidc, $authRequest, $user, $client)) {
+            $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
         }
 
         $request->session()->forget(self::ARRIVALS.'.'.$this->arrivalKey($request));
@@ -193,6 +196,24 @@ final readonly class AuthorizeController
         return $this->authorizationResponse->code(Psr7::orOAuthError(
             fn () => $server->completeAuthorizationRequest($authRequest, Psr7::response())
         ));
+    }
+
+    /**
+     * Whether a silent request names someone other than the signed-in
+     * person: by id_token_hint or the claims parameter's sub
+     * (AuthenticationRequest::isFor()), or by login_hint
+     * (loginHintNames()). Asked only where a code would otherwise go, once
+     * access, step-up and consent have passed, so nothing before says who
+     * the client's hints name: a client the person withdrew consent from or
+     * lost access to can't tell which of its former users is visiting, and
+     * one they never allowed can't test an address. OIDC Core 3.1.2.1 asks
+     * for an error, not which comes first. A request that asks is answered
+     * at once (__invoke()), where the person sees it.
+     */
+    private function hintsNameSomeoneElse(AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, Authenticatable $user, Client $client): bool
+    {
+        return $oidc->isSilent() && (! $oidc->isFor($user, $client, $this->subjects)
+            || ! $oidc->loginHintNames($user, $this->people, AuthCodeRepository::scopeNames($authRequest->getScopes())));
     }
 
     /**
