@@ -8,9 +8,11 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Keyring\Contracts\SessionRegistry;
 use Lanyard\Models\Client;
+use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\Signing\Tokens;
 use Lanyard\Subjects\Subjects;
 
@@ -167,6 +169,36 @@ class LogoutTest extends OidcTestCase
         $this->assertAuthenticatedAs($this->user);
     }
 
+    public function test_a_hint_from_a_client_already_signed_out_of_this_session_asks_while_its_logout_token_is_refused()
+    {
+        config(['queue.default' => 'sync']);
+        Http::swap(new HttpFactory); // without setUp's stubs
+        Http::fake(['a.test/*' => Http::response('no', 400), 'b.test/*' => Http::response('', 200)]);
+
+        $this->assertHintFromSignedOutClientAsks();
+        $this->assertSame('failed', DB::table('lanyard_event_deliveries')->value('status'));
+    }
+
+    public function test_a_hint_from_a_client_already_signed_out_of_this_session_asks_while_its_logout_token_is_pending()
+    {
+        Queue::fake();
+
+        $this->assertHintFromSignedOutClientAsks();
+        $this->assertSame('pending', DB::table('lanyard_event_deliveries')->value('status'));
+    }
+
+    public function test_an_expired_hint_for_this_session_still_signs_out()
+    {
+        // Checked with exp before the travel; RP-Initiated Logout 1.0 takes an expired hint all the same.
+        $exp = $this->verify($this->idTokens[$this->client->id])['exp'];
+        $this->travel(config('lanyard.id_token_ttl') + 60)->seconds();
+        $this->assertLessThan(now()->getTimestamp(), $exp);
+
+        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]]))->assertRedirect('/');
+
+        $this->assertGuest();
+    }
+
     public function test_a_hint_that_is_not_our_id_token_is_not_used_but_signing_out_is_still_offered()
     {
         $forged = substr($this->idTokens[$this->client->id], 0, -10).'AAAAAAAAAA';
@@ -248,6 +280,19 @@ class LogoutTest extends OidcTestCase
         foreach (Route::getRoutes() as $route) {
             $this->assertNotContains(PreventRequestForgery::class, $route->excludedMiddleware(), $route->uri());
         }
+    }
+
+    /** The IdP signs the person out of App A alone; App A's earlier ID token then only gets the question. */
+    private function assertHintFromSignedOutClientAsks(): void
+    {
+        app(SecurityEvents::class)->accessRemoved((string) $this->user->getAuthIdentifier(), $this->client);
+        $this->assertNotNull(DB::table('lanyard_session_clients')->where('client_id', $this->client->id)->value('security_event_id'));
+
+        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]]))
+            ->assertOk()->assertViewIs('oidc.logout');
+
+        $this->assertAuthenticatedAs($this->user);
+        $this->assertSame(0, DB::table('lanyard_sessions')->whereNotNull('ended_at')->count());
     }
 
     private function assertLoggedOutAtBothClients(): void

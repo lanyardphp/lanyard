@@ -112,7 +112,12 @@ final readonly class IdpSessions
             ->value('sid');
     }
 
-    /** Whether the client knows the IdP session of this host session by this sid. */
+    /**
+     * Whether the client is still signed in to the IdP session of this host
+     * session, under this sid. A sid the client was signed out of (its row
+     * names a security event, kept until the logout token is delivered or
+     * pruned) no longer counts, though the IdP session goes on.
+     */
     public function sidMatches(#[SensitiveParameter] string $handle, string $clientId, string $sid): bool
     {
         $sessions = $this->tables->name('sessions');
@@ -122,6 +127,7 @@ final readonly class IdpSessions
             ->join($sessions, "{$sessions}.id", '=', "{$sessionClients}.idp_session_id")
             ->where("{$sessions}.handle_hash", self::hashOf($handle))
             ->where(["{$sessionClients}.client_id" => $clientId, "{$sessionClients}.sid" => $sid])
+            ->whereNull("{$sessionClients}.security_event_id")
             ->exists();
     }
 
