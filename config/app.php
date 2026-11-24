@@ -74,7 +74,11 @@ return [
     |
     | A proxy in front of the app, like `tailscale serve` or a load balancer,
     | is only believed about the visitor's address and HTTPS when it's listed
-    | here: comma-separated addresses, or * for any.
+    | here: comma-separated addresses or CIDR ranges, every hop's. The proxy
+    | must replace any X-Forwarded-Host, -Proto and -Port the visitor sent.
+    | * trusts every hop, which lets the visitor choose their address behind
+    | a proxy that appends to X-Forwarded-For: the app refuses to start with
+    | it unless APP_ENV is local.
     |
     */
 
