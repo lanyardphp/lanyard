@@ -137,7 +137,7 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
      */
     private function stillAsAuthenticated(AccessTokenEntityInterface $accessTokenEntity): void
     {
-        $client = Client::query()->notRevoked()->whereKey($accessTokenEntity->getClient()->getIdentifier())->sharedLock()->first();
+        $client = Client::query()->sharedLocked($accessTokenEntity->getClient()->getIdentifier())->first();
         $scopes = AuthCodeRepository::scopeNames($accessTokenEntity->getScopes());
 
         if ($client === null

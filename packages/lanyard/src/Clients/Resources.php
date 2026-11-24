@@ -91,7 +91,7 @@ final readonly class Resources
         }
 
         $this->db->transaction(function () use ($client, $resources) {
-            Client::query()->whereKey($client->id)->lockForUpdate()->first();
+            Client::query()->lockedForUpdate($client->id)->get();
             $dropped = array_values(array_diff($this->of($client), $resources));
 
             $this->table()->where('client_id', $client->id)->delete();

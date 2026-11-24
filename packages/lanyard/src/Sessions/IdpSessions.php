@@ -54,7 +54,7 @@ final readonly class IdpSessions
      */
     public function of(HostSession $session): string
     {
-        $now = UtcDateTime::of($this->clock->now());
+        $now = UtcDateTime::now($this->clock);
 
         $this->db->table($this->tables->name('sessions'))->insertOrIgnore([
             'id' => Str::random(40),
@@ -138,7 +138,7 @@ final readonly class IdpSessions
         $this->db->table($this->tables->name('sessions'))->where('handle_hash', self::hashOf($fromHandle))->update([
             'handle_hash' => self::hashOf($toHandle),
             'encrypted_handle' => $this->secrets->encrypt(Secrets::SESSION_HANDLES, $toHandle),
-            'updated_at' => UtcDateTime::of($this->clock->now()),
+            'updated_at' => UtcDateTime::now($this->clock),
         ]);
     }
 
@@ -263,7 +263,7 @@ final readonly class IdpSessions
     /** False when something else ended it first. Its key goes, so a key is only ever on a live session. */
     private function markEnded(string $id): bool
     {
-        $now = UtcDateTime::of($this->clock->now());
+        $now = UtcDateTime::now($this->clock);
 
         return $this->db->table($this->tables->name('sessions'))->where('id', $id)->whereNull('ended_at')->update([
             'handle_hash' => null,

@@ -99,12 +99,8 @@ final readonly class MetadataDocuments
 
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
-                // curl stops reading past the limit, whether or not the size
-                // was announced (CappedAnswer, as SenderKeys: Guzzle refuses
-                // CURLOPT_MAXFILESIZE), and never inflates the answer, so a small
-                // compressed one can't grow past it either. Asked for as it is (identity), so a server
-                // that would compress sends it plain; one that compresses anyway
-                // sends what isn't JSON as sent, and is refused.
+                // Read at most MAX_BYTES as sent, never inflated (CappedAnswer). Asked for as it is (identity),
+                // so a server that would compress sends it plain; one that compresses anyway sends what isn't JSON as sent, and is refused.
                 ->withHeaders(['Accept-Encoding' => 'identity'])
                 ->withOptions($cap->options())
                 ->withOptions($connection->options())

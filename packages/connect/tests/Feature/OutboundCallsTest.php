@@ -165,9 +165,25 @@ class OutboundCallsTest extends TestCase
         $this->app?->detectEnvironment(fn () => 'production');
 
         $this->expectException(ProviderUnavailable::class);
-        $this->expectExceptionMessage("The identity provider's {$endpoint} isn't https.");
+        $this->expectExceptionMessage("The identity provider [default]'s {$endpoint} isn't https: http://idp.example/{$endpoint}.");
 
         app(OidcClients::class)->for()->endpoint($endpoint);
+    }
+
+    /** The message reaches the browser (the unavailable page), so the URL loses what could hold a credential. */
+    #[Test]
+    public function the_refusal_names_the_provider_and_the_url_without_its_user_info_query_or_fragment(): void
+    {
+        $idp = new FakeIdp('other', 'https://other.example');
+        $idp->metadata['token_endpoint'] = 'http://client:s3cret@other.example:8080/token?key=k3y#f4agment';
+        $this->app?->detectEnvironment(fn () => 'production');
+
+        try {
+            app(OidcClients::class)->for('other')->endpoint('token_endpoint');
+            $this->fail('An http token_endpoint was taken.');
+        } catch (ProviderUnavailable $exception) {
+            $this->assertSame("The identity provider [other]'s token_endpoint isn't https: http://other.example:8080/token.", $exception->getMessage());
+        }
     }
 
     #[Test]
@@ -205,7 +221,7 @@ class OutboundCallsTest extends TestCase
         $this->app?->detectEnvironment(fn () => 'production');
 
         $this->expectException(ProviderUnavailable::class);
-        $this->expectExceptionMessage('The SSF configuration\'s jwks_uri isn\'t https.');
+        $this->expectExceptionMessage("The identity provider [default]'s jwks_uri in its SSF configuration isn't https: http://idp.example/jwks.");
 
         app(OidcClients::class)->for()->ssfConfiguration();
     }

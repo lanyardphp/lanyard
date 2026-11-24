@@ -54,7 +54,7 @@ class Clients
      */
     public function find(string $id): ?Client
     {
-        return $this->resolve($id, null);
+        return $this->resolve($id, withinLimit: fn () => true);
     }
 
     /**
@@ -65,15 +65,18 @@ class Clients
      */
     public function findFor(Request $request, string $id): ?Client
     {
-        return $this->resolve($id, $request);
+        return $this->resolve($id, withinLimit: fn () => $this->fetches->take($request->ip()));
     }
 
-    private function resolve(string $id, ?Request $counted): ?Client
+    /**
+     * @param  callable(): bool  $withinLimit  asked just before a metadata document would be fetched: whether the fetch is within the caller's limit, counting it (findFor()), or always (find())
+     */
+    private function resolve(string $id, callable $withinLimit): ?Client
     {
         $client = Client::query()->whereKey($id)->first();
 
         if ($client === null || $client->metadata_document) {
-            return $this->fromMetadataDocument($id, $client, $counted);
+            return $this->fromMetadataDocument($id, $client, $withinLimit);
         }
 
         return $client->revoked ? null : $client;
@@ -141,15 +144,24 @@ class Clients
      */
     public function register(ClientRegistration $registration): Client
     {
+        return $this->registerWithOutcome($registration)->client;
+    }
+
+    /**
+     * register(), saying as well whether the client's stream was removed
+     * (narrowClientCredentials()), for an operator to be told.
+     *
+     * @throws ValidationException
+     */
+    public function registerWithOutcome(ClientRegistration $registration): RegistrationOutcome
+    {
         $this->registrations->check($registration);
 
         return $this->db->transaction(function () use ($registration) {
             // Locked before anything is read, as a removal locks its client
-            // (Removals::lockFirst()), since closing the client signs out
-            // whoever loses access.
-            Client::query()->whereIn('id', [$registration->id])->lockForUpdate()->get();
-
-            return $this->store($registration);
+            // (Client's lockedForUpdate()), since closing the client signs
+            // out whoever loses access.
+            return $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first());
         });
     }
 
@@ -159,24 +171,19 @@ class Clients
      * document's, which MetadataDocuments checked (fromMetadataDocument()),
      * with the columns only such a client has.
      *
+     * @param  Client|null  $locked  the client's row as the caller locked it for update (Client's lockedForUpdate()), or null for a new client. Locked, so a client credentials token being minted or a stream being made under the registration as it was (which read it with a shared lock: AccessTokenRepository, Streams::create()) either commits first, and is revoked or removed below, or waits and finds the registration changed.
      * @param  array<string, mixed>  $document  a metadata document client's own columns
      *
      * @throws ValidationException
      */
-    private function store(ClientRegistration $registration, array $document = []): Client
+    private function store(ClientRegistration $registration, ?Client $locked, array $document = []): RegistrationOutcome
     {
-        // Locked, so a client credentials token being minted or a stream
-        // being made under the registration as it was (which read it with a
-        // shared lock: AccessTokenRepository, Streams::create()) either
-        // commits first, and is revoked or removed below, or waits and finds
-        // the registration changed.
-        $client = Client::query()->lockForUpdate()->find($registration->id) ?? (new Client)->forceFill(['id' => $registration->id]);
+        $client = $locked ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
-        [$secretBefore, $scopesBefore, $clientCredentialsBefore] = [$client->secret, $registered ? $client->scopes : [], $registered && $client->handlesGrant('client_credentials')];
+        $before = clone $client;
         // One instant for both sides, so a previous secret whose window closes
         // in between doesn't count as stopped by the registration.
         $now = $this->clock->now();
-        $workingBefore = $client->workingSecrets($now);
 
         if ($registered && $client->sector !== $registration->sector && $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->exists()) {
             throw ValidationException::withMessages(['sector' => 'The sector can\'t change once someone has signed in to the client.']);
@@ -197,20 +204,22 @@ class Clients
             ...$document,
         ])->save();
 
+        $streamRemoved = false;
+
         if ($registered) {
-            $secretStopped = array_diff($workingBefore, $client->workingSecrets($now)) !== [];
-            $this->narrowClientCredentials($client, $secretStopped, $scopesBefore, $clientCredentialsBefore);
+            $secretStopped = array_diff($before->workingSecrets($now), $client->workingSecrets($now)) !== [];
+            $streamRemoved = $this->narrowClientCredentials($client, $before, $secretStopped);
             $this->changeSettings($client, $registration);
         }
 
         if ($registration->resources !== null) {
             $this->resources->set($client, $registration->resources);
-        } elseif ($secretBefore !== null && ! $client->confidential()) {
+        } elseif ($before->secret !== null && ! $client->confidential()) {
             // A public client owns none (Resources::set()), so one that was confidential gives up its own.
             $this->resources->set($client, []);
         }
 
-        return $client;
+        return new RegistrationOutcome($client, $streamRemoved);
     }
 
     /**
@@ -340,11 +349,13 @@ class Clients
      * (grantRefreshTokens(), so dropping it revokes them; no operator sets
      * either). Null while the feature is off or its host isn't allowed, once it
      * is revoked, when the fetch fails, which the next call tries again, and
-     * when the request it's counted against is over its limit (findFor()). An
-     * ID that matches a stored one only without regard to case (MySQL's
-     * collation) isn't that client.
+     * when the fetch isn't within the caller's limit (the address findFor()
+     * counts it against is over). An ID that matches a stored one only
+     * without regard to case (MySQL's collation) isn't that client.
+     *
+     * @param  callable(): bool  $withinLimit  see resolve()
      */
-    private function fromMetadataDocument(string $id, ?Client $stored, ?Request $counted): ?Client
+    private function fromMetadataDocument(string $id, ?Client $stored, callable $withinLimit): ?Client
     {
         if (! $this->mayFetch($id, $stored)) {
             return null;
@@ -354,7 +365,7 @@ class Clients
             return $stored;
         }
 
-        if ($counted !== null && ! $this->fetches->take($counted)) {
+        if (! $withinLimit()) {
             return null;
         }
 
@@ -386,12 +397,12 @@ class Clients
 
         try {
             return $this->db->transaction(function () use ($registration, $document) {
-                $client = $this->store($registration, [
+                $client = $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first(), [
                     'metadata_document' => true,
                     'metadata_document_fetched_at' => $document['metadata_document_fetched_at'],
                     'metadata_document_expires_at' => $document['metadata_document_expires_at'],
                     'first_party' => false,
-                ]);
+                ])->client;
                 $this->grantRefreshTokens($client, in_array('refresh_token', $document['grant_types'], true));
 
                 return $client;
@@ -478,15 +489,15 @@ class Clients
      * nor a stream records which secret it was made with, so a stopped
      * secret takes them all.
      *
+     * @param  Client  $before  the client as it was registered before (a clone)
      * @param  bool  $secretStopped  whether a secret it accepted before no longer works
-     * @param  list<string>  $scopesBefore  the scopes it was registered with before
-     * @param  bool  $clientCredentialsBefore  whether it had the grant before
+     * @return bool whether its stream was removed
      */
-    private function narrowClientCredentials(Client $client, bool $secretStopped, array $scopesBefore, bool $clientCredentialsBefore): void
+    private function narrowClientCredentials(Client $client, Client $before, bool $secretStopped): bool
     {
         $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
 
-        if ($secretStopped || ($clientCredentialsBefore && ! $client->handlesGrant('client_credentials')) || array_diff($scopesBefore, $client->scopes) !== []) {
+        if ($secretStopped || ($before->handlesGrant('client_credentials') && ! $client->handlesGrant('client_credentials')) || array_diff($before->scopes, $client->scopes) !== []) {
             $this->revocations->clientTokensAt($client);
         }
 
@@ -497,7 +508,11 @@ class Clients
 
         if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
             $this->streams->remove($client);
+
+            return true;
         }
+
+        return false;
     }
 
     /**
@@ -507,7 +522,7 @@ class Clients
      */
     public function forgetExpiredPreviousSecrets(): int
     {
-        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::of($this->clock->now()))
+        return Client::query()->where('previous_secret_expires_at', '<=', UtcDateTime::now($this->clock))
             ->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
     }
 

@@ -537,6 +537,29 @@ final class StreamsTest extends TestCase
         $this->assertNull(app(Streams::class)->of($app));
     }
 
+    public function test_a_registration_says_whether_it_removed_the_stream(): void
+    {
+        $app = $this->registerReceiver('app');
+        $this->create($app, [])->assertCreated();
+        $again = fn (string $secret) => app(Clients::class)->registerWithOutcome(app(ClientRegistrations::class)->make(
+            name: 'app',
+            redirectUris: $app->redirect_uris,
+            scopes: ['openid', 'ssf.read', 'ssf.manage'],
+            clientCredentials: true,
+            id: $app->id,
+            secret: $this->secretOf($secret),
+        ));
+
+        $this->assertFalse($again('app')->streamRemoved, 'The same secret keeps it.');
+
+        $rotated = $again('rotated');
+        $this->assertTrue($rotated->streamRemoved);
+        $this->assertSame($app->id, $rotated->client->id);
+        $this->assertNull(app(Streams::class)->of($app));
+
+        $this->assertFalse($again('rotated-again')->streamRemoved, 'There was none left to remove.');
+    }
+
     public function test_lanyard_client_prints_the_name_of_a_client_whose_stream_it_removed_as_data(): void
     {
         $app = $this->registerReceiver('app');

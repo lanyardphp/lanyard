@@ -106,17 +106,8 @@ class OidcClient
     /** An endpoint the discovery document names: https outside local and testing, as the issuer is. */
     public function endpoint(string $name): string
     {
-        $url = $this->discovery()[$name] ?? null;
-
-        if (! is_string($url) || $url === '') {
-            throw new ProviderUnavailable("The identity provider has no {$name}.");
-        }
-
-        if (! $this->https->allows($url)) {
-            throw new ProviderUnavailable("The identity provider's {$name} isn't https.");
-        }
-
-        return $url;
+        return $this->httpsUrl($this->discovery()[$name] ?? null, $name)
+            ?? throw new ProviderUnavailable("The identity provider has no {$name}.");
     }
 
     /**
@@ -130,17 +121,48 @@ class OidcClient
     {
         $url = $this->discovery()['end_session_endpoint'] ?? null;
 
+        try {
+            return $this->httpsUrl($url, 'end_session_endpoint');
+        } catch (ProviderUnavailable $exception) {
+            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name, 'reason' => $exception->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * A URL a provider's document names as $what: null when it names none
+     * (anything but a non-empty string), and ProviderUnavailable, naming
+     * the provider and the URL, when it isn't https outside local and
+     * testing.
+     */
+    private function httpsUrl(mixed $url, string $what): ?string
+    {
         if (! is_string($url) || $url === '') {
             return null;
         }
 
         if (! $this->https->allows($url)) {
-            $this->log->warning('The identity provider\'s end_session_endpoint isn\'t https, so it isn\'t told of the sign out.', ['provider' => $this->provider->name]);
-
-            return null;
+            throw new ProviderUnavailable("The identity provider [{$this->provider->name}]'s {$what} isn't https: ".self::shown($url).'.');
         }
 
         return $url;
+    }
+
+    /**
+     * A URL as an error message shows it, to the browser too: its scheme,
+     * host, port and path, without the user info, query or fragment, which
+     * could hold a credential.
+     */
+    private static function shown(string $url): string
+    {
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return '(not a URL)';
+        }
+
+        return (isset($parts['scheme']) ? $parts['scheme'].'://' : '//').$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '');
     }
 
     /**
@@ -172,12 +194,8 @@ class OidcClient
             throw new ProviderUnavailable('The SSF configuration names a different issuer.');
         }
 
-        if (! is_string($document['jwks_uri'] ?? null) || $document['jwks_uri'] === '') {
+        if ($this->httpsUrl($document['jwks_uri'] ?? null, 'jwks_uri in its SSF configuration') === null) {
             throw new ProviderUnavailable('The SSF configuration has no jwks_uri.');
-        }
-
-        if (! $this->https->allows($document['jwks_uri'])) {
-            throw new ProviderUnavailable('The SSF configuration\'s jwks_uri isn\'t https.');
         }
 
         $cache->put($this->cacheKey('ssf-configuration'), $document, $this->provider->cacheTtl);

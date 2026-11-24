@@ -334,7 +334,7 @@ final readonly class SecurityEvents
      */
     private function event(string $id, string $type, string $targetType, array $target): array
     {
-        $now = UtcDateTime::of($this->clock->now());
+        $now = UtcDateTime::now($this->clock);
 
         return ['id' => $id, 'type' => $type, 'target_type' => $targetType, ...$target, 'txn' => (string) Str::uuid(), 'occurred_at' => $now, 'created_at' => $now];
     }

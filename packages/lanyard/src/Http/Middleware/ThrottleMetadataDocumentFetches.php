@@ -40,7 +40,7 @@ final readonly class ThrottleMetadataDocumentFetches
         $named = array_filter(array_unique([$request->query('client_id'), $request->input('client_id')], SORT_REGULAR), is_string(...));
         $fetches = array_filter($named, $this->clients->fetchesOnFind(...));
 
-        if ($fetches === [] || ($seconds = $this->fetches->exhausted($request)) === null) {
+        if ($fetches === [] || ($seconds = $this->fetches->exhausted($request->ip())) === null) {
             return $next($request);
         }
 

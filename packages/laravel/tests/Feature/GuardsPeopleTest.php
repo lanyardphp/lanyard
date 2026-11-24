@@ -2,9 +2,11 @@
 
 namespace Lanyard\Laravel\Tests\Feature;
 
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Lanyard\Laravel\LaravelSessions;
 use Lanyard\Laravel\Proof;
@@ -16,7 +18,9 @@ use Lanyard\Laravel\Tests\Fixtures\StaffUser;
 use Lanyard\Laravel\Tests\Fixtures\User;
 use Lanyard\Laravel\Tests\SignsIn;
 use Lanyard\Laravel\Tests\TestCase;
+use Mockery;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use RuntimeException;
 
 /**
  * Who the guard's people are (LaravelSessions::isGuards()): for an Eloquent
@@ -52,6 +56,12 @@ final class GuardsPeopleTest extends TestCase
         $app['config']->set('auth.providers.users', ['driver' => 'plain']);
     }
 
+    /** @param  Application  $app */
+    protected function onTheNullCacheStore($app): void
+    {
+        $app['config']->set('cache.default', 'null');
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -79,6 +89,55 @@ final class GuardsPeopleTest extends TestCase
 
         $this->assertFalse(app(LaravelSessions::class)->isGuards($staff));
         $this->assertNull($this->hostSession()->proofs);
+    }
+
+    /** Dropped, but not without a word: one warning a day per user class, however many sign ins it happens at. */
+    public function test_a_dropped_proof_is_logged_once(): void
+    {
+        $log = Log::spy();
+        $ada = User::fixture('Ada');
+        $staff = StaffUser::query()->forceCreate(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->signIn($ada);
+
+        app(Proofs::class)->record($staff, Proof::oneTimeCode());
+        app(Proofs::class)->recordInsteadOfPassword($staff, Proof::oneTimeCode());
+        app(Proofs::class)->passwordChecked($staff);
+        app(Proofs::class)->record($ada, Proof::oneTimeCode());
+
+        $log->shouldHaveReceived('warning')->once()->with(Mockery::on(fn (string $message) => str_starts_with($message, 'Lanyard dropped a proof (otp) for a '.StaffUser::class.": it isn't one of lanyard.guard's people")));
+
+        $this->travel(1)->days();
+        app(Proofs::class)->passwordChecked($staff);
+
+        $log->shouldHaveReceived('warning')->twice();
+    }
+
+    /** A cache that fails costs the once-a-day, never the sign in. */
+    public function test_a_dropped_proof_is_logged_when_the_cache_fails(): void
+    {
+        $log = Log::spy();
+        $staff = StaffUser::query()->forceCreate(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->signIn(User::fixture('Ada'));
+        $this->app->instance(Cache::class, Mockery::mock(Cache::class)->shouldReceive('add')->andThrow(new RuntimeException('The cache is down.'))->getMock());
+
+        app(Proofs::class)->record($staff, Proof::oneTimeCode());
+        app(Proofs::class)->passwordChecked($staff);
+
+        $log->shouldHaveReceived('warning')->twice()->with(Mockery::on(fn (string $message) => str_starts_with($message, 'Lanyard dropped ')));
+    }
+
+    /** The null store keeps nothing, so add() says no every time: each drop is logged rather than none. */
+    #[DefineEnvironment('onTheNullCacheStore')]
+    public function test_a_dropped_proof_is_logged_on_the_null_cache_store(): void
+    {
+        $log = Log::spy();
+        $staff = StaffUser::query()->forceCreate(['email' => 'one@staff.test', 'password' => 'staff-password']);
+        $this->signIn(User::fixture('Ada'));
+
+        app(Proofs::class)->record($staff, Proof::oneTimeCode());
+        app(Proofs::class)->passwordChecked($staff);
+
+        $log->shouldHaveReceived('warning')->twice()->with(Mockery::on(fn (string $message) => str_starts_with($message, 'Lanyard dropped ')));
     }
 
     public function test_a_user_subclass_identified_by_another_attribute_is_someone_else(): void

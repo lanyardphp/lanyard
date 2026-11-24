@@ -16,9 +16,6 @@ use Lanyard\Access\ClaimGroups;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
-use Lanyard\Models\Client;
-use Lanyard\Models\Stream;
-use Lanyard\SecurityEvents\Streams;
 
 #[Signature('lanyard:client
     {name : The app\'s name, as people see it (invite emails, connected apps)}
@@ -55,7 +52,7 @@ final class ClientCommand extends Command
     /** The registration's options, by the API's word for each, for ReportsRefusals. */
     private const array REGISTRATION_OPTIONS = ['public' => '--public', 'secret' => '--secret', 'backchannel_logout_uri' => '--backchannel-logout-uri', 'client_credentials' => '--client-credentials', 'pkce_optional' => '--pkce-optional', 'keep_previous_secret_for' => '--keep-previous-secret-for'];
 
-    public function handle(Clients $clients, ClientRegistrations $registrations, Assignments $assignments, AccessRequests $requests, Access $access, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db, Streams $streams): int
+    public function handle(Clients $clients, ClientRegistrations $registrations, Assignments $assignments, AccessRequests $requests, Access $access, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db): int
     {
         try {
             $registration = $registrations->make(
@@ -75,12 +72,10 @@ final class ClientCommand extends Command
             );
 
             // One transaction, so a refused setting leaves no client behind.
-            [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups, $streams) {
-                // Locked, client first, as register() reads them: a plain read here would fix MySQL's snapshot before its lock.
-                Client::query()->whereKey($registration->id)->lockForUpdate()->first();
-                $hadStream = Stream::query()->where('client_id', $registration->id)->lockForUpdate()->first(['id']) !== null;
-                $client = $clients->register($registration);
-                $streamGone = $hadStream && $streams->of($client) === null;
+            [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups) {
+                // First, so register() locks the client before anything is read.
+                $registered = $clients->registerWithOutcome($registration);
+                $client = $registered->client;
                 $this->applyRequestable($requests, $client);
                 $this->applyMinimumAcr($clients, $client);
                 $this->applyClaims($clients, $client);
@@ -89,7 +84,7 @@ final class ClientCommand extends Command
                 $this->applyRefreshTokens($clients, $client);
                 $this->applyFirstParty($clients, $client);
 
-                return [$client, $this->applyAccess($assignments, $client), $streamGone];
+                return [$client, $this->applyAccess($assignments, $client), $registered->streamRemoved];
             });
         } catch (ValidationException $refusal) {
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::REGISTRATION_OPTIONS]);

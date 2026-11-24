@@ -3,9 +3,12 @@
 namespace Lanyard\Laravel;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Session\SessionManager;
 use Lanyard\Laravel\Assurance\Verification;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * What the person proved in this browser beyond the password a sign in
@@ -14,10 +17,12 @@ use Psr\Clock\ClockInterface;
  * clock. A proof lands only on this browser's live session of the person
  * it names, and only while that person is the guard's user, given as the
  * guard's provider loads them now (LaravelSessions::isGuards()): any other
- * user is dropped without a word, so one of another guard's provider
- * (Fortify or laravel/passkeys on a guard of their own), whose ID may be
- * one of the guard's people's too, proves nothing. Nothing a request sends
- * records one.
+ * user is dropped, so one of another guard's provider (Fortify or
+ * laravel/passkeys on a guard of their own), whose ID may be one of the
+ * guard's people's too, proves nothing. A dropped one is logged as a warning
+ * once a day per user class (through the cache), since a host that wired a
+ * factor to the wrong guard would otherwise only see sign ins at too low a
+ * level. Nothing a request sends records one.
  */
 final readonly class Proofs
 {
@@ -27,10 +32,15 @@ final readonly class Proofs
     /** Where the browser's Laravel session keeps when a password was checked for a sign in that comes in a later request. */
     private const string PASSWORD_CHECKED = 'lanyard_laravel_password_checked';
 
+    /** The cache key, with the user's class, that says a dropped proof was logged already. */
+    private const string DROPPED_LOGGED = 'lanyard-laravel:proofs-dropped:';
+
     public function __construct(
         private LaravelSessions $sessions,
         private SessionManager $session,
         private ClockInterface $clock,
+        private Cache $cache,
+        private LoggerInterface $log,
     ) {}
 
     /**
@@ -43,7 +53,7 @@ final readonly class Proofs
      * without one. Pass the person as the guard's provider loads them now:
      * any other user (another model, connection or table; for a provider
      * that isn't Eloquent, a record that differs from what it loads) is
-     * dropped without a word.
+     * dropped, with a warning in the log once a day per user class.
      */
     public function record(Authenticatable $user, Proof $proof): void
     {
@@ -70,6 +80,8 @@ final readonly class Proofs
     public function passwordChecked(Authenticatable $user): void
     {
         if (! $this->sessions->isGuards($user)) {
+            $this->dropped($user, 'a checked password');
+
             return;
         }
 
@@ -123,6 +135,8 @@ final readonly class Proofs
         }
 
         if (! $this->sessions->isGuards($user)) {
+            $this->dropped($user, "a proof ({$proof->method})");
+
             return;
         }
 
@@ -138,5 +152,29 @@ final readonly class Proofs
             'verification' => $verification->toArray(),
             'instead_of_password' => $insteadOfPassword,
         ]]);
+    }
+
+    /**
+     * Warns that a proof for someone who isn't one of the guard's people was
+     * dropped: once a day per user class, since it happens at every sign in
+     * of theirs. Not their ID, which says nothing the class doesn't. The
+     * once-a-day is only as good as the default cache store: on the array
+     * store it lasts one PHP process, so under PHP-FPM every drop is logged
+     * (a queue worker or Octane process, once a day per process), and on the
+     * null store, which keeps nothing, every drop is logged too. A cache
+     * that fails never fails the sign in: the warning is logged anyway.
+     */
+    private function dropped(Authenticatable $user, string $what): void
+    {
+        try {
+            // A store that keeps nothing (null) says no to add() and has() alike.
+            if (! $this->cache->add($key = self::DROPPED_LOGGED.$user::class, true, 86400) && $this->cache->has($key)) {
+                return;
+            }
+        } catch (Throwable) {
+            // Logged each time then, rather than never.
+        }
+
+        $this->log->warning('Lanyard dropped '.$what.' for a '.$user::class.": it isn't one of lanyard.guard's people as the guard's user provider loads them (LaravelSessions::isGuards()), so it counts for no sign in. A factor or passkey wired to another guard's users (Fortify's or laravel/passkeys' guard) proves nothing for Lanyard's; record proofs for the guard's own users. Logged once a day per user class.");
     }
 }

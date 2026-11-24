@@ -118,9 +118,9 @@ final readonly class Groups
 
     /**
      * The change, in a transaction that locks the clients the group is
-     * assigned to before it reads anything (Removals::lockFirst()), then the
-     * group, which an assignment of the group waits for (Assignments), given
-     * those clients read again under the locks. They're found before the
+     * assigned to before it reads anything (Client's lockedForUpdate()),
+     * then the group, which an assignment of the group waits for
+     * (Assignments), given those clients read again under the locks. They're found before the
      * transaction; when another was assigned to the group in between, the
      * transaction begins again with it, up to three times in all, and after
      * that a client it still missed is locked only when its sign outs are
@@ -134,11 +134,13 @@ final readonly class Groups
     public function withClientsLocked(Group $group, Closure $change): mixed
     {
         $clients = $this->clientsOf($group);
+        $attempt = 0;
 
-        for ($attempt = 1; ; $attempt++) {
-            $missed = null;
-            $result = $this->db->transaction(function () use ($group, $change, $clients, $attempt, &$missed) {
-                $this->removals->lockFirst(...$clients);
+        do {
+            $attempt++;
+            // The clients it missed, to begin again with, or none and what the change returned.
+            [$missed, $result] = $this->db->transaction(function () use ($group, $change, $clients, $attempt): array {
+                Client::query()->lockedForUpdate($clients->map(fn (Client $client) => $client->id)->all())->get();
                 // Then the group, after its clients, the order an assignment
                 // of it takes the two (Assignments): none can commit after
                 // the read below until this does.
@@ -146,20 +148,15 @@ final readonly class Groups
                 $locked = $this->clientsOf($group);
 
                 if ($attempt < self::LOCKING_ATTEMPTS && array_diff($locked->modelKeys(), $clients->modelKeys()) !== []) {
-                    $missed = $locked;
-
-                    return null;
+                    return [$locked, null];
                 }
 
-                return $change($locked);
+                return [null, $change($locked)];
             });
+            $clients = $missed ?? $clients;
+        } while ($missed !== null);
 
-            if ($missed === null) {
-                return $result;
-            }
-
-            $clients = $missed;
-        }
+        return $result;
     }
 
     /**

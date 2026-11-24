@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Models\Client;
 use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 
@@ -55,7 +56,7 @@ final readonly class ExpiredAccess
     private function endAssignment(ClientAssignment $assignment, DateTimeInterface $now): void
     {
         $this->db->transaction(function () use ($assignment, $now) {
-            $this->removals->lockFirst($assignment->client);
+            Client::query()->lockedForUpdate($assignment->client->id)->get();
 
             if (! $this->claim($assignment, $now)) {
                 return;

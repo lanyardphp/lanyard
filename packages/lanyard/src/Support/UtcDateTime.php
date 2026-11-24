@@ -8,6 +8,7 @@ use DateTimeZone;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Psr\Clock\ClockInterface;
 
 /**
  * A time that's compared with the clock's now, stored in UTC: the expiries
@@ -20,9 +21,9 @@ use Illuminate\Support\Carbon;
  * reads as coming again. UTC never repeats an hour.
  *
  * As a cast it writes a time in UTC and reads it back, as the datetime cast
- * does, in the app's zone. A query that compares such a column binds of()
- * the clock's now; an update or upsert, which skips the cast, writes of()
- * the time.
+ * does, in the app's zone. A query that compares such a column binds now();
+ * an update or upsert, which skips the cast, writes of() the time. parse()
+ * reads back a time the query builder returned as it was stored.
  *
  * @implements CastsAttributes<Carbon, DateTimeInterface|string>
  */
@@ -32,6 +33,18 @@ final class UtcDateTime implements CastsAttributes
     public static function of(DateTimeInterface $at): DateTimeImmutable
     {
         return DateTimeImmutable::createFromInterface($at)->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /** The clock's now in UTC. */
+    public static function now(ClockInterface $clock): DateTimeImmutable
+    {
+        return self::of($clock->now());
+    }
+
+    /** A time as the database returned it, without a zone: it was written in UTC. */
+    public static function parse(string $stored): DateTimeImmutable
+    {
+        return new DateTimeImmutable($stored, new DateTimeZone('UTC'));
     }
 
     /** @param  array<string, mixed>  $attributes */

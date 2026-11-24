@@ -66,7 +66,7 @@ final class IdTokenResponse extends BearerTokenResponse
     }
 
     /**
-     * @param  array{nonce: string|null, acr: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}  $context
+     * @param  array{nonce: string|null, acr: string, level: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}  $context
      * @return array{id_token?: string}
      */
     private function redeem(string $codeId, AccessTokenEntityInterface $accessToken, array $context): array
@@ -76,7 +76,7 @@ final class IdTokenResponse extends BearerTokenResponse
         }
 
         // Without openid nobody signs in to the client: no grant, no sid.
-        $this->redemptions->redeem($codeId, $accessToken, $context['session'], signIn: fn () => null);
+        $this->redemptions->redeem($codeId, $accessToken, $context, signIn: fn () => null);
 
         return [];
     }

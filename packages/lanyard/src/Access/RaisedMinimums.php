@@ -39,9 +39,10 @@ use stdClass;
  * see the tokens a refresh stores after the update began, and they stay
  * live. One transaction for each client, inside the caller's if it has one,
  * where the logout tokens go once it commits; a caller whose transaction
- * reads anything first locks the client before that (Removals::lockFirst(),
- * lanyard:client-settings). A group's minimum is applied after it commits
- * (lanyard:group), so each client is locked only for its own sign outs.
+ * reads anything first locks the client before that (Client's
+ * lockedForUpdate(), lanyard:client-settings). A group's minimum is applied
+ * after it commits (lanyard:group), so each client is locked only for its
+ * own sign outs.
  */
 final readonly class RaisedMinimums
 {
@@ -111,7 +112,7 @@ final readonly class RaisedMinimums
 
         foreach ($clients as $client) {
             $this->db->transaction(function () use ($client, $among, &$signedOut) {
-                Client::query()->whereKey($client->id)->lockForUpdate()->first();
+                Client::query()->lockedForUpdate($client->id)->get();
                 $signedIn = $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')->union($this->revocations->holdersAt($client));
 
                 $among($this->db->query()->fromSub($signedIn, 'signed_in'))->chunkById(self::CHUNK, function (Collection $chunk) use ($client, &$signedOut) {

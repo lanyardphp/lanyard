@@ -40,10 +40,8 @@ class SignInController
     /** Send the browser to the provider to sign in. */
     public function redirect(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        $oidc = $clients->for($provider);
-
-        return $this->redirector->away($oidc->beginSignIn(
-            $clients->callbackUrl($oidc),
+        return $this->redirector->away($clients->beginSignIn(
+            $provider,
             intended: $this->safeIntended($request->session()->pull('url.intended')),
         ));
     }
@@ -57,10 +55,8 @@ class SignInController
      */
     public function link(Request $request, OidcClients $clients, ?string $provider = null): RedirectResponse
     {
-        $oidc = $clients->for($provider);
-
-        return $this->redirector->away($oidc->beginSignIn(
-            $clients->callbackUrl($oidc),
+        return $this->redirector->away($clients->beginSignIn(
+            $provider,
             intended: $this->safeIntended($this->urls->previous()),
             linkTo: (string) $request->user()?->getAuthIdentifier(),
         ));
@@ -102,10 +98,8 @@ class SignInController
             return $this->redirector->back()->withInput(['email' => $email]);
         }
 
-        $oidc = $clients->for($provider);
-
-        return $this->redirector->away($oidc->beginSignIn(
-            $clients->callbackUrl($oidc),
+        return $this->redirector->away($clients->beginSignIn(
+            $provider,
             ['login_hint' => $email],
             intended: $this->safeIntended($request->session()->pull('url.intended')),
             domain: SsoDomains::domainOf($email),
@@ -134,10 +128,8 @@ class SignInController
 
         $loginHint = $this->text($request, 'login_hint');
 
-        $oidc = $clients->for($provider);
-
-        return $this->redirector->away($oidc->beginSignIn(
-            $clients->callbackUrl($oidc),
+        return $this->redirector->away($clients->beginSignIn(
+            $provider,
             $loginHint === '' ? [] : ['login_hint' => $loginHint],
             intended: $target,
         ));

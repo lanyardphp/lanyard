@@ -2,7 +2,6 @@
 
 namespace Lanyard\SecurityEvents;
 
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -10,11 +9,12 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\ClientRegistrations;
+use Lanyard\Exceptions\MayNoLongerManageStream;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
+use Lanyard\OAuth\LiveToken;
 use Lanyard\Security\Secrets;
-use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -69,7 +69,7 @@ final readonly class Streams
      * @param  list<string>  $eventsRequested
      *
      * @throws ValidationException
-     * @throws AuthenticationException when the token no longer lets the client manage a stream
+     * @throws MayNoLongerManageStream when the token no longer lets the client manage a stream
      */
     public function create(Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $eventsRequested, ?AccessToken $madeWith = null): ?Stream
     {
@@ -150,16 +150,16 @@ final readonly class Streams
      * token live, the client confidential with client_credentials and
      * ssf.manage.
      *
-     * @throws AuthenticationException and the stream isn't kept
+     * @throws MayNoLongerManageStream and the stream isn't kept
      */
     private function stillManagedWith(AccessToken $token): void
     {
-        $client = Client::query()->notRevoked()->whereKey($token->client_id)->sharedLock()->first();
+        $client = Client::query()->sharedLocked($token->client_id)->first();
         // Locked, so a revocation that committed while this waited on the client is seen, whatever snapshot the transaction began with.
-        $live = AccessToken::query()->whereKey($token->id)->where('revoked', false)->where('expires_at', '>', UtcDateTime::of($this->clock->now()))->sharedLock()->first(['id']) !== null;
+        $live = AccessToken::query()->whereKey($token->id)->tap(new LiveToken($this->clock->now()))->sharedLock()->first(['id']) !== null;
 
         if (! $live || $client === null || ! $client->confidential() || ! $client->handlesGrant('client_credentials') || ! $client->hasScope('ssf.manage')) {
-            throw new AuthenticationException('The token no longer lets the client manage a stream.');
+            throw new MayNoLongerManageStream;
         }
     }
 

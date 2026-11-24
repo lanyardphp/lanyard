@@ -22,7 +22,7 @@ use stdClass;
  * client alone: SecurityEvents::accessRemoved(), once per person. Called
  * inside the change's transaction, so the logout tokens go once it commits,
  * and not at all if it rolls back; the change locks the clients first
- * (lockFirst()), before anything it reads.
+ * (Client's lockedForUpdate()), before anything it reads.
  *
  * A path counts whether or not it had expired, until the sweep ended it
  * (ExpiredAccess): until then nothing signed its people out, and with the
@@ -73,22 +73,6 @@ final readonly class Removals
     }
 
     /**
-     * Lock the clients for update, in ID order, as the first statement of a
-     * removal's transaction: before it reads the assignment, the membership
-     * or the clients it changes. signOutWhoLost() locks its client again,
-     * but by then a plain read would already have fixed the snapshot it
-     * reads who lost access from on MySQL's repeatable read, and a first
-     * sign in that committed in between would be missed: no tokens revoked,
-     * no logout token owed.
-     */
-    public function lockFirst(Client ...$clients): void
-    {
-        if ($clients !== []) {
-            Client::query()->whereIn('id', array_map(fn (Client $client) => $client->id, $clients))->orderBy('id')->lockForUpdate()->get();
-        }
-    }
-
-    /**
      * A thousand people at a time, as IdpSessions::everyoneSignedOut() ends
      * sessions, so a large group doesn't come back in one result.
      *
@@ -100,10 +84,11 @@ final readonly class Removals
         // Locked, so a code being redeemed or a token refreshed for the
         // client or its resource waits for this change, or this waits for it
         // (Redemptions, Refreshes) and finds its token and sid among the
-        // rest. Every caller has locked it first of all (lockFirst()), so
-        // this takes nothing new; it keeps a caller that didn't safe on
-        // PostgreSQL at least.
-        Client::query()->whereKey($client->id)->lockForUpdate()->first();
+        // rest. Every caller has locked it first of all (Client's
+        // lockedForUpdate()), so this takes nothing new; it keeps a caller
+        // that didn't safe on PostgreSQL at least: a plain read before it
+        // would already have fixed MySQL's snapshot.
+        Client::query()->lockedForUpdate($client->id)->get();
         $signedIn = fn () => $this->db->query()->fromSub($this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')
             ->union($this->revocations->holdersAt($client)), 'signed_in');
         $signedOut = [];

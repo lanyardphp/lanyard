@@ -38,7 +38,7 @@ final readonly class IdTokens
     ) {}
 
     /**
-     * @param  array{nonce: string|null, acr: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}  $context  the code's (AuthCodes::context())
+     * @param  array{nonce: string|null, acr: string, level: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}  $context  the code's (AuthCodes::context())
      *
      * @throws OAuthServerException
      */
@@ -46,7 +46,7 @@ final readonly class IdTokens
     {
         $scopes = AuthCodeRepository::scopeNames($accessToken->getScopes());
 
-        [$user, $client, $sub, $sid] = $this->redemptions->redeem($codeId, $accessToken, $context['session'], function (Authenticatable $user, Client $client) use ($scopes, $context) {
+        [$user, $client, $sub, $sid] = $this->redemptions->redeem($codeId, $accessToken, $context, function (Authenticatable $user, Client $client) use ($scopes, $context) {
             $sub = $this->subjects->grant($client, $user, $scopes);
 
             return [$user, $client, $sub, $this->sessions->sid($context['session'], $client->id, $sub)];
