@@ -46,15 +46,31 @@ final readonly class Resources
     /**
      * The client that owns the resource, unless it's revoked, read with a
      * shared lock inside the caller's transaction: a removal of access to
-     * it (Removals) locks it for update, so a redemption or a refresh of a
-     * token for its resource either waits for the removal and finds the
-     * access gone, or commits first and the removal revokes what it gave.
+     * it (Removals) locks it for update, so a refresh of a token for its
+     * resource (Refreshes) either waits for the removal, or commits first
+     * and the removal revokes what it gave. Found with a plain read first:
+     * on MySQL's repeatable read the refresh's snapshot is older than the
+     * lock, but it then reads its token locked, and the removal revoked it.
+     * A shared lock on the resource's row instead would deadlock with set(),
+     * which locks the client and then rewrites the rows. A redemption finds
+     * the owner before its transaction and locks both clients at once
+     * (ownedBy()).
      */
     public function lockedOwner(string $resource): ?Client
     {
         $owner = $this->owner($resource);
 
         return $owner === null ? null : Client::query()->notRevoked()->whereKey($owner->id)->sharedLock()->first();
+    }
+
+    /**
+     * The client, when it still owns the resource: for a caller that found
+     * the owner before its transaction and has locked it since
+     * (Redemptions), so the transaction reads nothing before the lock.
+     */
+    public function ownedBy(string $resource, ?Client $client): ?Client
+    {
+        return $client !== null && $this->owner($resource)?->id === $client->id ? $client : null;
     }
 
     /** @return list<string> the client's resources */

@@ -6,12 +6,15 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
+use Lanyard\Access\Groups;
+use Lanyard\Access\Members;
 use Lanyard\Clients\Clients;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\AuthCode;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
 use Lanyard\Security\Secrets;
+use Lanyard\Support\Base64Url;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
@@ -66,12 +69,48 @@ final class RedemptionsTest extends TestCase
             // anything, so it's revoked while the redemption is under way.
             'the client is revoked' => fn (self $test) => AccessToken::created(fn () => $test->client->forceFill(['revoked' => true])->save()),
             'access is lost' => fn (self $test) => app(Assignments::class)->setAccess($test->client, ClientAccess::Assigned, null),
+            // Raised after the code was issued at the weakest level, while
+            // "apply now" runs say, which revokes codes only before it.
+            'the client\'s minimum is raised' => fn (self $test) => app(Clients::class)->setMinimumAcr($test->client, 'high', null),
+            'a group\'s minimum is raised' => function (self $test) {
+                app(Groups::class)->create('devs', null, null);
+                app(Members::class)->add('devs', $test->ada->email, null, null);
+                app(Groups::class)->setMinimumAcr('devs', 'high', null);
+            },
+            'the provider\'s minimum is raised' => fn () => config(['lanyard.minimum_acr' => 'high']),
         ];
 
         foreach ($changes as $name => $change) {
             yield "{$name}, with openid" => [$change, true];
             yield "{$name}, without openid" => [$change, false];
         }
+    }
+
+    /**
+     * The minimums are held against the level the session met, not the ID
+     * token's acr: an app asking for the weakest level as essential gets
+     * that acr back from a session that met a higher minimum, and redeems.
+     */
+    public function test_a_code_from_a_session_that_met_the_minimum_redeems_whatever_acr_the_app_asked_for(): void
+    {
+        app(Clients::class)->setMinimumAcr($this->client, 'high', null);
+        $this->host()->signIn($this->ada, 'high');
+        $location = (string) $this->get(route('lanyard.authorize', [
+            'response_type' => 'code',
+            'client_id' => $this->client->id,
+            'redirect_uri' => $this->client->redirect_uris[0],
+            'scope' => 'openid',
+            'state' => 'the-state',
+            'claims' => json_encode(['id_token' => ['acr' => ['essential' => true, 'values' => ['low']]]]),
+            'code_challenge' => Base64Url::encode(hash('sha256', self::VERIFIER, true)),
+            'code_challenge_method' => 'S256',
+        ]))->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertIsString($query['code'] ?? null);
+
+        $idToken = $this->redeem($this->client, $query['code'])->assertOk()->json('id_token');
+
+        $this->assertSame('low', $this->claim($idToken, 'acr'));
     }
 
     public function test_a_code_without_openid_redeems_an_access_token_and_signs_nobody_in(): void

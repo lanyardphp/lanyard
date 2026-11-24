@@ -183,6 +183,8 @@ final readonly class AuthorizeController
         // Read back at the token endpoint, from the code (AuthCodeRepository).
         $request->attributes->set(AuthCodeRepository::CONTEXT, [
             'acr' => $oidc->acrFor($context->acr),
+            // The session's own, which every minimum was met at (Redemptions).
+            'level' => $context->acr,
             'amr' => $context->amr,
             'auth_time' => $context->authTime,
             'session' => $idpSessions->of($hostSession),

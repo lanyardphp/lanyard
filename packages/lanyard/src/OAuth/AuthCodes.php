@@ -76,6 +76,26 @@ final readonly class AuthCodes
         ];
     }
 
+    /**
+     * The level the session met when the code was issued, which the
+     * minimums are held against at the token endpoint (Redemptions). Not
+     * the ID token's acr: that answers what the app asked, and for an
+     * essential acr can be below the session's. A code stored without it
+     * falls back to its acr.
+     */
+    public function levelOf(string $codeId): string
+    {
+        $stored = AuthCode::query()->whereKey($codeId)->value('context');
+        $context = is_string($stored) ? json_decode($stored, true) : null;
+        $level = is_array($context) ? ($context['level'] ?? $context['acr'] ?? null) : null;
+
+        if (! is_string($level)) {
+            throw new RuntimeException('The code has no complete OpenID Connect context.');
+        }
+
+        return $level;
+    }
+
     /** The protected resource a token redeemed from the code is bound to (RFC 8707); null for this provider itself. */
     public function resourceOf(string $codeId): ?string
     {
