@@ -45,6 +45,8 @@ class StarterCookiesTest extends OidcTestCase
         $this->assertSame('keyring-example-session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_PATH' => '/idp'])['cookie'], 'A host-only cookie is for every path.');
         $this->assertSame('keyring-example-session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => 'false'])['cookie'], 'A host-only cookie is Secure.');
         $this->assertSame('__Host-keyring-example-session', $this->sessionConfig(['APP_ENV' => 'local', 'SESSION_SECURE_COOKIE' => 'true'])['cookie'], 'Local development over https may have it.');
+        $this->assertTrue($this->sessionConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => ''])['secure'], 'Left empty, it is unset.');
+        $this->assertSame('__Host-keyring-example-session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => ''])['cookie']);
         $this->assertSame('my_session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_COOKIE' => 'my_session'])['cookie'], 'A name of the host\'s own stays.');
     }
 
@@ -77,7 +79,9 @@ class StarterCookiesTest extends OidcTestCase
         $env = ['APP_NAME' => 'Keyring Example', 'SESSION_COOKIE' => null, 'SESSION_SECURE_COOKIE' => null, 'SESSION_DOMAIN' => null, 'SESSION_PATH' => null, ...$env];
 
         foreach ($env as $name => $value) {
-            $this->saved[$name] ??= getenv($name) === false ? null : getenv($name);
+            if (! array_key_exists($name, $this->saved)) {
+                $this->saved[$name] = getenv($name) === false ? null : getenv($name);
+            }
             $this->setEnv($name, $value);
         }
 

@@ -7,7 +7,11 @@ use Illuminate\Support\Str;
 // A Secure cookie for the whole host, on no other, gets the __Host- prefix
 // (OWASP ASVS 5.0 V3.3.1), so nothing on a sibling or parent domain, nor a
 // plain-http page, can set one that stands in for it.
-$secure = (bool) env('SESSION_SECURE_COOKIE', ! in_array(env('APP_ENV', 'production'), ['local', 'e2e'], true));
+// SESSION_SECURE_COOKIE= (empty) counts as unset.
+$secure = env('SESSION_SECURE_COOKIE');
+$secure = $secure === null || $secure === ''
+    ? ! in_array(env('APP_ENV', 'production'), ['local', 'e2e'], true)
+    : (bool) $secure;
 $hostOnly = $secure && (string) env('SESSION_DOMAIN') === '' && env('SESSION_PATH', '/') === '/';
 
 return [
