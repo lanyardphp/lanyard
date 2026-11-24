@@ -13,6 +13,7 @@ use Lanyard\Access\Assignments;
 use Lanyard\Access\ClaimGroups;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\RaisedMinimums;
+use Lanyard\Access\Removals;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\Resources;
 use Lanyard\Models\Client;
@@ -48,14 +49,17 @@ final class ClientSettingsCommand extends Command
     /** The stream's options, by the API's word for what each names (Streams), for ReportsRefusals. */
     private const array STREAM_OPTIONS = ['endpoint_url' => '--ssf-push', 'subject_format' => '--ssf-subjects'];
 
-    public function handle(Clients $clients, Assignments $assignments, AccessRequests $requests, Access $access, RaisedMinimums $minimums, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db, Streams $streams): int
+    public function handle(Clients $clients, Assignments $assignments, AccessRequests $requests, Access $access, RaisedMinimums $minimums, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db, Streams $streams, Removals $removals): int
     {
         $id = $this->argument('client-id');
 
         try {
             $client = $clients->find($id) ?? throw ValidationException::withMessages(['client-id' => "There is no client \"{$id}\" (client-id)."]);
             $appliesNow = $this->appliesNow();
-            [$losing, $signedOut] = $db->transaction(function () use ($clients, $assignments, $requests, $minimums, $claimGroups, $resources, $client, $appliesNow, $streams) {
+            [$losing, $signedOut] = $db->transaction(function () use ($clients, $assignments, $requests, $minimums, $claimGroups, $resources, $client, $appliesNow, $streams, $removals) {
+                // Before anything is read: --access and --apply-now sign out
+                // whoever they reach from what this transaction reads.
+                $removals->lockFirst($client);
                 $this->applyRequestable($requests, $client);
                 $this->applyMinimumAcr($clients, $client);
                 $this->applyClaims($clients, $client);

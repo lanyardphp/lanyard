@@ -194,6 +194,44 @@ final class RemovalTest extends TestCase
         $this->assertLessThan($revoked, $lockedForUpdate, 'The client is locked before anyone is signed out of it.');
     }
 
+    /**
+     * Every removal locks its clients before it reads anything in its
+     * transaction, the assignment, membership or clients it changes too: on
+     * MySQL's repeatable read a plain read first would fix the snapshot the
+     * removal later reads who lost access from, and a first sign in that
+     * committed before the lock would be missed, its tokens left unrevoked
+     * and no logout token owed. Run on every database: the order shows on
+     * SQLite too, the locks themselves on PostgreSQL and MySQL only.
+     */
+    public function test_every_removal_locks_its_clients_before_it_reads_anything(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $bob = User::fixture('Bob');
+        $this->assignGroup('staff', $this->appA, $this->appB);
+        $this->assignGroup('ops', $this->appA);
+        app(Assignments::class)->assignPerson($this->appA, $bob->email, null, null);
+        $this->signIn($ada, $this->appA, $this->appB);
+
+        $this->assertLocksFirst(fn () => app(Assignments::class)->unassignPerson($this->appA, $bob->email, null), [$this->appA], 'Unassigning a person');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->unassignGroup($this->appA, 'ops', null), [$this->appA], 'Unassigning a group');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->replaceGroups($this->appA, ['staff'], null), [$this->appA], 'Replacing the groups');
+        $this->assertLocksFirst(fn () => app(Members::class)->remove('staff', $ada->email, null), [$this->appA, $this->appB], 'Removing a member');
+        app(Members::class)->add('staff', $ada->email, null, null);
+        $this->assertLocksFirst(fn () => app(Groups::class)->delete('staff', null), [$this->appA, $this->appB], 'Deleting a group');
+        $this->assertLocksFirst(fn () => app(Assignments::class)->setAccess($this->openApp, ClientAccess::Assigned, null), [$this->openApp], 'Closing a client');
+        app(Assignments::class)->setAccess($this->openApp, ClientAccess::Everyone, null);
+        $this->assertLocksFirst(fn () => app(Clients::class)->register(app(ClientRegistrations::class)->make(
+            name: 'open-app',
+            redirectUris: ['https://open-app.example/callback'],
+            backchannelLogoutUri: 'https://open-app.example/backchannel',
+            id: $this->openApp->id,
+            secret: $this->secretOf('open-app'),
+            access: ClientAccess::Assigned,
+        )), [$this->openApp], 'Registering a client again, closed');
+        app(Assignments::class)->setAccess($this->openApp, ClientAccess::Everyone, null);
+        $this->assertLocksFirst(fn () => Artisan::call('lanyard:client-settings', ['client-id' => $this->openApp->id, '--access' => 'ops']), [$this->openApp], 'lanyard:client-settings --access');
+    }
+
     public function test_taking_a_group_off_an_apps_list_signs_its_members_out_of_it(): void
     {
         $ada = $this->member('staff', 'Ada');
@@ -568,6 +606,33 @@ final class RemovalTest extends TestCase
         }
 
         $this->fail('No such query among: '.implode("\n", array_column($queries, 'sql')));
+    }
+
+    /**
+     * The first query the closure runs inside its transaction locks these
+     * clients for update, by ID, in ID order.
+     *
+     * @param  list<Client>  $clients
+     */
+    private function assertLocksFirst(Closure $run, array $clients, string $what): void
+    {
+        $outside = DB::transactionLevel();
+        $bindings = [];
+        DB::listen(function (QueryExecuted $query) use (&$bindings, $outside) {
+            if ($query->connection->transactionLevel() > $outside) {
+                $bindings[] = $query->bindings;
+            }
+        });
+        $queries = array_values(array_filter($this->queriesDuring($run), fn (array $query) => $query['level'] > $outside));
+
+        $this->assertNotSame([], $queries, "{$what} runs in a transaction of its own.");
+        $first = str_replace(['"', '`'], '', $queries[0]['sql']);
+        $this->assertStringStartsWith('select * from lanyard_clients where', $first, "{$what} locks its clients before it reads anything else.");
+        $this->assertSame(array_map(fn (Client $client) => $client->id, $clients), $bindings[0], "{$what} locks its clients in ID order.");
+
+        if (in_array(DB::connection()->getDriverName(), ['pgsql', 'mysql', 'mariadb'], true)) {
+            $this->assertStringEndsWith(' for update', $first, "{$what} locks its clients for update.");
+        }
     }
 
     private function sweep(): void

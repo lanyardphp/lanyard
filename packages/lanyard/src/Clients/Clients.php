@@ -121,7 +121,14 @@ class Clients
     {
         $this->registrations->check($registration);
 
-        return $this->db->transaction(fn () => $this->store($registration));
+        return $this->db->transaction(function () use ($registration) {
+            // Locked before anything is read, as a removal locks its client
+            // (Removals::lockFirst()), since closing the client signs out
+            // whoever loses access.
+            Client::query()->whereKey($registration->id)->lockForUpdate()->first();
+
+            return $this->store($registration);
+        });
     }
 
     /**

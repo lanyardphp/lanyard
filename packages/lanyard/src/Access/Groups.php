@@ -99,7 +99,13 @@ final readonly class Groups
     {
         $group = $this->named($name, 'name');
 
-        $this->db->transaction(function () use ($group, $actorId) {
+        // Read before the transaction, so the clients are locked before
+        // anything is read in it (Removals::lockFirst()); read again once
+        // they are.
+        $clients = $this->clientsOf($group);
+
+        $this->db->transaction(function () use ($group, $actorId, $clients) {
+            $this->removals->lockFirst(...$clients);
             $clients = $this->clientsOf($group);
             ClientAssignment::query()->where('group_id', $group->id)->delete();
 

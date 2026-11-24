@@ -19,7 +19,7 @@ use Lanyard\Models\Client;
  * sign in with; each change takes who made it (a person's ID, or null for
  * an operator or the host's code) and checks no role. A change that takes
  * someone's access away signs them out of the client (Removals), in the same
- * transaction.
+ * transaction, which locks the client before it reads anything.
  */
 final readonly class Assignments
 {
@@ -41,6 +41,7 @@ final readonly class Assignments
     public function setAccess(Client $client, ClientAccess $access, ?string $actorId): array
     {
         return $this->db->transaction(function () use ($client, $access, $actorId) {
+            $this->removals->lockFirst($client);
             $closing = $this->access->isOpenToEveryone($client) && $access === ClientAccess::Assigned;
             $this->changeAccess($client, $access, $actorId);
 
@@ -64,6 +65,7 @@ final readonly class Assignments
         $wanted = $this->groups->allNamed(array_values(array_unique($groups)));
 
         return $this->db->transaction(function () use ($client, $wanted, $actorId) {
+            $this->removals->lockFirst($client);
             $wasOpen = $this->access->isOpenToEveryone($client);
             $this->changeAccess($client, ClientAccess::Assigned, $actorId);
 
@@ -144,6 +146,7 @@ final readonly class Assignments
         $group = $this->groups->named($group);
 
         return $this->db->transaction(function () use ($client, $group, $actorId) {
+            $this->removals->lockFirst($client);
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'group_id' => $group->id]);
 
             if ($assignment === null) {
@@ -174,6 +177,7 @@ final readonly class Assignments
         $userId = $this->logins->userIdOf($login);
 
         return $this->db->transaction(function () use ($client, $userId, $actorId) {
+            $this->removals->lockFirst($client);
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'user_id' => $userId]);
 
             if ($assignment === null) {

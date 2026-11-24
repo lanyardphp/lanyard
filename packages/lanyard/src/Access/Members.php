@@ -63,7 +63,13 @@ final readonly class Members
         $group = $this->groups->named($group);
         $userId = $this->logins->userIdOf($login);
 
-        return $this->db->transaction(function () use ($group, $userId, $actorId) {
+        // Read before the transaction, so the clients are locked before
+        // anything is read in it (Removals::lockFirst()); read again once
+        // they are.
+        $clients = $this->groups->clientsOf($group);
+
+        return $this->db->transaction(function () use ($group, $userId, $actorId, $clients) {
+            $this->removals->lockFirst(...$clients);
             $membership = GroupMember::query()->firstWhere(['group_id' => $group->id, 'user_id' => $userId]);
 
             if ($membership === null) {
