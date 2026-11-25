@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Testing\TestResponse;
 use Inertia\Inertia;
 use Tests\TestCase;
 
@@ -90,12 +92,12 @@ class ContentSecurityPolicyTest extends TestCase
         config(['app.content_security_policy.report_uri' => 'https://csp-reports.example/']);
         $reset = route('password.reset', ['token' => 'a-token', 'email' => 'nora@example.com']);
 
-        $this->get($reset, ['X-Inertia' => 'true'])->assertStatus(409)->assertHeader('X-Inertia-Location', $reset);
-        $this->get(route('login', ['code' => 'a-code']), ['X-Inertia' => 'true'])->assertStatus(409);
-        $this->get(route('login'), ['X-Inertia' => 'true'])->assertOk()->assertHeader('X-Inertia', 'true');
+        $this->inertiaVisit($reset)->assertStatus(409)->assertHeader('X-Inertia-Location', $reset);
+        $this->inertiaVisit(route('login', ['code' => 'a-code']))->assertStatus(409);
+        $this->inertiaVisit(route('login'))->assertOk()->assertHeader('X-Inertia', 'true');
 
         config(['app.content_security_policy.report_uri' => null]);
-        $this->get($reset, ['X-Inertia' => 'true'])->assertOk()->assertHeader('X-Inertia', 'true');
+        $this->inertiaVisit($reset)->assertOk()->assertHeader('X-Inertia', 'true');
     }
 
     /** CSP_ENFORCE reads as PHP's booleans do: no and off are false, not a non-empty string that casts to true. */
@@ -142,11 +144,17 @@ class ContentSecurityPolicyTest extends TestCase
 
     public function test_only_the_shell_gets_it()
     {
-        $inertiaVisit = $this->get(route('login'), ['X-Inertia' => 'true'])->assertOk();
+        $inertiaVisit = $this->inertiaVisit(route('login'))->assertOk();
         $this->assertFalse($inertiaVisit->headers->has('Content-Security-Policy-Report-Only'), 'A later visit\'s JSON is no page.');
 
         $lanyardPage = $this->get('/oauth/logout?post_logout_redirect_uri=https://evil.test/');
         $this->assertStringContainsString('<meta http-equiv="Content-Security-Policy"', (string) $lanyardPage->getContent());
         $this->assertFalse($lanyardPage->headers->has('Content-Security-Policy-Report-Only'), 'Lanyard\'s pages keep their own policy.');
+    }
+
+    /** A later Inertia visit, on the current asset version, so a build in public/ doesn't turn it into a full load. */
+    private function inertiaVisit(string $uri): TestResponse
+    {
+        return $this->get($uri, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
     }
 }
