@@ -4,12 +4,12 @@ namespace Lanyard\Access;
 
 use DateTimeInterface;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * Who is in which group, until when. People are named by what they sign
@@ -19,7 +19,6 @@ use Lanyard\Access\Models\GroupMember;
 final readonly class Members
 {
     public function __construct(
-        private DatabaseManager $db,
         private Groups $groups,
         private Removals $removals,
         private Logins $logins,
@@ -41,7 +40,7 @@ final readonly class Members
         $expiresAt = $this->expiries->parse($expires);
 
         GroupMember::query()->upsert(
-            [['group_id' => $group->id, 'user_id' => $userId, 'expires_at' => $expiresAt, 'ended_at' => null, 'added_by' => $actorId]],
+            [['group_id' => $group->id, 'user_id' => $userId, 'expires_at' => $expiresAt === null ? null : UtcDateTime::of($expiresAt), 'ended_at' => null, 'added_by' => $actorId]],
             ['group_id', 'user_id'],
             ['expires_at', 'ended_at', 'added_by'],
         );
@@ -63,7 +62,7 @@ final readonly class Members
         $group = $this->groups->named($group);
         $userId = $this->logins->userIdOf($login);
 
-        return $this->db->transaction(function () use ($group, $userId, $actorId) {
+        return $this->groups->withClientsLocked($group, function (Collection $clients) use ($group, $userId, $actorId) {
             $membership = GroupMember::query()->firstWhere(['group_id' => $group->id, 'user_id' => $userId]);
 
             if ($membership === null) {
@@ -73,7 +72,7 @@ final readonly class Members
             $membership->delete();
 
             if ($membership->ended_at === null) {
-                foreach ($this->groups->clientsOf($group) as $client) {
+                foreach ($clients as $client) {
                     $this->removals->afterRemoving($client, $userId);
                 }
             }

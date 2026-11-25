@@ -17,6 +17,7 @@ use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\Security\Secrets;
 use Lanyard\Signing\Tokens;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -155,7 +156,7 @@ final readonly class SsfDeliveries
             return null;
         }
 
-        $age = $this->clock->now()->getTimestamp() - $this->timestamp($delivery->created_at);
+        $age = UtcDateTime::now($this->clock)->getTimestamp() - $this->timestamp($delivery->created_at);
         $refusal = match (true) {
             $age > self::MAX_AGE_HOURS * 3600 => [LogoutDeliveryState::Cancelled, self::TOO_OLD],
             $delivery->attempts >= PushSecurityEvent::ATTEMPTS => [LogoutDeliveryState::Failed, 'The last attempt never finished.'],
@@ -169,7 +170,7 @@ final readonly class SsfDeliveries
             return null;
         }
 
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         // Another copy's (the queue's released one beside the sweep's): this one isn't due, so the ladder holds.
         if ($delivery->next_attempt_at !== null && $this->timestamp($delivery->next_attempt_at) > $now->getTimestamp()) {
@@ -211,7 +212,7 @@ final readonly class SsfDeliveries
     /** Tried again in this many seconds, the queue's release or else the sweep sending it. */
     public function retryLater(stdClass $delivery, int $seconds, ?int $status, string $error): void
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         $this->rows()->where(['id' => $delivery->id, 'status' => LogoutDeliveryState::Pending])->update([
             'next_attempt_at' => $now->add(new DateInterval("PT{$seconds}S")),
@@ -234,7 +235,7 @@ final readonly class SsfDeliveries
      */
     public function poll(Stream $stream, array $ack, array $setErrs, int $max): array
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
         $owed = fn () => $this->rows()->where(['stream_id' => $stream->id, 'client_id' => $stream->client_id, 'channel' => self::POLL, 'status' => LogoutDeliveryState::Pending]);
 
         $owed()->whereIn('jti', $ack)->update(['status' => LogoutDeliveryState::Delivered, 'delivered_at' => $now, 'next_attempt_at' => null, 'updated_at' => $now]);
@@ -265,7 +266,7 @@ final readonly class SsfDeliveries
     /** What the client's streams were still owed goes with them. */
     public function cancelOwedTo(string $clientId): void
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         $this->rows()->where(['client_id' => $clientId, 'status' => LogoutDeliveryState::Pending])->whereIn('channel', self::CHANNELS)
             ->update(['status' => LogoutDeliveryState::Cancelled, 'last_error' => 'Its stream was removed.', 'next_attempt_at' => null, 'updated_at' => $now]);
@@ -315,7 +316,7 @@ final readonly class SsfDeliveries
      */
     public function retry(Collection $ids): int
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
         $retriable = fn () => $this->rows()->whereIn('id', $ids)->whereIn('channel', self::CHANNELS)
             ->where('status', LogoutDeliveryState::Failed)
             ->where('created_at', '>=', $this->maxAgeAgo());
@@ -344,7 +345,7 @@ final readonly class SsfDeliveries
      */
     public function sweep(): void
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         $this->rows()->whereIn('channel', self::CHANNELS)->where('status', LogoutDeliveryState::Pending)->where('created_at', '<', $this->maxAgeAgo())
             ->update(['status' => LogoutDeliveryState::Cancelled, 'last_error' => self::TOO_OLD, 'next_attempt_at' => null, 'updated_at' => $now]);
@@ -373,7 +374,7 @@ final readonly class SsfDeliveries
             return [];
         }
 
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
         $sectors = Client::query()->whereIn('id', array_map(fn (array $delivery) => $delivery[0]->client_id, $streams))->get()
             ->mapWithKeys(fn (Client $client) => [$client->id => $client->subjectSector()]);
 
@@ -440,7 +441,7 @@ final readonly class SsfDeliveries
 
     private function end(stdClass $delivery, LogoutDeliveryState $state, ?int $status, ?string $error): void
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         $this->rows()->where(['id' => $delivery->id, 'status' => LogoutDeliveryState::Pending])->update([
             'status' => $state,
@@ -458,15 +459,15 @@ final readonly class SsfDeliveries
             ?? throw new InvalidArgumentException("No security event has the ID {$eventId}.");
     }
 
-    /** A stored time as a Unix timestamp: written on the clock, so read in its zone. */
+    /** A stored time as a Unix timestamp: written in UTC (UtcDateTime). */
     private function timestamp(string $stored): int
     {
-        return (new DateTimeImmutable($stored, $this->clock->now()->getTimezone()))->getTimestamp();
+        return UtcDateTime::parse($stored)->getTimestamp();
     }
 
     private function maxAgeAgo(): DateTimeImmutable
     {
-        return DateTimeImmutable::createFromInterface($this->clock->now())->sub(new DateInterval('PT'.self::MAX_AGE_HOURS.'H'));
+        return UtcDateTime::now($this->clock)->sub(new DateInterval('PT'.self::MAX_AGE_HOURS.'H'));
     }
 
     /** A receiver's words, kept to a length an operator reads. */
@@ -483,7 +484,7 @@ final readonly class SsfDeliveries
     /** As LogoutDeliveries dispatches: a receiver that can't be reached never stops what owed it the SET. */
     private function dispatch(int $id): void
     {
-        $retryUntil = DateTimeImmutable::createFromInterface($this->clock->now())->add(new DateInterval('PT'.self::MAX_AGE_HOURS.'H'));
+        $retryUntil = UtcDateTime::now($this->clock)->add(new DateInterval('PT'.self::MAX_AGE_HOURS.'H'));
         $job = (new PushSecurityEvent($id, $retryUntil))
             ->onConnection($this->config->get('lanyard.queue.connection'))
             ->onQueue($this->config->get('lanyard.queue.name'));

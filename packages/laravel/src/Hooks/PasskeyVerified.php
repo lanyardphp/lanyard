@@ -3,6 +3,7 @@
 namespace Lanyard\Laravel\Hooks;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Lanyard\Laravel\LaravelSessions;
 use Lanyard\Laravel\Proof;
 use Lanyard\Laravel\Proofs;
 use Lanyard\SecurityEvents\SecurityEvents;
@@ -23,6 +24,10 @@ use Laravel\Passkeys\Events\PasskeyVerified as Verified;
  * And a passkey registered or deleted, as CAEP credential-change (create or
  * delete) to apps with a stream: fido2-platform for a key that said it's
  * built in (the internal transport), fido2-roaming otherwise.
+ *
+ * Each only for the guard's people (LaravelSessions::isGuards(), which
+ * Proofs asks too): passkeys.guard may be another guard, whose table's
+ * IDs may be the guard's people's too.
  */
 final readonly class PasskeyVerified
 {
@@ -32,7 +37,7 @@ final readonly class PasskeyVerified
 
     public const string DELETED = PasskeyDeleted::class;
 
-    public function __construct(private Proofs $proofs, private SecurityEvents $events) {}
+    public function __construct(private Proofs $proofs, private SecurityEvents $events, private LaravelSessions $sessions) {}
 
     public function handle(Verified $event): void
     {
@@ -54,6 +59,10 @@ final readonly class PasskeyVerified
     /** @param  array<string, mixed>  $credential */
     private function report(Authenticatable $user, array $credential, string $changeType): void
     {
+        if (! $this->sessions->isGuards($user, credentialChanged: true)) {
+            return;
+        }
+
         $transports = $credential['transports'] ?? [];
         $credentialType = is_array($transports) && in_array('internal', $transports, true) ? 'fido2-platform' : 'fido2-roaming';
 

@@ -7,9 +7,14 @@ use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use Lanyard\Access\Assignments;
+use Lanyard\Access\ClientAccess;
+use Lanyard\Access\RaisedMinimums;
+use Lanyard\Agents\YourAgents;
 use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Assurance\AuthenticationContext;
 use Lanyard\Claims\ClaimsRequest;
+use Lanyard\Consent\Consents;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
@@ -65,6 +70,7 @@ final class CaepEventsTest extends TestCase
         return [
             'access removed' => [SecurityEvents::ACCESS_REMOVED, 'The person may no longer use this app.'],
             'minimum raised' => [SecurityEvents::MINIMUM_RAISED, 'The minimum assurance level for this app was raised.'],
+            'consent withdrawn' => [SecurityEvents::CONSENT_WITHDRAWN, 'The person took back what they allowed this app.'],
         ];
     }
 
@@ -111,9 +117,13 @@ final class CaepEventsTest extends TestCase
             $this->signInTo($app);
             $this->signInTo($other);
 
-            $type === SecurityEvents::ACCESS_REMOVED
-                ? app(SecurityEvents::class)->accessRemoved((string) $user->getAuthIdentifier(), $app)
-                : app(SecurityEvents::class)->minimumRaised((string) $user->getAuthIdentifier(), $app);
+            $userId = (string) $user->getAuthIdentifier();
+            match ($type) {
+                SecurityEvents::ACCESS_REMOVED => app(SecurityEvents::class)->accessRemoved($userId, $app),
+                SecurityEvents::MINIMUM_RAISED => app(SecurityEvents::class)->minimumRaised($userId, $app),
+                SecurityEvents::CONSENT_WITHDRAWN => $this->withdraw($userId, $app),
+                default => throw new LogicException("No sign-out of one app is {$type}."),
+            };
 
             $set = $this->setsTo($app)[0];
             $person = $this->person($app);
@@ -166,6 +176,89 @@ final class CaepEventsTest extends TestCase
         $this->assertSame([], $this->logoutTokenSids($a), 'A credential change signs nobody out at the IdP.');
         $this->assertSame([SecurityEvents::USER_TARGET, (string) $user->getAuthIdentifier()], array_values((array) DB::table('lanyard_security_events')
             ->where('type', SecurityEvents::CREDENTIAL_CHANGED)->sole(['target_type', 'user_id'])));
+    }
+
+    public function test_an_app_the_person_was_removed_from_hears_nothing_more_about_them_until_they_may_use_it_again(): void
+    {
+        [$removed, $kept] = [$this->appWithStream('removed'), $this->appWithStream('kept')];
+        app(Assignments::class)->setAccess($removed, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        $userId = (string) $user->getAuthIdentifier();
+        app(Assignments::class)->assignPerson($removed, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($removed);
+        $this->signInTo($kept);
+
+        $this->assertTrue(app(Assignments::class)->unassignPerson($removed, $user->email, null));
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($removed), 'The removal itself is told once.');
+
+        app(SecurityEvents::class)->credentialChanged($userId, 'password', 'update');
+        DB::transaction(fn () => app(SecurityEvents::class)->signalReceived($userId, null, true));
+
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($removed));
+        $this->assertSame([Streams::CREDENTIAL_CHANGE], array_values(array_diff($this->typesSentTo($kept), [Streams::SESSION_REVOKED])));
+
+        app(Assignments::class)->assignPerson($removed, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($removed);
+        app(SecurityEvents::class)->credentialChanged($userId, 'password', 'update');
+
+        $sets = $this->setsTo($removed);
+        $this->assertSame([Streams::SESSION_REVOKED, Streams::CREDENTIAL_CHANGE], $this->typesSentTo($removed));
+        $this->assertSame(['format' => 'complex', 'user' => $this->person($removed)], $sets[1]['sub_id']);
+    }
+
+    public function test_applying_a_raised_minimum_now_tells_the_app_about_its_members_and_not_about_those_removed_from_it(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        [$member, $former] = [User::fixture(), User::fixture('Someone else')];
+        foreach ([$member, $former] as $user) {
+            app(Assignments::class)->assignPerson($app, $user->email, null, null);
+            $this->host()->signIn($user);
+            $this->signInTo($app);
+        }
+        app(Assignments::class)->unassignPerson($app, $former->email, null);
+        $sub = fn (User $user) => (string) DB::table('lanyard_grants')->where(['client_id' => $app->id, 'user_id' => (string) $user->getAuthIdentifier()])->value('sub');
+        $before = count($this->setsTo($app));
+
+        app(RaisedMinimums::class)->applyAt($app);
+
+        $this->assertSame([$sub($member)], array_map(fn (array $set) => $set['sub_id']['user']['sub'] ?? $set['sub_id']['sub'], array_slice($this->setsTo($app), $before)));
+    }
+
+    public function test_withdrawing_consent_at_an_app_the_person_was_removed_from_tells_its_stream_nothing_more(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        $userId = (string) $user->getAuthIdentifier();
+        app(Assignments::class)->assignPerson($app, $user->email, null, null);
+        $this->host()->signIn($user);
+        $this->signInTo($app);
+
+        app(Assignments::class)->unassignPerson($app, $user->email, null);
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($app), 'The removal itself is told once.');
+
+        app(SecurityEvents::class)->consentWithdrawn($userId, $app);
+
+        $this->assertSame([Streams::SESSION_REVOKED], $this->typesSentTo($app));
+        $this->assertSame(2, DB::table('lanyard_security_events')->where('client_id', $app->id)->where('user_id', $userId)->count(), 'The withdrawal is still recorded.');
+    }
+
+    public function test_an_assignment_that_expired_before_the_sweep_ended_it_stops_the_person_wide_events_at_once(): void
+    {
+        $app = $this->appWithStream('app');
+        app(Assignments::class)->setAccess($app, ClientAccess::Assigned, null);
+        $user = User::fixture();
+        app(Assignments::class)->assignPerson($app, $user->email, now()->addHour(), null);
+        $this->host()->signIn($user);
+        $this->signInTo($app);
+
+        $this->travel(2)->hours();
+        app(SecurityEvents::class)->credentialChanged((string) $user->getAuthIdentifier(), 'password', 'update');
+
+        $this->assertSame([], $this->typesSentTo($app));
     }
 
     #[DataProvider('refusedCredentialChanges')]
@@ -314,6 +407,12 @@ final class CaepEventsTest extends TestCase
             ->all());
     }
 
+    /** @return list<string> the event type of every SET pushed to the app, in order */
+    private function typesSentTo(Client $app): array
+    {
+        return array_map(fn (array $set) => (string) array_key_first($set['events']), $this->setsTo($app));
+    }
+
     /** @return list<array<string, mixed>> the assurance-level-change events pushed to the app */
     private function levelChangesTo(Client $app): array
     {
@@ -376,5 +475,12 @@ final class CaepEventsTest extends TestCase
                 return ['aal1', 'aal2', 'aal3'];
             }
         };
+    }
+
+    /** The person takes back what they allowed the app, through your agents. */
+    private function withdraw(string $userId, Client $app): void
+    {
+        app(Consents::class)->remember($userId, $app, null, ['openid']);
+        app(YourAgents::class)->withdraw($userId, $app->id);
     }
 }

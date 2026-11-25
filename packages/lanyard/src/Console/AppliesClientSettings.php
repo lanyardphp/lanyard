@@ -19,6 +19,7 @@ use Lanyard\Models\Client;
  */
 trait AppliesClientSettings
 {
+    use PrintsStoredText;
     use WarnsWithoutBackChannel;
 
     /** Each setting's option, by the API's word for what it names, for ReportsRefusals. */
@@ -148,14 +149,15 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $named = $claimGroups->of($client)->pluck('name')->all();
 
         $this->line($named === []
-            ? "With the groups scope, \"{$client->name}\" learns which of the groups assigned to it each person is in."
-            : "With the groups scope, \"{$client->name}\" learns which of ".implode(', ', $named).' each person is in.');
+            ? "With the groups scope, \"{$app}\" learns which of the groups assigned to it each person is in."
+            : "With the groups scope, \"{$app}\" learns which of ".implode(', ', $named).' each person is in.');
 
         if (! $client->hasScope('groups')) {
-            $this->components->warn("\"{$client->name}\" isn't registered for the groups scope, so it gets no groups claim (lanyard:client --scope).");
+            $this->components->warn("\"{$app}\" isn't registered for the groups scope, so it gets no groups claim (lanyard:client --scope).");
         }
     }
 
@@ -166,19 +168,20 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $map = $client->claim_map ?? [];
         ksort($map);
 
         if ($map === []) {
-            $this->line("\"{$client->name}\" maps no claims of its own.");
+            $this->line("\"{$app}\" maps no claims of its own.");
 
             return;
         }
 
-        $this->line("With the profile scope, \"{$client->name}\" gets ".implode(', ', array_map(fn (string $name, string $path) => "{$name} ({$path})", array_keys($map), $map)).'.');
+        $this->line("With the profile scope, \"{$app}\" gets ".implode(', ', array_map(fn (string $name, string $path) => "{$name} ({$path})", array_keys($map), $map)).'.');
 
         if (! $client->hasScope('profile')) {
-            $this->components->warn("\"{$client->name}\" isn't registered for the profile scope, so it gets none of them (lanyard:client --scope).");
+            $this->components->warn("\"{$app}\" isn't registered for the profile scope, so it gets none of them (lanyard:client --scope).");
         }
     }
 
@@ -206,9 +209,10 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $this->line($client->initiate_login_uri === null
-            ? "The launcher doesn't link to \"{$client->name}\"."
-            : "The launcher signs those who may use \"{$client->name}\" in at {$client->initiate_login_uri}.");
+            ? "The launcher doesn't link to \"{$app}\"."
+            : "The launcher signs those who may use \"{$app}\" in at {$client->initiate_login_uri}.");
     }
 
     /**
@@ -245,11 +249,12 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $owned = $resources->of($client);
 
         $this->line($owned === []
-            ? "\"{$client->name}\" owns no resources."
-            : 'Agents may ask for tokens bound to '.implode(', ', $owned)." (scope mcp:use); only \"{$client->name}\" gets to know who each is for.");
+            ? "\"{$app}\" owns no resources."
+            : 'Agents may ask for tokens bound to '.implode(', ', $owned)." (scope mcp:use); only \"{$app}\" gets to know who each is for.");
     }
 
     /**
@@ -279,9 +284,10 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $this->line($client->first_party
-            ? "\"{$client->name}\" is first party: nobody is asked to consent, unless it asks (prompt=consent) or runs on their device (a public client with a loopback redirect)."
-            : "\"{$client->name}\" is third party: each person is asked to consent before it gets anything, and again for anything more.");
+            ? "\"{$app}\" is first party: nobody is asked to consent, unless it asks (prompt=consent) or runs on their device (a public client with a loopback redirect)."
+            : "\"{$app}\" is third party: each person is asked to consent before it gets anything, and again for anything more.");
     }
 
     /** What a given --min-acr set, and from when it applies. */
@@ -291,9 +297,10 @@ trait AppliesClientSettings
             return;
         }
 
+        $app = self::printable($client->name);
         $this->line($client->min_acr === null
-            ? "\"{$client->name}\" has no minimum level of its own."
-            : "Signing in to \"{$client->name}\" takes at least {$client->min_acr}, from each person's next sign in.");
+            ? "\"{$app}\" has no minimum level of its own."
+            : "Signing in to \"{$app}\" takes at least {$client->min_acr}, from each person's next sign in.");
     }
 
     /**
@@ -319,10 +326,12 @@ trait AppliesClientSettings
     /** What a given --refresh-tokens or --no-refresh-tokens set. */
     private function reportRefreshTokens(Client $client): void
     {
+        $app = self::printable($client->name);
+
         if ($this->option('refresh-tokens')) {
-            $this->line("\"{$client->name}\" gets a refresh token with each sign in: each works once, and none outlives the person's session.");
+            $this->line("\"{$app}\" gets a refresh token with each sign in: each works once, and none outlives the person's session.");
         } elseif ($this->option('no-refresh-tokens')) {
-            $this->line("\"{$client->name}\" gets no refresh tokens, and those it had are revoked.");
+            $this->line("\"{$app}\" gets no refresh tokens, and those it had are revoked.");
         }
     }
 
@@ -335,11 +344,13 @@ trait AppliesClientSettings
      */
     private function reportAccess(Access $access, Client $client, array $losing): void
     {
+        $app = self::printable($client->name);
+
         if ($this->option('access') !== null && ! $client->wasRecentlyCreated) {
             $this->line(match (count($losing)) {
-                0 => "Nobody who has signed in to \"{$client->name}\" loses access.",
-                1 => "1 person who has signed in to \"{$client->name}\" loses access.",
-                default => count($losing)." people who have signed in to \"{$client->name}\" lose access.",
+                0 => "Nobody who has signed in to \"{$app}\" loses access.",
+                1 => "1 person who has signed in to \"{$app}\" loses access.",
+                default => count($losing)." people who have signed in to \"{$app}\" lose access.",
             });
         }
 
@@ -348,13 +359,13 @@ trait AppliesClientSettings
         }
 
         if ($client->requestable) {
-            $this->line("Those it doesn't admit may ask to use \"{$client->name}\" (lanyard:access-requests list).");
+            $this->line("Those it doesn't admit may ask to use \"{$app}\" (lanyard:access-requests list).");
         } elseif ($this->option('not-requestable')) {
-            $this->line("Nobody may ask to use \"{$client->name}\".");
+            $this->line("Nobody may ask to use \"{$app}\".");
         }
 
         if (! $access->anyoneMayUse($client)) {
-            $this->components->warn("Nobody can sign in to \"{$client->name}\" yet: assign a group or a person to it (lanyard:assign), or open it to everyone (--access=everyone).");
+            $this->components->warn("Nobody can sign in to \"{$app}\" yet: assign a group or a person to it (lanyard:assign), or open it to everyone (--access=everyone).");
         }
 
         $this->warnIfOnlyTokensCanBeRevoked($client);

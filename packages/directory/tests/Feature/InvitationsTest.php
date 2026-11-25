@@ -31,6 +31,16 @@ final class InvitationsTest extends TestCase
         $this->get(str_replace(urlencode(self::APP_INVITE), urlencode('https://evil.example/'), $link))->assertForbidden();
     }
 
+    public function test_the_signed_link_stays_out_of_other_origins_referer(): void
+    {
+        $link = app(Invitations::class)->link('ada@example.test', self::APP_INVITE);
+
+        foreach (['opened' => $this->asGuest()->get($link), 'refused' => $this->get(route('lanyard.directory.invitation'))] as $what => $response) {
+            $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'), $what);
+            $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'), $what);
+        }
+    }
+
     public function test_a_guest_registers_first_and_comes_back_to_the_link(): void
     {
         $link = app(Invitations::class)->link('ada@example.test', self::APP_INVITE);

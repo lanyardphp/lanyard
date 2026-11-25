@@ -4,6 +4,7 @@ namespace Lanyard\OAuth;
 
 use DateInterval;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Clients;
 use Lanyard\OAuth\Repositories\AccessTokenRepository;
@@ -51,13 +52,14 @@ final readonly class Servers
         private Redemptions $redemptions,
         private RefreshTokens $refreshTokens,
         private Refreshes $refreshes,
+        private DatabaseManager $db,
     ) {}
 
     public function authorization(Request $request): AuthorizationServer
     {
         $server = new AuthorizationServer(
             new ClientRepository($this->clients, $request),
-            new AccessTokenRepository($request, $this->secrets, $this->codes, $this->clock, new DateInterval(self::ACCESS_TOKEN_TTL), $this->revocations, $this->refreshTokens),
+            new AccessTokenRepository($request, $this->secrets, $this->codes, $this->clock, new DateInterval(self::ACCESS_TOKEN_TTL), $this->revocations, $this->refreshTokens, $this->db),
             new ScopeRepository($this->scopes, $this->clients),
             new CryptKey($this->keys->current()->public_key, keyPermissionsCheck: false),
             bin2hex(random_bytes(32)),

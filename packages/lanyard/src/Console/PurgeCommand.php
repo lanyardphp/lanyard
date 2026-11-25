@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\AuthCode;
 use Lanyard\Models\RefreshToken;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 
 #[Signature('lanyard:purge
@@ -31,7 +32,7 @@ final class PurgeCommand extends Command
         $before = $clock->now()->sub(new DateInterval('PT'.(int) $this->option('hours').'H'));
 
         $counts = collect([AuthCode::class, AccessToken::class, RefreshToken::class])
-            ->map(fn (string $model) => $model::query()->where('expires_at', '<', $before)->delete());
+            ->map(fn (string $model) => $model::query()->where('expires_at', '<', UtcDateTime::of($before))->delete());
 
         $this->components->info("Deleted {$counts->sum()} codes and tokens that expired before {$before->format(DATE_ATOM)}.");
 

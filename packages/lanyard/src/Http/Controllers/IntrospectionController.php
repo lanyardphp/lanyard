@@ -61,8 +61,10 @@ final readonly class IntrospectionController
 
     public function __invoke(Request $request): JsonResponse
     {
-        // The client the request names, as ClientAuthentication reads it: HTTP Basic, else the form body.
-        $clientId = $request->getUser() ?? self::parameter($request, 'client_id') ?? '';
+        // Only a form gets here (RFC 7662 2.1), any other body refused
+        // before anything is counted (RequireFormBody). The client the
+        // request names, as ClientAuthentication reads it.
+        $clientId = ClientAuthentication::namedClient($request);
         $perClient = 'lanyard-introspection|'.$clientId;
 
         $limit = $this->config->get('lanyard.rate_limits.introspection_per_minute', self::INTROSPECTIONS_PER_MINUTE);

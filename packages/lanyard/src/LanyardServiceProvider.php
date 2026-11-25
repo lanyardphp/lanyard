@@ -53,7 +53,10 @@ use Lanyard\Http\Middleware\AnswerSilentRequests;
 use Lanyard\Http\Middleware\AuthenticateClientToken;
 use Lanyard\Http\Middleware\AuthenticateUserToken;
 use Lanyard\Http\Middleware\DenyFraming;
+use Lanyard\Http\Middleware\IsolateBrowserPages;
+use Lanyard\Http\Middleware\NoSniff;
 use Lanyard\Http\Middleware\RefuseCookielessCrossSiteRequests;
+use Lanyard\Http\Middleware\RequireFormBody;
 use Lanyard\Http\Middleware\ThrottleMetadataDocumentFetches;
 use Lanyard\Http\Middleware\ThrottleTokenRequests;
 use Lanyard\Http\Middleware\ThrottleUserinfoRequests;
@@ -233,7 +236,17 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $schedule->command('lanyard:keys:rotate')->monthly()->onOneServer();
     }
 
+    /**
+     * Every route answers with nosniff; the browser pages also keep their
+     * URLs out of other origins' Referer (IsolateBrowserPages), and may not
+     * be framed.
+     */
     private function routes(Router $router): void
+    {
+        $router->middleware(NoSniff::class)->group(fn (Router $router) => $this->endpoints($router));
+    }
+
+    private function endpoints(Router $router): void
     {
         // Under the issuer's own path, as OpenID Connect Discovery 1.0 section 4 says.
         $issuerPath = trim((string) parse_url((string) $this->config('issuer'), PHP_URL_PATH), '/');
@@ -244,7 +257,11 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $router->get(rtrim(".well-known/oauth-authorization-server/{$issuerPath}", '/'), DiscoveryController::class)->name('lanyard.oauth-authorization-server');
 
         $prefix = trim((string) $this->config('routes.prefix'), '/');
-        $browser = [...(array) $this->config('routes.middleware'), DenyFraming::class];
+        // The headers first, so what the host's middleware answers itself (a
+        // 419, the cross-site refusal, a silent request's answer) has them too.
+        $headers = [DenyFraming::class, IsolateBrowserPages::class];
+        $web = (array) $this->config('routes.middleware');
+        $browser = [...$headers, ...$web];
 
         // The authorization and logout endpoints take POST too (OIDC Core
         // 3.1.2.1, RP-Initiated Logout 2), sent on as the GET each stands
@@ -253,7 +270,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
         // it would be answered with replaces the browser's, signing it out.
         // The GET is a top-level navigation, which carries them. A repeated
         // resource goes on as each of them (Resources::requested()).
-        $router->prefix($prefix)->group(function (Router $router) {
+        $router->prefix($prefix)->middleware(IsolateBrowserPages::class)->group(function (Router $router) {
             $router->post('authorize', function (Request $request, Redirector $redirector) {
                 $resources = Resources::requested($request, inBody: true);
 
@@ -262,24 +279,26 @@ final class LanyardServiceProvider extends PackageServiceProvider
             $router->post('logout', fn (Request $request, Redirector $redirector) => $redirector->route('lanyard.logout', $request->post(), 303));
         });
 
-        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($browser) {
-            // Server to server: no session.
+        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($headers, $web, $browser) {
+            // Server to server: no session. A body that isn't a form is
+            // refused before the limits read it (RequireFormBody).
             $router->get('jwks', JwksController::class)->name('jwks');
-            $router->post('token', TokenController::class)->middleware(ThrottleTokenRequests::class)->name('token');
+            $router->post('token', TokenController::class)->middleware([RequireFormBody::class, ThrottleTokenRequests::class])->name('token');
             // RFC 7009, held to the token endpoint's limits: one budget per client, one for failures per address.
-            $router->post('revoke', RevocationController::class)->middleware(ThrottleTokenRequests::class)->name('revoke');
+            $router->post('revoke', RevocationController::class)->middleware([RequireFormBody::class, ThrottleTokenRequests::class])->name('revoke');
             // RFC 8935 push from registered signal senders, rate limited in the controller: per address, then per sender once verified.
             $router->post('signals', SignalController::class)->name('signals');
             $router->match(['get', 'post'], 'userinfo', UserinfoController::class)
                 ->middleware([ThrottleUserinfoRequests::class, AuthenticateUserToken::using('openid')])
                 ->name('userinfo');
-            $router->post('introspect', IntrospectionController::class)->name('introspect');
+            $router->post('introspect', IntrospectionController::class)->middleware(RequireFormBody::class)->name('introspect');
 
             // In the browser, with the host's session. A request naming a
-            // metadata document to fetch counts against its address.
-            $router->get('authorize', AuthorizeController::class)->middleware([AnswerSilentRequests::class, ...$browser, ThrottleMetadataDocumentFetches::class])->name('authorize');
+            // metadata document to fetch counts against its address
+            // (Clients::findFor()); past that, the middleware shows a page saying so.
+            $router->get('authorize', AuthorizeController::class)->middleware([...$headers, AnswerSilentRequests::class, ...$web, ThrottleMetadataDocumentFetches::class])->name('authorize');
             $router->get('logout', [EndSessionController::class, 'logOut'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout');
-            $router->post('logout/confirm', [EndSessionController::class, 'confirm'])->middleware($browser)->name('logout.confirm');
+            $router->post('logout/confirm', [EndSessionController::class, 'confirm'])->middleware([...$browser, ThrottleMetadataDocumentFetches::class])->name('logout.confirm');
             $router->post('access-requests', AccessRequestController::class)->middleware($browser)->name('access-requests');
             $router->post('consent', ConsentController::class)->middleware($browser)->name('consent');
             $router->post('agents/revoke', AgentRevocationController::class)->middleware($browser)->name('agents.revoke');

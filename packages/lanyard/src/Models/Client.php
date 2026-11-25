@@ -3,12 +3,15 @@
 namespace Lanyard\Models;
 
 use Carbon\CarbonInterface;
+use DateTimeInterface;
+use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Lanyard;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
@@ -67,10 +70,47 @@ class Client extends Model
         $query->where('revoked', false);
     }
 
+    /**
+     * These clients locked for update, in ID order, revoked ones too. In ID
+     * order, so transactions that lock several wait on each other in one
+     * order and never deadlock. A change that signs people out (Removals)
+     * takes this as the first statement of its transaction, before it reads
+     * the assignment, the membership or the clients it changes: a plain read
+     * before it would fix the snapshot MySQL's repeatable read reads who
+     * lost access from, and a first sign in that committed in between would
+     * be missed (no tokens revoked, no logout token owed). A subquery of IDs
+     * is read inside the locking statement itself, so nothing is read first.
+     * MySQL may run that subquery as a semi-join, which may not lock
+     * in ID order (unconfirmed; PostgreSQL keeps it); look here if deadlocks show.
+     *
+     * @param  Builder<self>  $query
+     * @param  string|array<string>|QueryBuilder  $ids  the IDs, or a subquery that selects them
+     */
+    #[Scope]
+    protected function lockedForUpdate(Builder $query, string|array|QueryBuilder $ids): void
+    {
+        $query->whereIn('id', is_string($ids) ? [$ids] : $ids)->orderBy('id')->lockForUpdate();
+    }
+
+    /**
+     * These clients, unless revoked, read with a shared lock in ID order (as
+     * lockedForUpdate() locks them): a change holding one locked for update
+     * makes this wait until it commits, and one that comes after waits for
+     * this transaction.
+     *
+     * @param  Builder<self>  $query
+     * @param  string|array<string>  $ids
+     */
+    #[Scope]
+    protected function sharedLocked(Builder $query, string|array $ids): void
+    {
+        $query->notRevoked()->whereIn('id', is_string($ids) ? [$ids] : $ids)->orderBy('id')->sharedLock();
+    }
+
     protected function casts(): array
     {
         return [
-            'previous_secret_expires_at' => 'datetime',
+            'previous_secret_expires_at' => UtcDateTime::class,
             'redirect_uris' => 'array',
             'post_logout_redirect_uris' => 'array',
             'grant_types' => 'array',
@@ -83,8 +123,8 @@ class Client extends Model
             'claim_groups_named' => 'boolean',
             'first_party' => 'boolean',
             'metadata_document' => 'boolean',
-            'metadata_document_fetched_at' => 'datetime',
-            'metadata_document_expires_at' => 'datetime',
+            'metadata_document_fetched_at' => UtcDateTime::class,
+            'metadata_document_expires_at' => UtcDateTime::class,
         ];
     }
 
@@ -100,13 +140,40 @@ class Client extends Model
      */
     public function acceptsSecret(Hasher $hasher, ClockInterface $clock, #[SensitiveParameter] string $secret): bool
     {
-        if ($this->secret !== null && $hasher->check($secret, $this->secret)) {
-            return true;
+        foreach ($this->workingSecrets($clock->now()) as $hashed) {
+            if ($hasher->check($secret, $hashed)) {
+                return true;
+            }
         }
 
-        return $this->previous_secret !== null
-            && $this->previous_secret_expires_at?->greaterThan($clock->now()) === true
-            && $hasher->check($secret, $this->previous_secret);
+        return false;
+    }
+
+    /**
+     * The hashes of the secrets it accepts at that moment: its secret, and
+     * the one it replaced until its window closes. Comparing them before and
+     * after a registration tells whether one stopped working (Clients).
+     *
+     * @return list<string>
+     */
+    public function workingSecrets(DateTimeInterface $at): array
+    {
+        return [
+            ...($this->secret === null ? [] : [$this->secret]),
+            // Compared as any DateTimeInterface: just after a registration
+            // fills it, the cast hands back the time it was given.
+            ...($this->previous_secret !== null && $this->previous_secret_expires_at !== null && $this->previous_secret_expires_at > $at ? [$this->previous_secret] : []),
+        ];
+    }
+
+    /**
+     * Which secrets it has now, as a digest of their hashes: what a request
+     * authenticated with, to tell later whether they were replaced in
+     * between (AccessTokenRepository). Not a secret itself.
+     */
+    public function secretsDigest(): string
+    {
+        return hash('sha256', ($this->secret ?? '')."\n".($this->previous_secret ?? ''));
     }
 
     /**

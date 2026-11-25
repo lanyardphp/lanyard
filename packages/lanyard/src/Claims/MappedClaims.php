@@ -101,6 +101,12 @@ final readonly class MappedClaims
         return $claims;
     }
 
+    /** Whether a client can map a claim by this name: never a registered, protocol or standard claim's. */
+    public static function mayMap(string $name): bool
+    {
+        return self::nameRefusal($name) === '';
+    }
+
     /** Why a client can't map a claim by this name, or '' when it can. */
     private static function nameRefusal(string $name): string
     {

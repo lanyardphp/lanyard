@@ -46,6 +46,7 @@ use Lanyard\Clients\Resources;
 final class ClientCommand extends Command
 {
     use AppliesClientSettings;
+    use PrintsStoredText;
     use ReportsRefusals;
 
     /** The registration's options, by the API's word for each, for ReportsRefusals. */
@@ -71,8 +72,10 @@ final class ClientCommand extends Command
             );
 
             // One transaction, so a refused setting leaves no client behind.
-            [$client, $losing] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups) {
-                $client = $clients->register($registration);
+            [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups) {
+                // First, so register() locks the client before anything is read.
+                $registered = $clients->registerWithOutcome($registration);
+                $client = $registered->client;
                 $this->applyRequestable($requests, $client);
                 $this->applyMinimumAcr($clients, $client);
                 $this->applyClaims($clients, $client);
@@ -81,13 +84,13 @@ final class ClientCommand extends Command
                 $this->applyRefreshTokens($clients, $client);
                 $this->applyFirstParty($clients, $client);
 
-                return [$client, $this->applyAccess($assignments, $client)];
+                return [$client, $this->applyAccess($assignments, $client), $registered->streamRemoved];
             });
         } catch (ValidationException $refusal) {
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::REGISTRATION_OPTIONS]);
         }
 
-        $this->components->info("Client \"{$client->name}\" is ready.");
+        $this->components->info('Client "'.self::printable($client->name).'" is ready.');
         $this->line("OIDC_CLIENT_ID={$client->id}");
 
         if ($registration->public) {
@@ -95,6 +98,10 @@ final class ClientCommand extends Command
         } elseif ($this->option('secret') === null) {
             $this->line("OIDC_CLIENT_SECRET={$registration->secret}");
             $this->components->warn('The secret is stored hashed: copy it now.');
+        }
+
+        if ($streamGone) {
+            $this->components->warn('"'.self::printable($client->name)."\"'s security event stream was removed, and the events still owed on it cancelled: a secret that still worked stopped, or it may no longer have that stream. lanyard:client-settings --ssf-push=<url> or --ssf-poll gives it an operator's.");
         }
 
         $this->reportMinimumAcr($client);

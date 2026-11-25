@@ -9,6 +9,7 @@ use Illuminate\Contracts\Validation\Factory as Validation;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\RequestException;
+use Lanyard\Security\CappedAnswer;
 use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Psr\Clock\ClockInterface;
@@ -94,15 +95,14 @@ final readonly class MetadataDocuments
     public function fetch(string $url): ?array
     {
         $connection = new PublicConnection($this->https->applies());
-        $tooBig = false;
+        $cap = new CappedAnswer(self::MAX_BYTES);
 
         try {
             $response = $this->http->acceptJson()->timeout(self::TIMEOUT)->withoutRedirecting()
-                // curl stops reading past the limit, whether or not the size
-                // was announced (as SenderKeys: Guzzle refuses CURLOPT_MAXFILESIZE).
-                ->withOptions(['progress' => function (int $expected, int $received) use (&$tooBig): bool {
-                    return $tooBig = $expected > self::MAX_BYTES || $received > self::MAX_BYTES;
-                }])
+                // Read at most MAX_BYTES as sent, never inflated (CappedAnswer). Asked for as it is (identity),
+                // so a server that would compress sends it plain; one that compresses anyway sends what isn't JSON as sent, and is refused.
+                ->withHeaders(['Accept-Encoding' => 'identity'])
+                ->withOptions($cap->options())
                 ->withOptions($connection->options())
                 ->when($this->config->get('lanyard.ca_bundle'), fn ($request, string $ca) => $request->withOptions(['verify' => $ca]))
                 ->get($url);
@@ -110,7 +110,7 @@ final readonly class MetadataDocuments
             // An error answer whose read was stopped (too big) comes as a RequestException, a 200's as a ConnectionException.
             return $this->refuse($url, match (true) {
                 $exception instanceof RequestException => "it answered {$exception->response->status()}, not 200 (redirects aren't followed).",
-                $tooBig => 'it is over '.self::MAX_BYTES.' bytes.',
+                $cap->isOver() => 'it is over '.self::MAX_BYTES.' bytes.',
                 $connection->wasRefused() => $connection->refusal()->getMessage(),
                 default => $exception->getMessage(),
             });

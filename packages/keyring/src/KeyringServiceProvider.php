@@ -22,6 +22,8 @@ use Lanyard\Keyring\Listeners\RecordInSecurityLog;
 use Lanyard\Keyring\Listeners\ReportCredentialChanges;
 use Lanyard\Keyring\Listeners\RequirePasswordChange;
 use Lanyard\Keyring\Responses\StatusResponse;
+use Lanyard\Support\UserProviderNames;
+use LogicException;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -82,7 +84,53 @@ final class KeyringServiceProvider extends PackageServiceProvider
         // Once every provider has booted, the app's own included, so an app
         // that sets either list in a provider of its own keeps Lanyard's
         // entries.
-        $this->app->booted(fn () => $this->addLanyardsEntriesToKeyringsLists($config));
+        $this->app->booted(function () use ($config) {
+            $this->requireOneUserProvider($config);
+            $this->addLanyardsEntriesToKeyringsLists($config);
+        });
+    }
+
+    /**
+     * Keyring's guard (keyring.guard), its reset broker
+     * (keyring.passwords.broker) and Lanyard's guard (lanyard.guard) on one
+     * user provider: Keyring's sessions, sign outs and credential changes
+     * name people by their ID among Keyring's users, and Lanyard finds them
+     * by that ID through its own guard, so two tables would make one
+     * person's events another's. Names are resolved as Laravel's auth
+     * manager resolves them (a null or missing one is the default), and the
+     * providers compared by their config, so one provider under two names
+     * is one.
+     */
+    private function requireOneUserProvider(Repository $config): void
+    {
+        $lanyards = UserProviderNames::ofGuard($config, $config->get('lanyard.guard'));
+        $keyrings = UserProviderNames::ofGuard($config, $config->get('keyring.guard'));
+        $broker = $config->get('keyring.passwords.broker') ?? $config->get('auth.defaults.passwords');
+        $brokers = self::text($config->get('auth.passwords.'.self::text($broker).'.provider') ?? $config->get('auth.defaults.provider'));
+
+        // Each with the fix that makes it agree: Lanyard's guard follows
+        // Keyring's, and Keyring's broker follows them both.
+        $mismatches = [
+            "keyring.guard's" => [$keyrings, 'Set lanyard.guard in config/lanyard.php to Keyring\'s guard (keyring.guard).'],
+            "Keyring's password broker's" => [$brokers, sprintf(
+                'Set keyring.passwords.broker to a broker in config/auth.php whose provider is "%s", or that broker\'s provider to "%s".',
+                $lanyards, $lanyards,
+            )],
+        ];
+
+        foreach ($mismatches as $what => [$provider, $fix]) {
+            if ($config->get("auth.providers.{$provider}") !== $config->get("auth.providers.{$lanyards}")) {
+                throw new LogicException(sprintf(
+                    'lanyard/keyring needs Keyring\'s guard, its password broker and Lanyard\'s guard on one user provider, and %s ("%s") isn\'t lanyard.guard\'s ("%s"). %s',
+                    $what, $provider, $lanyards, $fix,
+                ));
+            }
+        }
+    }
+
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     /** Keyring's credential changes, as CAEP credential-change to apps with a stream. */

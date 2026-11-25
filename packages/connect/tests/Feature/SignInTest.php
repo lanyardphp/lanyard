@@ -2,7 +2,10 @@
 
 namespace Lanyard\Connect\Tests\Feature;
 
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Lanyard\Connect\OidcClient;
 use Lanyard\Connect\OidcClients;
@@ -232,6 +235,250 @@ class SignInTest extends TestCase
     }
 
     #[Test]
+    public function one_provider_keeps_the_callback_path_and_refuses_its_name_after_it(): void
+    {
+        $idp = new FakeIdp;
+        $query = $this->authorizeQuery($this->get('/login'));
+        $this->assertSame(url('/auth/callback'), $query['redirect_uri']);
+
+        $this->answer($idp, [...$query, 'redirect_uri' => url('/auth/callback/default')])
+            ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertGuest();
+        $this->assertSame([], $idp->tokenRequests);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_each_one_the_default_too_is_sent_its_own_redirect_uri(): void
+    {
+        $idp = new FakeIdp;
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $this->assertSame(url('/auth/callback/default'), $this->authorizeQuery($this->get('/login'))['redirect_uri']);
+        $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/login/other'), $other->issuer)['redirect_uri']);
+        $this->assertSame(url('/auth/callback/other'), $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $other->issuer])), $other->issuer)['redirect_uri']);
+        $this->get('/auth/callback/unknown')->assertNotFound();
+
+        $this->signIn($idp)->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+        $this->assertSame(url('/auth/callback/default'), $idp->tokenRequests[0]['redirect_uri']);
+    }
+
+    /** Routes only take the providers configured when the app boots. */
+    protected function withAProviderNamedLikeAPattern(Application $app): void
+    {
+        $app['config']->set('lanyard-connect.providers.eu+acme', []);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withAProviderNamedLikeAPattern')]
+    public function a_provider_name_with_pattern_characters_is_matched_as_written(): void
+    {
+        new FakeIdp;
+        $acme = new FakeIdp('eu+acme', 'https://acme.example');
+
+        $query = $this->authorizeQuery($this->get('/login/eu+acme'), $acme->issuer);
+        $this->assertSame(url('/auth/callback/eu+acme'), $query['redirect_uri']);
+        $this->answer($acme, $query)->assertRedirect(url('/'));
+
+        $this->assertAuthenticated();
+        $this->assertSame('eu+acme', session('oidc.provider'));
+        $this->get('/login/euuacme')->assertNotFound();
+        $this->post('/api/oidc/backchannel-logout/eu+acme', ['logout_token' => $acme->logoutToken()])->assertOk();
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_an_email_first_sign_in_sends_the_provider_its_own_redirect_uri(): void
+    {
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $query = $this->emailFirstWith($other);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+
+        $this->answer($other, $query, ['email' => 'bob@company.com', 'email_verified' => true])->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+        $this->assertSame(url('/auth/callback/other'), $other->tokenRequests[0]['redirect_uri']);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_a_link_sends_the_provider_its_own_redirect_uri(): void
+    {
+        $other = new FakeIdp('other', 'https://other.example');
+
+        $query = $this->linkWith($other);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+
+        $this->answer($other, $query)->assertSessionMissing('error');
+        $this->assertSame(url('/auth/callback/other'), $other->tokenRequests[0]['redirect_uri']);
+        $this->assertSame(1, DB::table('sso_identities')->where('issuer', $other->issuer)->count());
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function with_two_providers_an_answer_at_the_callback_path_alone_is_refused_for_either(): void
+    {
+        $providers = ['default' => new FakeIdp, 'other' => new FakeIdp('other', 'https://other.example')];
+        $providers['default']->metadata = $providers['other']->metadata = [];
+
+        foreach ($providers as $idp) {
+            // Host code that starts a sign in itself with the route alone.
+            $query = $this->queryOf(app(OidcClients::class)->for($idp->provider)->beginSignIn(route('oidc.callback')));
+            $this->assertSame(url('/auth/callback'), $query['redirect_uri']);
+
+            $this->answer($idp, $query, response: ['iss' => null])
+                ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+        }
+
+        $this->assertGuest();
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
+    }
+
+    /**
+     * A mix-up (OAuth 2.0 Security BCP 4.4): the hostile provider sends the
+     * victim's sign in on to the honest one, which sends no iss and answers
+     * at its own redirect URI. Its code must never reach the hostile
+     * provider's token endpoint, whichever of the two is the default, and
+     * however the sign in started.
+     *
+     * @param  'login'|'initiate-login'|'step-up'|'email'|'link'  $start
+     */
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    #[DataProvider('mixUps')]
+    public function an_answer_at_another_providers_redirect_uri_is_refused_before_its_code_goes_anywhere(string $honest, string $hostile, string $start): void
+    {
+        $providers = $this->honestAndHostile();
+        $honestRedirectUri = $this->authorizeQuery($this->get($this->loginPath($honest)), $providers[$honest]->issuer)['redirect_uri'];
+
+        $victim = match ($start) {
+            'login' => $this->authorizeQuery($this->get($this->loginPath($hostile)), $providers[$hostile]->issuer),
+            'initiate-login' => $this->authorizeQuery($this->get('/auth/initiate-login?'.http_build_query(['iss' => $providers[$hostile]->issuer])), $providers[$hostile]->issuer),
+            'step-up' => $this->stepUpWith($providers[$hostile]),
+            'email' => $this->emailFirstWith($providers[$hostile]),
+            'link' => $this->linkWith($providers[$hostile]),
+        };
+        $signedIn = auth()->id();
+        $providers[$hostile]->tokenRequests = [];
+
+        $this->get($honestRedirectUri.'?'.http_build_query(['code' => 'code-of-the-honest-one', 'state' => $victim['state']]))
+            ->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertSame($signedIn, auth()->id());
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
+        $this->assertArrayNotHasKey($victim['state'], session('oidc.flows'));
+    }
+
+    /** @return array<string, array{string, string, 'login'|'initiate-login'|'step-up'|'email'|'link'}> the honest provider, the hostile one, how the victim's sign in starts */
+    public static function mixUps(): array
+    {
+        $cases = [];
+
+        foreach (['login', 'initiate-login', 'step-up', 'email', 'link'] as $start) {
+            $cases["the default one is honest, {$start}"] = ['default', 'other', $start];
+            $cases["the other one is honest, {$start}"] = ['other', 'default', $start];
+        }
+
+        return $cases;
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function an_error_at_another_providers_redirect_uri_is_refused_too(): void
+    {
+        $providers = $this->honestAndHostile();
+        $silent = $this->queryOf(app(OidcClients::class)->for('other')->beginSignIn(route('oidc.callback', ['provider' => 'other']), ['prompt' => 'none']));
+
+        $this->get(url('/auth/callback/default').'?'.http_build_query(['error' => 'login_required', 'state' => $silent['state']]))
+            ->assertRedirect(url('/'))->assertSessionHas('error', 'Sign in failed: the answer did not come from the identity provider.');
+
+        $this->assertGuest();
+        $this->assertSame([], $providers['default']->tokenRequests);
+        $this->assertSame([], $providers['other']->tokenRequests);
+    }
+
+    #[Test]
+    #[DefineEnvironment('withTwoProviders')]
+    public function a_sign_in_begun_through_the_clients_goes_to_the_providers_own_redirect_uri(): void
+    {
+        new FakeIdp;
+        new FakeIdp('other', 'https://other.example');
+
+        $url = app(OidcClients::class)->beginSignIn('other', ['prompt' => 'none'], url('/dashboard'), '7', 'example.org');
+        $query = $this->queryOf($url);
+        $flow = session('oidc.flows')[$query['state']];
+
+        $this->assertStringStartsWith('https://other.example/', $url);
+        $this->assertSame(url('/auth/callback/other'), $query['redirect_uri']);
+        $this->assertSame('none', $query['prompt']);
+        $this->assertSame(['other', url('/auth/callback/other'), 'none', url('/dashboard'), '7', 'example.org'], [$flow['provider'], $flow['redirect_uri'], $flow['prompt'], $flow['intended'], $flow['link_to'], $flow['domain']]);
+    }
+
+    /** @return array{default: FakeIdp, other: FakeIdp} two providers that send no iss */
+    private function honestAndHostile(): array
+    {
+        $providers = ['default' => new FakeIdp, 'other' => new FakeIdp('other', 'https://other.example')];
+        $providers['default']->metadata = $providers['other']->metadata = [];
+
+        return $providers;
+    }
+
+    private function loginPath(string $provider): string
+    {
+        return $provider === 'default' ? '/login' : "/login/{$provider}";
+    }
+
+    /**
+     * Signed in with the provider long ago, the danger zone sends the person back to it.
+     *
+     * @return array<string, string> the step-up's authorize request's query
+     */
+    private function stepUpWith(FakeIdp $idp): array
+    {
+        $this->signIn($idp, ['auth_time' => time() - 400])->assertRedirect(url('/'));
+        $this->assertAuthenticated();
+
+        return $this->authorizeQuery($this->get('/danger'), $idp->issuer);
+    }
+
+    /**
+     * An email-first sign in at the provider's SSO domain.
+     *
+     * @return array<string, string> its authorize request's query
+     */
+    private function emailFirstWith(FakeIdp $idp): array
+    {
+        config(['lanyard-connect.domains' => ['company.com' => $idp->provider]]);
+
+        return $this->authorizeQuery($this->post('/auth/email', ['email' => 'bob@company.com']), $idp->issuer);
+    }
+
+    /**
+     * A user of the app's own login connecting their identity at the provider.
+     *
+     * @return array<string, string> its authorize request's query
+     */
+    private function linkWith(FakeIdp $idp): array
+    {
+        $bob = User::query()->create(['email' => 'bob@example.com', 'password' => Hash::make('bobs-password')]);
+
+        return $this->authorizeQuery($this->actingAs($bob)->post($idp->provider === 'default' ? '/auth/link' : "/auth/link/{$idp->provider}"), $idp->issuer);
+    }
+
+    /** @return array<string, string> an authorize URL's query */
+    private function queryOf(string $url): array
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        /** @var array<string, string> $query */
+        return $query;
+    }
+
+    #[Test]
     public function it_comes_back_to_the_page_asked_for_but_only_on_this_app(): void
     {
         $idp = new FakeIdp;
@@ -287,10 +534,26 @@ class SignInTest extends TestCase
     }
 
     #[Test]
+    public function outside_local_and_testing_it_signs_out_locally_only_from_a_cleartext_end_session_endpoint(): void
+    {
+        $idp = new FakeIdp;
+        $idp->metadata = ['end_session_endpoint' => 'http://idp.example/logout'];
+        $this->signIn($idp);
+        $this->app?->detectEnvironment(fn () => 'production');
+        // The CSRF check lets tests through only in testing.
+        $this->withoutMiddleware(PreventRequestForgery::class);
+
+        $this->post('/logout')->assertRedirect(url('/'));
+
+        $this->assertGuest();
+        $this->assertSame(0, DB::table('sso_sessions')->count());
+    }
+
+    #[Test]
     public function signing_in_again_replaces_only_this_sessions_row(): void
     {
         $idp = new FakeIdp;
-        DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 'another-local-session']);
+        DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 'another-local-session', 'created_at' => gmdate('Y-m-d H:i:s')]);
         $this->signIn($idp, ['auth_time' => time() - 400]);
         $this->withCookie(config('session.cookie'), session()->getId());
 

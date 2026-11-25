@@ -3,6 +3,7 @@
 namespace Lanyard\Http\Controllers;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\ResponseFactory;
@@ -62,6 +63,8 @@ final readonly class AuthorizeController
 
     private const string NO_ACCESS = 'The signed-in person may not use this app.';
 
+    private const string SOMEONE_ELSE = 'Someone else is signed in: the person this request is for has to sign in.';
+
     /**
      * Services that hold nothing a test swaps come in here, and so does
      * Assurance: Laravel skips an action parameter whose type an earlier
@@ -108,7 +111,7 @@ final readonly class AuthorizeController
             return $this->responses->json(['error' => 'invalid_request', 'error_description' => 'redirect_uri is required.'], 400);
         }
 
-        $client = $this->clients->find($authRequest->getClient()->getIdentifier()) ?? throw (new ModelNotFoundException)->setModel(Client::class);
+        $client = $this->clients->findFor($request, $authRequest->getClient()->getIdentifier()) ?? throw (new ModelNotFoundException)->setModel(Client::class);
         $resource = $this->resource($request, $authRequest, $client);
         $levels = AcrLevels::of($this->assurance);
         $oidc = $this->authenticationRequests->read($request, $authRequest, $client, $levels, forResource: $resource !== null);
@@ -128,8 +131,11 @@ final readonly class AuthorizeController
 
         $user = $guard->user() ?? throw new LogicException('A guard that is no guest has a user.');
 
-        if (! $oidc->isFor($user, $client, $this->people, $this->subjects)) {
-            $this->authorizationResponse->fail($authRequest, 'login_required', 'Someone else is signed in: the person this request is for has to sign in.');
+        // A request that can show a page is refused at once, as before; a
+        // silent one only at the end (hintsNameSomeoneElse()). The residual
+        // is in docs/threat-model.md ("Where access is checked").
+        if (! $oidc->isSilent() && ! $oidc->isFor($user, $client, $this->subjects)) {
+            $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
         }
 
         // The guard's user changed without a sign in (an impersonation, Auth::setUser()):
@@ -166,6 +172,10 @@ final readonly class AuthorizeController
             return $consent;
         }
 
+        if ($this->hintsNameSomeoneElse($oidc, $authRequest, $user, $client, $userId, $resource['uri'] ?? null)) {
+            $this->authorizationResponse->fail($authRequest, 'login_required', self::SOMEONE_ELSE);
+        }
+
         $request->session()->forget(self::ARRIVALS.'.'.$this->arrivalKey($request));
 
         $context = $this->assurance->context($request, $requirement);
@@ -173,6 +183,8 @@ final readonly class AuthorizeController
         // Read back at the token endpoint, from the code (AuthCodeRepository).
         $request->attributes->set(AuthCodeRepository::CONTEXT, [
             'acr' => $oidc->acrFor($context->acr),
+            // The session's own, which every minimum was met at (Redemptions).
+            'level' => $context->acr,
             'amr' => $context->amr,
             'auth_time' => $context->authTime,
             'session' => $idpSessions->of($hostSession),
@@ -187,6 +199,35 @@ final readonly class AuthorizeController
         return $this->authorizationResponse->code(Psr7::orOAuthError(
             fn () => $server->completeAuthorizationRequest($authRequest, Psr7::response())
         ));
+    }
+
+    /**
+     * Whether a silent request names someone other than the signed-in
+     * person: by id_token_hint or the claims parameter's sub
+     * (AuthenticationRequest::isFor()), or by login_hint
+     * (loginHintNames()). Asked only where a code would otherwise go, once
+     * access, step-up and consent have passed, so nothing before says who
+     * the client's hints name: a client the person withdrew consent from or
+     * lost access to can't tell which of its former users is visiting, and
+     * one they never allowed can't test an address. OIDC Core 3.1.2.1 asks
+     * for an error, not which comes first. The login_hint is held to the
+     * scopes the code will carry: those asked for that the client is
+     * registered for (ScopeRepository::finalizeScopes()), and at a third
+     * party those the person allowed as well.
+     */
+    private function hintsNameSomeoneElse(AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, Authenticatable $user, Client $client, string $userId, ?string $resource): bool
+    {
+        if (! $oidc->isSilent()) {
+            return false;
+        }
+
+        $scopes = array_values(array_filter(AuthCodeRepository::scopeNames($authRequest->getScopes()), $client->hasScope(...)));
+
+        if (Consents::isThirdParty($client)) {
+            $scopes = array_values(array_intersect($scopes, $this->consents->remembered($userId, $client, $resource)));
+        }
+
+        return ! $oidc->isFor($user, $client, $this->subjects) || ! $oidc->loginHintNames($user, $this->people, $scopes);
     }
 
     /**
@@ -206,10 +247,11 @@ final readonly class AuthorizeController
     /**
      * The protected resource the request asks a token for (RFC 8707), with
      * the client that owns it, or null for a token for this provider itself:
-     * one registered resource, and only its scopes besides openid, one of which
-     * the client is registered for. A resource's scope without a resource is
-     * refused, so no token for this provider carries it, and so is a client
-     * known by its metadata document without one.
+     * one registered resource, given once as text, and only its scopes
+     * besides openid, one of which the client is registered for. A
+     * resource's scope without a resource is refused, so no token for this
+     * provider carries it, and so is a client known by its metadata document
+     * without one.
      *
      * @return array{uri: string, owner: Client}|null
      */
@@ -218,6 +260,16 @@ final readonly class AuthorizeController
         $resources = Resources::requested($request);
         $scopes = AuthCodeRepository::scopeNames($authRequest->getScopes());
         $resourceScopes = array_keys(Resources::SCOPES);
+
+        // The consent page, its answer's key and the way back read the parsed
+        // query (AccessRequestController::authorizeParameters()), this the
+        // raw one: both have to name the same one resource, or none. PHP's
+        // parsing strips a leading space from a name and cuts it at a NUL
+        // byte, which the raw reading doesn't, and the page drops an array
+        // (resource[]=), which the raw reading takes.
+        if (count($resources) <= 1 && (AccessRequestController::authorizeParameters($request)['resource'] ?? null) !== ($resources[0] ?? null)) {
+            $this->authorizationResponse->fail($authRequest, 'invalid_target', 'Give the resource (resource) once, as text.');
+        }
 
         if ($resources === []) {
             // Anyone can publish a document on an allowed host: such an

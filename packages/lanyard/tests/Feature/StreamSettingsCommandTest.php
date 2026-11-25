@@ -108,6 +108,17 @@ final class StreamSettingsCommandTest extends TestCase
         }
     }
 
+    public function test_the_clients_name_is_printed_as_data_even_in_a_refusal(): void
+    {
+        $client = $this->register();
+        $client->forceFill(['name' => "<fg=red>app</>\n"])->save();
+
+        $this->assertContains('"<fg=red>app</>\u{000A}" is pushed security events at '.self::PUSH.', naming people by complex subjects.', $this->settings(['--ssf-push' => self::PUSH])[1]);
+
+        $client->forceFill(['secret' => null])->save();
+        $this->assertSame([1, ['ERROR  "<fg=red>app</>\u{000A}" is a public client, so it can\'t have a stream: it has no client credentials to manage or poll one with.']], $this->settings(['--ssf-poll' => true]));
+    }
+
     public function test_a_public_client_gets_no_stream_and_none_of_the_options(): void
     {
         $client = $this->register();

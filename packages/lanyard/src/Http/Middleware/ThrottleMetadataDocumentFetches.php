@@ -3,35 +3,33 @@
 namespace Lanyard\Http\Middleware;
 
 use Closure;
-use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Clients;
+use Lanyard\Clients\MetadataDocumentFetches;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * At authorize and logout anyone can name a client without authenticating,
- * and a metadata document that can't be fetched is never kept. So a request
- * there that makes the IdP fetch one (an allowed URL not stored, or past its
- * lifetime: Clients::fetchesOnFind()) counts against its address, and past
- * lanyard.rate_limits.metadata_document_fetches_per_address_per_minute the
- * browser gets the error page saying so (429, Retry-After) and nothing is
- * fetched. Requests for any other client aren't counted. The POST forms of
- * both endpoints arrive here as their GET.
- *
- * ponytail: per address; many addresses still make a fetch each. A per-URL
- * negative cache would break the rule that errors are never cached.
+ * At authorize and logout (and logout's confirmation) anyone can name a
+ * client without authenticating. The fetches of metadata documents those
+ * requests make count against their address where they happen
+ * (Clients::findFor(), MetadataDocumentFetches); this only answers the
+ * browser better once the address is over that limit: a request naming a
+ * client find() would fetch (Clients::fetchesOnFind()) gets the error page
+ * saying so (429, Retry-After) instead of the page for an unknown client.
+ * The client is looked for where the controllers read it: league's query
+ * string at authorize, the input (query, form or JSON body) at logout. A
+ * client only an ID token hint names isn't, but past the limit nothing is
+ * fetched for it either. The POST forms of both endpoints arrive here as
+ * their GET.
  */
 final readonly class ThrottleMetadataDocumentFetches
 {
-    /** When a host's published rate_limits array, which replaces the package's whole, leaves the key out. */
-    private const int FETCHES_PER_ADDRESS_PER_MINUTE = 30;
-
     public function __construct(
         private Clients $clients,
-        private RateLimiter $limiter,
+        private MetadataDocumentFetches $fetches,
         private Repository $config,
         private ResponseFactory $responses,
         private UrlGenerator $urls,
@@ -39,27 +37,17 @@ final readonly class ThrottleMetadataDocumentFetches
 
     public function handle(Request $request, Closure $next): Response
     {
-        $clientId = $request->query('client_id');
+        $named = array_filter(array_unique([$request->query('client_id'), $request->input('client_id')], SORT_REGULAR), is_string(...));
+        $fetches = array_filter($named, $this->clients->fetchesOnFind(...));
 
-        if (! is_string($clientId) || ! $this->clients->fetchesOnFind($clientId)) {
+        if ($fetches === [] || ($seconds = $this->fetches->exhausted($request->ip())) === null) {
             return $next($request);
         }
 
-        $key = 'lanyard-metadata-documents|'.$request->ip();
-        $limit = $this->config->get('lanyard.rate_limits.metadata_document_fetches_per_address_per_minute', self::FETCHES_PER_ADDRESS_PER_MINUTE);
-
-        if ($this->limiter->tooManyAttempts($key, $limit)) {
-            $seconds = $this->limiter->availableIn($key);
-
-            return $this->responses->view($this->config->get('lanyard.views.error'), [
-                'appName' => $this->config->get('app.name'),
-                'homeUrl' => $this->urls->to('/'),
-                'reason' => "Too many sign-in requests from your network for apps this site has to look up first. Try again in {$seconds} seconds.",
-            ], 429, ['Retry-After' => $seconds]);
-        }
-
-        $this->limiter->hit($key);
-
-        return $next($request);
+        return $this->responses->view($this->config->get('lanyard.views.error'), [
+            'appName' => $this->config->get('app.name'),
+            'homeUrl' => $this->urls->to('/'),
+            'reason' => "Too many sign-in requests from your network for apps this site has to look up first. Try again in {$seconds} seconds.",
+        ], 429, ['Retry-After' => $seconds]);
     }
 }

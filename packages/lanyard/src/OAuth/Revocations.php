@@ -68,7 +68,7 @@ final readonly class Revocations
     public function holdersAt(Client $client): Query
     {
         $now = $this->clock->now();
-        $live = fn (Builder $tokens) => $tokens->whereNotNull('user_id')->where('revoked', false)->where('expires_at', '>', $now)->where($this->workingAt($client))->select('user_id')->toBase();
+        $live = fn (Builder $tokens) => $tokens->whereNotNull('user_id')->tap(new LiveToken($now))->where($this->workingAt($client))->select('user_id')->toBase();
 
         return $live(AccessToken::query())->union($live(RefreshToken::query()));
     }
@@ -133,6 +133,16 @@ final readonly class Revocations
     }
 
     /**
+     * The client's own access tokens (client credentials: no person), once
+     * the registration they were minted under no longer holds
+     * (Clients::register()): none comes back to life if it holds again.
+     */
+    public function clientTokensAt(Client $client): void
+    {
+        $this->revoke(AccessToken::query()->where('client_id', $client->id)->whereNull('user_id'));
+    }
+
+    /**
      * The chain of the client's refresh token with this ID; nothing when the
      * token is another client's (RevocationController). The client is locked
      * first, as a removal locks it (Removals): a refresh of the chain under
@@ -143,7 +153,7 @@ final readonly class Revocations
     public function chainAt(Client $client, string $refreshTokenId): void
     {
         $this->db->transaction(function () use ($client, $refreshTokenId) {
-            Client::query()->whereKey($client->id)->lockForUpdate()->first();
+            Client::query()->lockedForUpdate($client->id)->get();
             $this->ofChains(RefreshToken::query()->whereKey($refreshTokenId)->where('client_id', $client->id)->pluck('chain_id'));
         });
     }
@@ -194,7 +204,7 @@ final readonly class Revocations
     private function lockingClients(Builder|array $clientIds, Closure $revoke): void
     {
         $this->db->transaction(function () use ($clientIds, $revoke) {
-            Client::query()->whereIn('id', $clientIds)->orderBy('id')->lockForUpdate()->get();
+            Client::query()->lockedForUpdate($clientIds)->get();
             $revoke();
         });
     }

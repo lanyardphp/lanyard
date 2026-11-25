@@ -4,11 +4,8 @@ namespace Lanyard\Connect;
 
 use Carbon\FactoryImmutable;
 use Illuminate\Auth\AuthManager;
-use Illuminate\Auth\DatabaseUserProvider;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Validated;
-use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Passwords\PasswordBrokerManager;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -31,7 +28,6 @@ use Lanyard\Connect\Http\Controllers\BackchannelLogoutController;
 use Lanyard\Connect\Http\Controllers\SecurityEventController;
 use Lanyard\Connect\Http\Controllers\SignInController;
 use Lanyard\Connect\Http\Middleware\EnsureSsoSessionIsLive;
-use LogicException;
 use Psr\Clock\ClockInterface;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -59,6 +55,7 @@ class ConnectServiceProvider extends PackageServiceProvider
         $this->app->singletonIf(ClockInterface::class, fn () => FactoryImmutable::getDefaultInstance());
         // From the container asked, which under Octane is the request's copy.
         $this->app->bind(OidcClient::class, fn (Container $app) => $app->make(OidcClients::class)->for());
+        $this->app->bind(HttpsRequirement::class, fn (Application $app) => new HttpsRequirement(fn (): bool => ! $app->environment('local', 'testing')));
     }
 
     public function packageBooted(): void
@@ -147,19 +144,24 @@ class ConnectServiceProvider extends PackageServiceProvider
     }
 
     /**
-     * Laravel's eloquent and database user providers, each wrapped so every
-     * password check through it refuses a user at an SSO domain, also one
-     * that skips the guard (Fortify's two-factor login). Each is made from
-     * the container the guard asks, which under Octane is the request's copy.
+     * Laravel's eloquent and database user providers, each subclassed so
+     * every password check through it refuses a user at an SSO domain, also
+     * one that skips the guard (Fortify's two-factor login), while it stays
+     * an EloquentUserProvider or DatabaseUserProvider to code that asks.
+     * Each is made from the container the guard asks, which under Octane is
+     * the request's copy.
      */
     private function closePasswordPathInUserProviders(AuthManager $auth): void
     {
-        $auth->provider('eloquent', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
-            new EloquentUserProvider($app->make(Hasher::class), $config['model']),
+        $auth->provider('eloquent', static fn (Container $app, array $config) => new SsoDomainsEloquentUserProvider(
+            $app->make(Hasher::class),
+            $config['model'],
             $app->make(SsoDomains::class),
         ));
-        $auth->provider('database', static fn (Container $app, array $config) => new SsoDomainsUserProvider(
-            new DatabaseUserProvider($app->make(ConnectionResolverInterface::class)->connection($config['connection'] ?? null), $app->make(Hasher::class), $config['table']),
+        $auth->provider('database', static fn (Container $app, array $config) => new SsoDomainsDatabaseUserProvider(
+            $app->make(ConnectionResolverInterface::class)->connection($config['connection'] ?? null),
+            $app->make(Hasher::class),
+            $config['table'],
             $app->make(SsoDomains::class),
         ));
     }
@@ -172,17 +174,7 @@ class ConnectServiceProvider extends PackageServiceProvider
      */
     private function closePasswordPathInResets(PasswordBrokerManager $brokers, Application $app): PasswordBrokerManager
     {
-        return new class($app) extends PasswordBrokerManager
-        {
-            protected function resolve($name): SsoDomainsPasswordBroker
-            {
-                $broker = parent::resolve($name);
-
-                return $broker instanceof PasswordBroker
-                    ? new SsoDomainsPasswordBroker($broker, $this->app->make(SsoDomains::class))
-                    : throw new LogicException('Laravel made a password broker the connector cannot wrap, so resets would stay open for SSO domains.');
-            }
-        };
+        return new SsoDomainsPasswordBrokerManager($app, static fn () => $app->make(SsoDomains::class));
     }
 
     /**
@@ -220,7 +212,8 @@ class ConnectServiceProvider extends PackageServiceProvider
 
     private function routes(Router $router): void
     {
-        $providers = $this->app->make(Providers::class)->names();
+        // As literal text: whereIn() joins them into a pattern as they are.
+        $providers = array_map(preg_quote(...), $this->app->make(Providers::class)->names());
 
         // A published config file may predate a key, so each falls back to its default.
         $path = fn (string $route, string $default): string|false => $this->config("routes.{$route}") ?? $default;
@@ -250,8 +243,13 @@ class ConnectServiceProvider extends PackageServiceProvider
                 $router->get($initiateLogin, [SignInController::class, 'initiate'])->name('oidc.initiate-login');
             }
 
+            // One redirect URI per provider, so an answer is only ever taken
+            // as its own provider's (the controller checks it against the
+            // flow's): the path alone with one provider, the path and the
+            // provider's name with more (OidcClients::callbackUrl()).
             if ($callback = $path('callback', 'auth/callback')) {
-                $router->get($callback, [SignInController::class, 'callback'])->name('oidc.callback');
+                $router->get($callback.'/{provider?}', [SignInController::class, 'callback'])
+                    ->whereIn('provider', $providers)->name('oidc.callback');
             }
 
             if ($signOut = $path('sign_out', 'logout')) {

@@ -10,6 +10,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 
@@ -67,10 +68,21 @@ final readonly class AccessRequestController
         return $back;
     }
 
-    /** @return array<string, string> the authorize parameters the request has, each given once, as text */
+    /**
+     * The authorize parameters the request has, each given once, as text:
+     * on the authorize request itself (GET) from its query alone, where
+     * league and AuthenticationRequests read them too, never a body that a
+     * JSON Content-Type would put first; on a form's POST from its input.
+     *
+     * @return array<string, string>
+     */
     public static function authorizeParameters(Request $request): array
     {
-        return array_filter($request->only(self::AUTHORIZE_PARAMETERS), is_string(...));
+        $input = in_array($request->getMethod(), ['GET', 'HEAD'], true)
+            ? Arr::only($request->query->all(), self::AUTHORIZE_PARAMETERS)
+            : $request->only(self::AUTHORIZE_PARAMETERS);
+
+        return array_filter($input, is_string(...));
     }
 
     /** Every attempt counts, refused or not, so the route can't be used to try app after app either. */

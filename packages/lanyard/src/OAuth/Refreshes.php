@@ -6,10 +6,8 @@ use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
-use Lanyard\Assurance\AcrLevels;
 use Lanyard\Assurance\Minimums;
 use Lanyard\Clients\Resources;
-use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\People;
 use Lanyard\Events\RefreshTokenReused;
 use Lanyard\Models\Client;
@@ -43,7 +41,6 @@ final readonly class Refreshes
         private People $people,
         private Access $access,
         private Minimums $minimums,
-        private Assurance $assurance,
         private Resources $resources,
     ) {}
 
@@ -86,19 +83,22 @@ final readonly class Refreshes
      */
     public function use(string $token, string $clientId): RefreshToken
     {
-        // Read with a shared lock, as Redemptions reads it, which a removal's
-        // lock on the client (Removals) waits for and makes this wait for:
-        // either the removal commits first and the access is gone, or this
-        // refresh does and the removal revokes its tokens with the rest. Taken
-        // before the token's row, in the order a removal takes the two.
-        $client = Client::query()->notRevoked()->whereKey($clientId)->sharedLock()->first()
-            ?? throw OAuthServerException::invalidRefreshToken('The client this refresh token was issued to is revoked.');
+        // The resource's client found first, unlocked: a chain's resource
+        // never changes, and the owner is checked again under the lock.
         $id = $this->tokens->idFrom($token);
         $tokens = RefreshToken::query()->whereKey($id ?? '')->where('client_id', $clientId);
-        // The resource's client next, the same way, still before the token:
-        // a chain's resource never changes, so it's read unlocked first.
         $resource = $id === null ? null : $tokens->clone()->value('resource');
-        $owner = is_string($resource) ? $this->resources->lockedOwner($resource) : null;
+        $ownerId = is_string($resource) ? $this->resources->owner($resource)?->id : null;
+        // Read with a shared lock, the resource's client with it in the one
+        // statement, in ID order, as Redemptions and a removal lock several:
+        // a removal's lock on either (Removals) waits for this and makes
+        // this wait for it, so either the removal commits first and the
+        // access is gone, or this refresh does and the removal revokes its
+        // tokens with the rest. Taken before the token's row, in the order a
+        // removal takes the two.
+        $locked = Client::query()->sharedLocked($ownerId === null ? [$clientId] : [$clientId, $ownerId])->get()->keyBy('id');
+        $client = $locked->get($clientId) ?? throw OAuthServerException::invalidRefreshToken('The client this refresh token was issued to is revoked.');
+        $owner = is_string($resource) && $ownerId !== null ? $this->resources->ownedBy($resource, $locked->get($ownerId)) : null;
         // Locked, so a revocation of its chain that committed while this
         // waited on the client is seen here, whatever snapshot the
         // transaction began with (MySQL's repeatable read).
@@ -133,7 +133,8 @@ final readonly class Refreshes
      * Whatever changed since the sign in the chain began, without waiting
      * for the sweep: the person is gone or may no longer use the client, or
      * a minimum level there (the provider's, the client's, a group's) is now
-     * above the one the chain was issued at; for a chain bound to a
+     * above the level the session met when the chain began
+     * (RefreshTokens::contextOf()); for a chain bound to a
      * resource, at the client that owns it too, which a chain whose
      * resource has no client any more can't be held to. A minimum the host
      * doesn't declare meets nothing, so it refuses too.
@@ -150,12 +151,8 @@ final readonly class Refreshes
             throw RefusedChain::resourceLost($token);
         }
 
-        $levels = AcrLevels::of($this->assurance);
-
-        foreach ($this->minimums->of($client, $token->user_id, $owner) as $acr) {
-            if (! is_string($acr) || ! $levels->meets($token->acr, $acr)) {
-                throw RefusedChain::belowMinimum($token);
-            }
+        if (! $this->minimums->allMetBy($this->tokens->contextOf($token)['level'], $client, $token->user_id, $owner)) {
+            throw RefusedChain::belowMinimum($token);
         }
     }
 

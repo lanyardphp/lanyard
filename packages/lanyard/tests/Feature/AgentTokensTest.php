@@ -2,6 +2,8 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -263,6 +265,50 @@ final class AgentTokensTest extends TestCase
         $this->assertSame([], app(YourAgents::class)->of((string) $this->ada->getKey()));
         $this->refresh($bobs['refresh_token'])->assertOk();
         $this->assertSame((string) $bob->getKey(), RefreshToken::query()->where('revoked', false)->sole()->user_id);
+    }
+
+    /**
+     * A redemption and a refresh of an agent's token lock its client and the
+     * resource's in one statement, in ID order, as a removal that covers
+     * both (a group's) locks them: one at a time, in another order, the two
+     * could each hold one and wait for the other.
+     */
+    public function test_a_redemption_and_a_refresh_lock_both_clients_at_once_in_id_order(): void
+    {
+        $both = [$this->agent->id, $this->owner->id];
+        $code = $this->agentCode();
+
+        $redeemed = $this->clientLocksDuring(fn () => $this->redeem($this->agent, $code)->assertOk());
+        $this->assertCount(1, $redeemed, 'The redemption locks both at once.');
+        $this->assertEqualsCanonicalizing($both, $redeemed[0]);
+
+        $chain = $this->agentTokens();
+        $refreshed = $this->clientLocksDuring(fn () => $this->refresh($chain['refresh_token'])->assertOk());
+        $this->assertCount(1, $refreshed, 'The refresh locks both at once.');
+        $this->assertEqualsCanonicalizing($both, $refreshed[0]);
+    }
+
+    /**
+     * The IDs each query in a transaction reads the clients by, as a list
+     * in ID order: the locks, whatever SQL each database gives them (the
+     * rows are locked in the order the query reads them).
+     *
+     * @return list<array<mixed>>
+     */
+    private function clientLocksDuring(Closure $run): array
+    {
+        $outside = DB::transactionLevel();
+        $locks = [];
+        DB::listen(function (QueryExecuted $query) use (&$locks, $outside) {
+            $sql = str_replace(['"', '`'], '', strtolower($query->sql));
+
+            if ($query->connection->transactionLevel() > $outside && str_starts_with($sql, 'select * from lanyard_clients where') && str_contains($sql, 'id in (') && str_contains($sql, 'order by id')) {
+                $locks[] = array_values(array_filter($query->bindings, is_string(...)));
+            }
+        });
+        $run();
+
+        return $locks;
     }
 
     /**

@@ -84,7 +84,10 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the kit reads these:
 | `LANYARD_CLIENT_METADATA_DOCUMENT_MAX_CACHE` | the longest a fetched document is kept, in seconds | 3600 |
 | `OIDC_REGISTRATION` | who may make an account: `invite` (someone holding an invitation, under the address it was sent to, plus the allowed domains) or `open` (anyone) | `invite` |
 | `OIDC_REGISTRATION_DOMAINS` | the allowed domains: comma-separated, exact domains, subdomains not included | none |
-| `TRUSTED_PROXIES` | a proxy in front of the app believed about HTTPS and the visitor's address: comma-separated addresses, or `*` | none |
+| `TRUSTED_PROXIES` | a proxy in front of the app believed about HTTPS and the visitor's address: comma-separated addresses or CIDR ranges naming every hop, or `REMOTE_ADDR` (only behind exactly one hop, the app reachable through it alone). A catch-all (`*`, `**`, a range of prefix length 0) is refused outside `APP_ENV=local` | none |
+| `SESSION_SECURE_COOKIE` | the session cookie is `Secure`, and then named `__Host-<app>-session` unless `SESSION_DOMAIN` is set; empty counts as unset | on, unless `APP_ENV` is `local` or `e2e` |
+| `CSP_ENFORCE` | the Inertia shell's Content Security Policy is enforced (`Content-Security-Policy`) rather than only reported (`Content-Security-Policy-Report-Only`): `true`, `1`, `yes` or `on`; anything else is off | `false` |
+| `CSP_REPORT_URI` | where browsers send that policy's violation reports (`report-uri`); sent only from pages with no route parameters and no query string, so a one-time token in a URL never reaches it | none |
 | `KEYRING_SUPPORT_CONTACT` | where people reach you about their account (a URL or an email address), named in the security emails | `support@example.com` |
 | `KEYRING_LOCATOR` | where sign ins come from, for the device list and the location risk signals: `cloudflare` (only when every request comes through Cloudflare) or `demo` (a "Pretend to be in" picker, only under `APP_ENV` `local` or `testing`) | nothing located |
 | `KEYRING_REVEAL_TAKEN` | registration says when an address is taken and signs new users in straight away, which lets anyone check who has an account | `false` |

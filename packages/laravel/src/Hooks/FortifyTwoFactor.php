@@ -3,6 +3,7 @@
 namespace Lanyard\Laravel\Hooks;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Lanyard\Laravel\LaravelSessions;
 use Lanyard\Laravel\Proof;
 use Lanyard\Laravel\Proofs;
 use Lanyard\SecurityEvents\SecurityEvents;
@@ -28,6 +29,10 @@ use Laravel\Fortify\Fortify;
  * (an app created) once the code works, so on its confirmation when
  * Fortify asks for one and on enabling only when it doesn't, and two-factor
  * turned off (an app deleted).
+ *
+ * Each only for the guard's people (LaravelSessions::isGuards(), which
+ * Proofs asks too): Fortify on a guard of its own is about another table,
+ * whose IDs may be the guard's people's too.
  */
 final readonly class FortifyTwoFactor
 {
@@ -43,7 +48,7 @@ final readonly class FortifyTwoFactor
 
     public const string FACTOR_DISABLED = TwoFactorAuthenticationDisabled::class;
 
-    public function __construct(private Proofs $proofs, private SecurityEvents $events) {}
+    public function __construct(private Proofs $proofs, private SecurityEvents $events, private LaravelSessions $sessions) {}
 
     public function handle(ValidTwoFactorAuthenticationCodeProvided $event): void
     {
@@ -86,7 +91,7 @@ final readonly class FortifyTwoFactor
 
     private function report(mixed $user, string $credentialType, string $changeType): void
     {
-        if ($user instanceof Authenticatable) {
+        if ($user instanceof Authenticatable && $this->sessions->isGuards($user, credentialChanged: true)) {
             $this->events->credentialChanged((string) $user->getAuthIdentifier(), $credentialType, $changeType);
         }
     }

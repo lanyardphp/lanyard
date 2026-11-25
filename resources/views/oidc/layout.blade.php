@@ -1,10 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title') · {{ config('app.name') }}</title>
-    <style>
+@php
+    // The policy names this stylesheet by its hash, worked out here from the
+    // stylesheet itself, so the two can't drift: change the style freely.
+    $pageStyle = <<<'CSS'
         body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 15px/1.5 system-ui, sans-serif; background: #fafafa; color: #171717; }
         main { width: min(420px, calc(100vw - 32px)); background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 28px; }
         h1 { font-size: 20px; margin: 0 0 8px; }
@@ -22,7 +21,16 @@
         .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 16px 0 0; color: #525252; }
         .facts dd { margin: 0; color: #171717; overflow-wrap: anywhere; }
         .warning { margin: 16px 0 0; padding: 8px 12px; border-radius: 8px; background: #fffbeb; color: #78350f; }
-    </style>
+    CSS;
+    $pageStyleHash = base64_encode(hash('sha256', $pageStyle, true));
+@endphp
+<head>
+    <meta charset="utf-8">
+    {{-- Nothing but the stylesheet below, by its hash, and this origin's images (the favicon). A view extending this layout gets no script. Not form-action, which browsers also hold a form's redirect to, and that goes to the client. --}}
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'sha256-{{ $pageStyleHash }}'; base-uri 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title') · {{ config('app.name') }}</title>
+    <style>{!! $pageStyle !!}</style>
 </head>
 <body><main>@yield('content')</main></body>
 </html>

@@ -37,6 +37,22 @@ class ProviderTest extends TestCase
         $this->assertTrue($provider->requiresLogoutTokenExp());
     }
 
+    #[Test]
+    public function outside_local_and_testing_an_issuer_that_isnt_https_is_refused(): void
+    {
+        config(['lanyard-connect.providers.default' => ['issuer' => 'http://idp.example', 'client_id' => 'a', 'client_secret' => 's']]);
+        $this->assertSame('http://idp.example', app(Providers::class)->named()->issuer, 'Testing takes an http issuer.');
+        $this->app?->detectEnvironment(fn () => 'local');
+        $this->assertSame('http://idp.example', app(Providers::class)->named()->issuer, 'Local takes an http issuer.');
+
+        $this->app?->detectEnvironment(fn () => 'production');
+
+        $this->expectException(ConnectMisconfigured::class);
+        $this->expectExceptionMessage("The Lanyard Connect provider [default] has an issuer that isn't https. Outside the local and testing environments codes and tokens only go over https: set 'providers.default.issuer' in config/lanyard-connect.php (OIDC_ISSUER for the default provider) to the provider's https URL.");
+
+        app(Providers::class)->named();
+    }
+
     /** @param  array<string, mixed>  $config */
     #[Test]
     #[DataProvider('misconfigurations')]

@@ -246,6 +246,55 @@ final class ConsentTest extends TestCase
     }
 
     /**
+     * A silent request's hints (login_hint, the claims parameter's sub) are
+     * compared only where a code would go: before consent the answer is the
+     * same whoever they name, so a client nobody allowed learns nothing from
+     * them, and a login_hint counts only with the email scope.
+     */
+    public function test_a_silent_requests_hints_answer_only_once_consent_has_passed(): void
+    {
+        $bob = User::fixture('Bob');
+        $hints = [
+            'own address' => ['login_hint' => (string) $this->ada->email],
+            'another address' => ['login_hint' => (string) $bob->email],
+            'unknown address' => ['login_hint' => 'nobody@example.test'],
+            'another subject' => ['claims' => (string) json_encode(['id_token' => ['sub' => ['value' => 'someone-else']]])],
+        ];
+        $answer = fn (array $hint) => $this->redirectQuery($this->get($this->authorizeUrl($this->third, ['prompt' => 'none', ...$hint])), $this->third);
+        $unhinted = $answer([]);
+
+        $this->assertSame('consent_required', $unhinted['error']);
+
+        foreach ($hints as $what => $hint) {
+            $this->assertSame($unhinted, $answer($hint), $what);
+        }
+
+        $this->assertDatabaseCount('lanyard_subjects', 0);
+
+        $this->approve($this->third);
+
+        $this->assertArrayHasKey('code', $answer($hints['own address']));
+        $this->assertSame('login_required', $answer($hints['another address'])['error']);
+        $this->assertSame('login_required', $answer($hints['unknown address'])['error']);
+        $this->assertSame('login_required', $answer($hints['another subject'])['error']);
+
+        // Without the email scope the client won't get the address, so its hint is ignored.
+        $this->assertArrayHasKey('code', $answer(['scope' => 'openid', ...$hints['another address']]));
+    }
+
+    /** Someone with no subject at the client yet isn't one a claims request names, even by a null value. */
+    public function test_a_claims_sub_value_never_matches_someone_without_a_subject_yet(): void
+    {
+        $asking = fn (array $sub) => ['claims' => (string) json_encode(['id_token' => ['sub' => $sub]])];
+
+        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['value' => null]))), $this->first)['error']);
+        $this->assertSame('login_required', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['values' => [null]]))), $this->first)['error']);
+        $this->assertDatabaseCount('lanyard_subjects', 0);
+
+        $this->assertArrayHasKey('code', $this->redirectQuery($this->get($this->authorizeUrl($this->first, $asking(['essential' => true]))), $this->first));
+    }
+
+    /**
      * Claims asked for by name (the claims parameter) go to a third party
      * only within the scopes this request asks for, which its consent
      * covers: one allowed openid alone gets no email or name that way, with

@@ -12,6 +12,9 @@ use Lanyard\Lanyard;
  * while a SET with that iat would still be accepted (lanyard.signals.max_age),
  * then pruned. By issuer, not the sender's row, so removing a sender and
  * adding it again doesn't open its old SETs to replay.
+ *
+ * Its times are in UTC (Lanyard\Support\UtcDateTime), as dateTime columns,
+ * which no database converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -21,8 +24,8 @@ return new class extends Migration
             $table->id();
             $table->string('issuer');
             $table->char('jti_hash', 64);
-            $table->timestamp('issued_at');
-            $table->timestamp('received_at');
+            $table->dateTime('issued_at');
+            $table->dateTime('received_at');
 
             $table->unique(['issuer', 'jti_hash']);
             $table->index('issued_at');

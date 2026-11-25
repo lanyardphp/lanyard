@@ -9,6 +9,9 @@ use Lanyard\Lanyard;
  * A security event: something that happened to one IdP session, to one
  * person's access to one client, to one person, or to one stream, that
  * clients are told about. Its txn is shared by every token it causes.
+ *
+ * Its times are in UTC (Lanyard\Support\UtcDateTime), as dateTime columns,
+ * which no database converts through its session's zone.
  */
 return new class extends Migration
 {
@@ -25,8 +28,8 @@ return new class extends Migration
             $table->uuid('txn');
             $table->string('initiator', 16)->nullable();
             $table->json('reason')->nullable();
-            $table->timestamp('occurred_at')->index();
-            $table->timestamp('created_at')->nullable();
+            $table->dateTime('occurred_at')->index();
+            $table->dateTime('created_at')->nullable();
 
             // Each ended session's clients are owed its event, found by session.
             $table->index(['idp_session_id', 'type']);

@@ -6,6 +6,7 @@ use DateInterval;
 use Lanyard\Claims\ClaimsRequest;
 use Lanyard\Models\AuthCode;
 use Lanyard\OAuth\Repositories\AuthCodeRepository;
+use Lanyard\Support\UtcDateTime;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
@@ -46,9 +47,13 @@ final readonly class AuthCodes
 
     /**
      * The context the authorize request stored on the code, checked to be
-     * complete.
+     * complete. Its level is the one the session met when the code was
+     * issued, which the minimums are held against at the token endpoint
+     * (Redemptions). Not the ID token's acr: that answers what the app
+     * asked, and for an essential acr can be below the session's. A code
+     * stored without it falls back to its acr.
      *
-     * @return array{nonce: string|null, acr: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
+     * @return array{nonce: string|null, acr: string, level: string, amr: list<string>, auth_time: int, session: string, claims: ClaimsRequest}
      */
     public function context(string $codeId): array
     {
@@ -61,6 +66,7 @@ final readonly class AuthCodes
             || ! is_string($context['session'] ?? null)
             || ! is_array($context['amr'] ?? null) || ! array_is_list($context['amr'])
             || array_filter($context['amr'], fn ($value) => ! is_string($value)) !== []
+            || (isset($context['level']) && ! is_string($context['level']))
             || (isset($context['nonce']) && ! is_string($context['nonce']))
             || (isset($context['claims']) && ! is_array($context['claims']))) {
             throw new RuntimeException('The code has no complete OpenID Connect context.');
@@ -69,6 +75,7 @@ final readonly class AuthCodes
         return [
             'nonce' => $context['nonce'] ?? null,
             'acr' => $context['acr'],
+            'level' => $context['level'] ?? $context['acr'],
             'amr' => $context['amr'],
             'auth_time' => $context['auth_time'],
             'session' => $context['session'],
@@ -93,7 +100,7 @@ final readonly class AuthCodes
     public function forgetExpiredContexts(): int
     {
         return AuthCode::query()
-            ->where('expires_at', '<', $this->clock->now()->sub(new DateInterval('PT'.self::CONTEXT_KEPT_AFTER_EXPIRY_MINUTES.'M')))
+            ->where('expires_at', '<', UtcDateTime::of($this->clock->now()->sub(new DateInterval('PT'.self::CONTEXT_KEPT_AFTER_EXPIRY_MINUTES.'M'))))
             ->whereNotNull('context')
             ->update(['context' => null]);
     }

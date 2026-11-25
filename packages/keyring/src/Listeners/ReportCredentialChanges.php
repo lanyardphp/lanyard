@@ -23,7 +23,9 @@ use Lanyard\SecurityEvents\SecurityEvents;
  * email code is never a factor.
  *
  * Synchronous, after Keyring saved the change: the SET is owed before the
- * request answers.
+ * request answers. By the user's ID, which names the same person to Lanyard
+ * as Keyring's guard and Lanyard's share one user provider (the adapter
+ * refuses to boot otherwise).
  */
 final readonly class ReportCredentialChanges
 {

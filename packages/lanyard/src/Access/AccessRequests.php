@@ -61,9 +61,9 @@ final readonly class AccessRequests
 
         return $this->db->transaction(function () use ($userId, $clientId, $reason) {
             // Locked, so two requests at once can't each find none pending.
-            $client = Client::query()->notRevoked()->whereKey($clientId)->lockForUpdate()->first();
+            $client = Client::query()->lockedForUpdate($clientId)->first();
 
-            if ($client === null || ! $client->requestable || $this->access->mayUse($userId, $client)) {
+            if ($client === null || $client->revoked || ! $client->requestable || $this->access->mayUse($userId, $client)) {
                 throw ValidationException::withMessages(['client_id' => 'There is no app with that ID you can ask to use (client_id).']);
             }
 

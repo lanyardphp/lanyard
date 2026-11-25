@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Schema;
  * gave none; sub is null only on rows written before it was kept.
  * step_up_lapsed_at is when the provider said the session's assurance fell,
  * a Unix time on its clock (compared with auth_time), so
- * RequireRecentVerification asks again.
+ * RequireRecentVerification asks again. created_at and updated_at are in
+ * UTC whatever app.timezone is (SsoSessions), so a logout finds the
+ * sessions that began before it across a daylight-saving change.
  */
 return new class extends Migration
 {
@@ -24,8 +26,8 @@ return new class extends Migration
             $table->string('sid')->nullable();
             $table->string('session_id')->unique();
             $table->unsignedBigInteger('step_up_lapsed_at')->nullable();
-            $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->nullable();
+            $table->dateTime('created_at');
+            $table->dateTime('updated_at')->nullable();
 
             $table->index(['provider', 'sid']);
             $table->index(['provider', 'sub']);

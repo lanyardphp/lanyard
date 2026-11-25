@@ -12,7 +12,9 @@ use Lanyard\Consent\Consents;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\RefreshToken;
+use Lanyard\OAuth\LiveToken;
 use Lanyard\OAuth\Revocations;
+use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -34,6 +36,7 @@ final readonly class YourAgents
         private Resources $resources,
         private ClockInterface $clock,
         private Revocations $revocations,
+        private SecurityEvents $events,
     ) {}
 
     /**
@@ -44,7 +47,7 @@ final readonly class YourAgents
     public function of(string $userId): array
     {
         $consents = $this->db->table($this->tables->name('consents'))->where('user_id', $userId)->get()->groupBy('client_id');
-        $live = fn (Builder $tokens) => $tokens->where('user_id', $userId)->whereNotNull('resource')->where('revoked', false)->where('expires_at', '>', $this->clock->now());
+        $live = fn (Builder $tokens) => $tokens->where('user_id', $userId)->whereNotNull('resource')->tap(new LiveToken($this->clock->now()));
         $tokens = AccessToken::query()->where($live)->get()->toBase()->concat(RefreshToken::query()->where($live)->get())->groupBy('client_id');
 
         $clients = Client::query()->notRevoked()->whereIn('id', $consents->keys()->merge($tokens->keys())->unique())->orderBy('name')->get();
@@ -66,9 +69,11 @@ final readonly class YourAgents
     /**
      * Take back everything the person allowed the client, for every
      * resource, and every code and token of theirs it holds, chains whole
-     * (Revocations::ofAgent()). A client that isn't one of theirs is
-     * refused as an unknown one is, so the answer says nothing about anyone
-     * else's agents.
+     * (Revocations::ofAgent()), and sign them out of it alone
+     * (SecurityEvents::consentWithdrawn()): it is owed a logout token, and
+     * its earlier ID tokens no longer sign them out without asking. A
+     * client that isn't one of theirs is refused as an unknown one is, so
+     * the answer says nothing about anyone else's agents.
      *
      * @throws ValidationException
      */
@@ -79,7 +84,9 @@ final readonly class YourAgents
 
         $this->db->transaction(function () use ($userId, $agent) {
             $this->consents->withdraw($userId, $agent->clientId);
-            $this->revocations->ofAgent($userId, Client::query()->findOrFail($agent->clientId));
+            $client = Client::query()->findOrFail($agent->clientId);
+            $this->revocations->ofAgent($userId, $client);
+            $this->events->consentWithdrawn($userId, $client);
         });
     }
 

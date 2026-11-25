@@ -11,7 +11,7 @@ beforeEach(function () {
 
     foreach (['s1' => 'idp-session-1', 's2' => 'idp-session-1', 's3' => 'idp-session-2'] as $session => $sid) {
         DB::table('sessions')->insert(['id' => $session, 'user_id' => $this->user->id, 'payload' => '', 'last_activity' => time()]);
-        DB::table('sso_sessions')->insert(['sid' => $sid, 'session_id' => $session]);
+        DB::table('sso_sessions')->insert(['sid' => $sid, 'session_id' => $session, 'created_at' => gmdate('Y-m-d H:i:s')]);
     }
 });
 
@@ -45,7 +45,7 @@ it('answers 200 when the IdP sends a logout it already carried out again, and do
     // so a delivery whose answer got lost comes again as another token.
     postLogoutToken($this, $this->idp->logoutToken(['jti' => 'delivery-1', 'iat' => time() - 5]))->assertOk();
     DB::table('sessions')->insert(['id' => 's4', 'user_id' => $this->user->id, 'payload' => '', 'last_activity' => time()]);
-    DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 's4']);
+    DB::table('sso_sessions')->insert(['sid' => 'idp-session-1', 'session_id' => 's4', 'created_at' => gmdate('Y-m-d H:i:s')]);
 
     postLogoutToken($this, $this->idp->logoutToken(['jti' => 'delivery-1']))->assertOk();
 
@@ -77,7 +77,7 @@ it('carries out every logout token of a burst from the IdP', function () {
     // them all from the IdP's one address; one held back would never come again.
     foreach (range(1, 100) as $i) {
         DB::table('sessions')->insert(['id' => "burst-{$i}", 'user_id' => $this->user->id, 'payload' => '', 'last_activity' => time()]);
-        DB::table('sso_sessions')->insert(['sid' => "burst-sid-{$i}", 'session_id' => "burst-{$i}"]);
+        DB::table('sso_sessions')->insert(['sid' => "burst-sid-{$i}", 'session_id' => "burst-{$i}", 'created_at' => gmdate('Y-m-d H:i:s')]);
 
         postLogoutToken($this, $this->idp->logoutToken(['sid' => "burst-sid-{$i}", 'jti' => "burst-jti-{$i}"]))->assertOk();
     }
@@ -104,7 +104,7 @@ it('refuses a logout token', function (Closure $token) {
 
 it('signs out a browser whose IdP session was logged out', function () {
     $this->actingAs($this->user);
-    DB::table('sso_sessions')->insert(['sid' => 'idp-session-9', 'session_id' => session()->getId()]);
+    DB::table('sso_sessions')->insert(['sid' => 'idp-session-9', 'session_id' => session()->getId(), 'created_at' => gmdate('Y-m-d H:i:s')]);
     session()->put('oidc.claims', ['auth_time' => time(), 'name' => 'Alice', 'sid' => 'idp-session-9']);
     $this->get('/')->assertOk()->assertSee('Alice');
 

@@ -44,17 +44,15 @@ final readonly class Resources
     }
 
     /**
-     * The client that owns the resource, unless it's revoked, read with a
-     * shared lock inside the caller's transaction: a removal of access to
-     * it (Removals) locks it for update, so a redemption or a refresh of a
-     * token for its resource either waits for the removal and finds the
-     * access gone, or commits first and the removal revokes what it gave.
+     * The client, when it still owns the resource: for a caller that found
+     * the owner unlocked and has locked it since with its own client, in ID
+     * order (Redemptions, Refreshes). A shared lock on the resource's row
+     * instead would deadlock with set(), which locks the client and then
+     * rewrites the rows.
      */
-    public function lockedOwner(string $resource): ?Client
+    public function ownedBy(string $resource, ?Client $client): ?Client
     {
-        $owner = $this->owner($resource);
-
-        return $owner === null ? null : Client::query()->notRevoked()->whereKey($owner->id)->sharedLock()->first();
+        return $client !== null && $this->owner($resource)?->id === $client->id ? $client : null;
     }
 
     /** @return list<string> the client's resources */
@@ -70,8 +68,8 @@ final readonly class Resources
      * the codes and tokens bound to it (Revocations::ofResources()) and what
      * people allowed agents there (Consents), so giving the URI to a client
      * again, this one or another, revives none of them. The client is
-     * locked first, as a removal locks it: a refresh for its resource under
-     * way (lockedOwner()) commits before anything is revoked.
+     * locked first, as a removal locks it: a redemption or a refresh for its
+     * resource under way (ownedBy()) commits before anything is revoked.
      *
      * @param  list<string>  $resources  https URIs without a fragment, each no other client's
      *
@@ -93,7 +91,7 @@ final readonly class Resources
         }
 
         $this->db->transaction(function () use ($client, $resources) {
-            Client::query()->whereKey($client->id)->lockForUpdate()->first();
+            Client::query()->lockedForUpdate($client->id)->get();
             $dropped = array_values(array_diff($this->of($client), $resources));
 
             $this->table()->where('client_id', $client->id)->delete();

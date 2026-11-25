@@ -11,12 +11,12 @@ use Psr\Clock\ClockInterface;
 /**
  * When a membership or an assignment ends, as an admin writes it: anything
  * Carbon parses, a moment ("2026-12-01T09:00:00Z") or a time from now
- * ("+1 hour"), read on the injected clock so a test clock applies. Kept in
- * the clock's zone to the second: Live and the sweep compare it with the
- * clock's now, the database compares the two as they're written, and every
- * other Lanyard time, Laravel's own timestamps too, is stored in that zone
- * (app.timezone). On a host in UTC that's UTC. The governance API reads its
- * expiries here, and so can its commands and a console.
+ * ("+1 hour"), read on the injected clock so a test clock applies, to the
+ * second, and given back in the clock's zone (app.timezone). Stored in UTC
+ * (UtcDateTime), as Live and the sweep compare it with the clock's now:
+ * the database compares the two as they're written, and in a zone with
+ * daylight saving the wall clock repeats an hour each year. The governance
+ * API reads its expiries here, and so can its commands and a console.
  */
 final readonly class Expiries
 {

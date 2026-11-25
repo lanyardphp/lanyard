@@ -18,6 +18,7 @@ use Lanyard\Access\Members;
 #[Description('Add (or update), remove or list the people in a group')]
 final class MemberCommand extends Command
 {
+    use PrintsStoredText;
     use ReportsRefusals;
     use WarnsWithoutBackChannel;
 
@@ -82,7 +83,7 @@ final class MemberCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->table(['User ID', 'Expires'], $all->map(fn ($member) => [$member->user_id, $member->expires_at?->toIso8601ZuluString()]));
+        $this->table(['User ID', 'Expires'], $all->map(fn ($member) => [self::printable($member->user_id), $member->expires_at?->toIso8601ZuluString()]));
 
         return self::SUCCESS;
     }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 use Lanyard\Models\SigningKey;
 use Lanyard\Security\Secrets;
+use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 
@@ -80,7 +81,7 @@ class SigningKeys
 
             SigningKey::query()
                 ->where('state', SigningKeyState::Retired)
-                ->where('retired_at', '<', $now->sub(new DateInterval('PT'.$this->retentionHours().'H')))
+                ->where('retired_at', '<', UtcDateTime::of($now->sub(new DateInterval('PT'.$this->retentionHours().'H'))))
                 ->delete();
 
             SigningKey::query()->each(fn (SigningKey $key) => $key->encryptAgain($this->secrets));

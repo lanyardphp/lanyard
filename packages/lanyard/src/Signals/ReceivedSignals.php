@@ -15,6 +15,7 @@ use Lanyard\Models\SignalSender;
 use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\Signing\Tokens;
 use Lanyard\Subjects\Subjects;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -167,7 +168,7 @@ final readonly class ReceivedSignals
         }
 
         if (array_key_exists('sub', $claims) || array_key_exists('exp', $claims)) {
-            throw new SignalRefused('invalid_request', 'A SET has neither sub nor exp (RFC 8417 section 2.2): its subject is in sub_id.');
+            throw new SignalRefused('invalid_request', 'A SET has neither sub nor exp (SSF 1.0 sections 4.1.2 and 4.1.7): its subject is in sub_id.');
         }
 
         $events = $claims['events'] ?? null;
@@ -204,8 +205,8 @@ final readonly class ReceivedSignals
             $first = $this->db->table($this->tables->name('received_signals'))->insertOrIgnore([
                 'issuer' => $sender->issuer,
                 'jti_hash' => hash('sha256', $jti),
-                'issued_at' => $now->setTimestamp($iat),
-                'received_at' => $now,
+                'issued_at' => UtcDateTime::of($now->setTimestamp($iat)),
+                'received_at' => UtcDateTime::of($now),
             ]);
 
             if ($first === 0) {
@@ -226,7 +227,7 @@ final readonly class ReceivedSignals
     public function prune(): int
     {
         return $this->db->table($this->tables->name('received_signals'))
-            ->where('issued_at', '<', $this->clock->now()->sub(new DateInterval("PT{$this->maxAge()}S")))
+            ->where('issued_at', '<', UtcDateTime::of($this->clock->now()->sub(new DateInterval("PT{$this->maxAge()}S"))))
             ->delete();
     }
 
@@ -263,7 +264,7 @@ final readonly class ReceivedSignals
         }
 
         if (! is_string($subject['sub'] ?? null)) {
-            throw new SignalRefused('invalid_request', 'An iss_sub subject has a sub (RFC 9493 section 3.2.6).');
+            throw new SignalRefused('invalid_request', 'An iss_sub subject has a sub (RFC 9493 section 3.2.3).');
         }
 
         return $this->subjects->userOf($sender->client_id, $subject['sub']);

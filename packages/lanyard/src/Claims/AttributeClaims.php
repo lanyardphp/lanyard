@@ -11,7 +11,8 @@ use Lanyard\Models\Client;
 /**
  * The claims a Laravel user model has without any help: its email, name and
  * updated_at attributes, and whether the address is verified when it
- * implements MustVerifyEmail. Extend it for more.
+ * implements MustVerifyEmail. Extend it for more of the claims a scope
+ * lists (UserClaims::BY_SCOPE): only those are ever released.
  */
 class AttributeClaims implements ClaimsResolver
 {

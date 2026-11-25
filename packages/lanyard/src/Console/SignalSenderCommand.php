@@ -22,6 +22,7 @@ use Lanyard\Signals\Senders;
 #[Description('Add (or update), update, remove or list who may send this IdP security events (SETs), and what each event type does')]
 final class SignalSenderCommand extends Command
 {
+    use PrintsStoredText;
     use ReportsRefusals;
 
     public function handle(Senders $senders, Effects $effects): int
@@ -109,7 +110,7 @@ final class SignalSenderCommand extends Command
         }
 
         if ($sender->client !== null && in_array(Effects::SESSION_REVOKED, $sender->event_types, true)) {
-            $this->components->warn("Many apps send session-revoked whenever someone signs out of them: each sign out at \"{$sender->client->name}\" then signs that person out everywhere.");
+            $this->components->warn('Many apps send session-revoked whenever someone signs out of them: each sign out at "'.self::printable($sender->client->name).'" then signs that person out everywhere.');
         }
     }
 
@@ -151,7 +152,7 @@ final class SignalSenderCommand extends Command
     private static function namesPeopleBy(SignalSender $sender): string
     {
         return match (true) {
-            $sender->client !== null => "their sub at \"{$sender->client->name}\" (iss_sub)",
+            $sender->client !== null => 'their sub at "'.self::printable($sender->client->name).'" (iss_sub)',
             $sender->email_subjects => 'their email address',
             default => 'nobody (a vendor names people by email only with --email-subjects)',
         };

@@ -74,11 +74,39 @@ return [
     |
     | A proxy in front of the app, like `tailscale serve` or a load balancer,
     | is only believed about the visitor's address and HTTPS when it's listed
-    | here: comma-separated addresses, or * for any.
+    | here: comma-separated addresses or CIDR ranges, every hop's. The proxy
+    | must replace any X-Forwarded-Host, -Proto and -Port the visitor sent.
+    | A catch-all (*, ** or a range of prefix length 0) trusts every hop, which
+    | lets the visitor choose their address behind a proxy that appends to
+    | X-Forwarded-For: the app refuses to start with one unless APP_ENV is
+    | local. REMOTE_ADDR trusts whichever peer connected: right only behind
+    | exactly one proxy hop, with the app unreachable except through it.
+    | Left unset on Laravel Cloud, Forge or Vapor, Laravel trusts * itself,
+    | which this check doesn't see: name the proxy there. Nor does it see
+    | ranges that only add up to every address (0.0.0.0/1,128.0.0.0/1).
     |
     */
 
     'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Content Security Policy
+    |--------------------------------------------------------------------------
+    |
+    | The Inertia shell (sign in, password, two-factor and every other app
+    | page) sends a CSP: script from this origin or with the response's nonce
+    | alone. It goes out as Content-Security-Policy-Report-Only until
+    | CSP_ENFORCE is true (or 1, yes, on; anything else, no and off
+    | included, is false): watch the reports (CSP_REPORT_URI, or the
+    | browser's console) on a real deployment first, then enforce it.
+    |
+    */
+
+    'content_security_policy' => [
+        'enforce' => filter_var(env('CSP_ENFORCE', false), FILTER_VALIDATE_BOOL),
+        'report_uri' => env('CSP_REPORT_URI'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

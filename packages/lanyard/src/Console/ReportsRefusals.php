@@ -9,10 +9,13 @@ use Illuminate\Validation\ValidationException;
  * in brackets, by its own word for it ("There is no group "qa" (groups)."),
  * and each command puts its own option or argument there ("(--access)"),
  * for every word it knows in the message ("A public client (--public) has no
- * secret (--secret).").
+ * secret (--secret)."). A message can quote what someone else chose (a
+ * metadata document's client name), so it is printed as stored text.
  */
 trait ReportsRefusals
 {
+    use PrintsStoredText;
+
     /** @param  array<string, string>  $names  the API's word for each argument => the command's */
     private function refused(ValidationException $refusal, array $names = []): int
     {
@@ -23,7 +26,7 @@ trait ReportsRefusals
 
         foreach ($refusal->errors() as $messages) {
             foreach ($messages as $message) {
-                $this->components->error(strtr($message, $brackets));
+                $this->components->error(self::printable(strtr($message, $brackets)));
             }
         }
 

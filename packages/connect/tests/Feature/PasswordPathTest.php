@@ -2,6 +2,8 @@
 
 namespace Lanyard\Connect\Tests\Feature;
 
+use Illuminate\Auth\DatabaseUserProvider;
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -226,6 +228,30 @@ class PasswordPathTest extends TestCase
             ->assertSessionMissing('login.id');
 
         $this->assertGuest();
+    }
+
+    /**
+     * Each guard's user provider refuses a login typed at an SSO domain
+     * before it looks anyone up, whoever the address belongs to.
+     */
+    #[Test]
+    #[DataProvider('guards')]
+    public function every_guards_user_provider_refuses_a_login_at_an_sso_domain_before_looking_anyone_up(string $guard): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('company.com accounts sign in with single sign-on.');
+        Auth::guard($guard)->attempt(['email' => 'nobody@company.com', 'password' => 'password']);
+    }
+
+    /**
+     * Still Laravel's own provider to code that asks, as Lanyard does before
+     * it ends a deleted user's sessions and forgets their subjects.
+     */
+    #[Test]
+    public function each_user_provider_is_still_laravels_eloquent_or_database_one(): void
+    {
+        $this->assertInstanceOf(EloquentUserProvider::class, Auth::createUserProvider('users'));
+        $this->assertInstanceOf(DatabaseUserProvider::class, Auth::createUserProvider('people'));
     }
 
     /** A user of the app's own login, with Fortify's two-factor authentication confirmed. */

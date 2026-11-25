@@ -9,9 +9,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\ClientRegistrations;
+use Lanyard\Exceptions\MayNoLongerManageStream;
+use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
+use Lanyard\OAuth\LiveToken;
 use Lanyard\Security\Secrets;
+use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 
 /**
@@ -45,6 +49,7 @@ final readonly class Streams
         private Secrets $secrets,
         private DatabaseManager $db,
         private SsfDeliveries $deliveries,
+        private ClockInterface $clock,
     ) {}
 
     public function of(Client $client): ?Stream
@@ -57,13 +62,16 @@ final readonly class Streams
      * section 8.1.1.1): pushed to its endpoint, with the authorization
      * header it gives, or polled, delivering those of the events it
      * requested that Lanyard sends (events_delivered, a subset of both: SSF
-     * 1.0 section 8.1.1). Null when it has one already.
+     * 1.0 section 8.1.1). Null when it has one already. Made with a token
+     * (the API's), it's kept only while that token still lets the client
+     * manage one (stillManagedWith()).
      *
      * @param  list<string>  $eventsRequested
      *
      * @throws ValidationException
+     * @throws MayNoLongerManageStream when the token no longer lets the client manage a stream
      */
-    public function create(Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $eventsRequested): ?Stream
+    public function create(Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $eventsRequested, ?AccessToken $madeWith = null): ?Stream
     {
         $this->check($client, $deliveryMethod, $endpointUrl);
 
@@ -71,7 +79,15 @@ final readonly class Streams
         // stream. In a savepoint inside a caller's transaction, which
         // PostgreSQL would otherwise abort.
         try {
-            return $this->db->transaction(fn () => $this->save(new Stream, $client, $deliveryMethod, $endpointUrl, $authorizationHeader, array_values(array_unique($eventsRequested)), Stream::RECEIVER));
+            return $this->db->transaction(function () use ($client, $deliveryMethod, $endpointUrl, $authorizationHeader, $eventsRequested, $madeWith) {
+                $stream = $this->save(new Stream, $client, $deliveryMethod, $endpointUrl, $authorizationHeader, array_values(array_unique($eventsRequested)), Stream::RECEIVER);
+
+                if ($madeWith !== null) {
+                    $this->stillManagedWith($madeWith);
+                }
+
+                return $stream;
+            });
         } catch (UniqueConstraintViolationException) {
             return null;
         }
@@ -122,6 +138,28 @@ final readonly class Streams
     {
         if (! $client->confidential()) {
             throw ValidationException::withMessages(['stream' => "\"{$client->name}\" is a public client, so it can't have a stream: it has no client credentials to manage or poll one with."]);
+        }
+    }
+
+    /**
+     * The stream just saved, checked against its client read again with a
+     * shared lock, which a registration's lock on it (Clients::register())
+     * waits for and makes this wait for: either the registration commits
+     * first and this finds the token revoked or the client unable to manage
+     * a stream, or this does and the registration removes the stream. The
+     * token live, the client confidential with client_credentials and
+     * ssf.manage.
+     *
+     * @throws MayNoLongerManageStream and the stream isn't kept
+     */
+    private function stillManagedWith(AccessToken $token): void
+    {
+        $client = Client::query()->sharedLocked($token->client_id)->first();
+        // Locked, so a revocation that committed while this waited on the client is seen, whatever snapshot the transaction began with.
+        $live = AccessToken::query()->whereKey($token->id)->tap(new LiveToken($this->clock->now()))->sharedLock()->first(['id']) !== null;
+
+        if (! $live || $client === null || ! $client->confidential() || ! $client->handlesGrant('client_credentials') || ! $client->hasScope('ssf.manage')) {
+            throw new MayNoLongerManageStream;
         }
     }
 

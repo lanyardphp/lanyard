@@ -2,6 +2,7 @@
 
 namespace Lanyard\Access;
 
+use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\DatabaseManager;
@@ -26,6 +27,8 @@ use Lanyard\Models\Client;
  */
 final readonly class Groups
 {
+    private const int LOCKING_ATTEMPTS = 3;
+
     public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance) {}
 
     /**
@@ -99,8 +102,7 @@ final readonly class Groups
     {
         $group = $this->named($name, 'name');
 
-        $this->db->transaction(function () use ($group, $actorId) {
-            $clients = $this->clientsOf($group);
+        $this->withClientsLocked($group, function (Collection $clients) use ($group, $actorId) {
             ClientAssignment::query()->where('group_id', $group->id)->delete();
 
             foreach ($clients as $client) {
@@ -112,6 +114,49 @@ final readonly class Groups
             $group->delete();
             $this->changed(AccessChanged::GROUP_DELETED, $group, $actorId);
         });
+    }
+
+    /**
+     * The change, in a transaction that locks the clients the group is
+     * assigned to before it reads anything (Client's lockedForUpdate()),
+     * then the group, which an assignment of the group waits for
+     * (Assignments), given those clients read again under the locks. They're found before the
+     * transaction; when another was assigned to the group in between, the
+     * transaction begins again with it, up to three times in all, and after
+     * that a client it still missed is locked only when its sign outs are
+     * reached (Removals).
+     *
+     * @template T
+     *
+     * @param  Closure(Collection<int, Client>): T  $change
+     * @return T
+     */
+    public function withClientsLocked(Group $group, Closure $change): mixed
+    {
+        $clients = $this->clientsOf($group);
+        $attempt = 0;
+
+        do {
+            $attempt++;
+            // The clients it missed, to begin again with, or none and what the change returned.
+            [$missed, $result] = $this->db->transaction(function () use ($group, $change, $clients, $attempt): array {
+                Client::query()->lockedForUpdate($clients->map(fn (Client $client) => $client->id)->all())->get();
+                // Then the group, after its clients, the order an assignment
+                // of it takes the two (Assignments): none can commit after
+                // the read below until this does.
+                Group::query()->whereKey($group->id)->lockForUpdate()->first();
+                $locked = $this->clientsOf($group);
+
+                if ($attempt < self::LOCKING_ATTEMPTS && array_diff($locked->modelKeys(), $clients->modelKeys()) !== []) {
+                    return [$locked, null];
+                }
+
+                return [null, $change($locked)];
+            });
+            $clients = $missed ?? $clients;
+        } while ($missed !== null);
+
+        return $result;
     }
 
     /**

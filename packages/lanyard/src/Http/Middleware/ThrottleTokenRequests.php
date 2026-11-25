@@ -9,6 +9,8 @@ use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Clients;
+use Lanyard\Clients\MetadataDocumentFetches;
+use Lanyard\Http\ClientAuthentication;
 use Lanyard\OAuth\Repositories\ClientRepository;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,11 +24,15 @@ use Symfony\Component\HttpFoundation\Response;
  * A public client never authenticates (league asks nothing of it), and
  * anyone can name one, so its requests count against it and their address
  * together, never as failed authentications.
+ * A request naming a metadata document's URL that would make the IdP
+ * fetch it while its address is past that limit (MetadataDocumentFetches)
+ * is answered 429 too, not invalid_client: a client behind a shared
+ * address would take that as its own failure.
  * Refused in RFC 6749 5.2's format, with Retry-After.
  */
 class ThrottleTokenRequests
 {
-    public function __construct(private readonly RateLimiter $limiter, private readonly Repository $config, private readonly ResponseFactory $responses, private readonly Clients $clients) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly Repository $config, private readonly ResponseFactory $responses, private readonly Clients $clients, private readonly MetadataDocumentFetches $fetches) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -54,6 +60,10 @@ class ThrottleTokenRequests
             return $this->tooManyRequests($address);
         }
 
+        if ($clientId !== '' && $this->clients->fetchesOnFind($clientId) && ($seconds = $this->fetches->exhausted($request->ip())) !== null) {
+            return $this->tooManyRequestsFor($seconds);
+        }
+
         $response = $next($request);
 
         if ($public) {
@@ -79,12 +89,10 @@ class ThrottleTokenRequests
         return $response;
     }
 
-    /** The client the request names, read as league reads it: the form body first, then HTTP Basic, never the query string. */
+    /** The client the request names, as league and ClientAuthentication read it. */
     private function namedClient(Request $request): string
     {
-        $id = $request->request->get('client_id') ?? $request->getUser();
-
-        return is_string($id) ? $id : '';
+        return ClientAuthentication::namedClient($request);
     }
 
     private static function clientKey(string $clientId): string
@@ -99,8 +107,11 @@ class ThrottleTokenRequests
 
     private function tooManyRequests(string $key): JsonResponse
     {
-        $seconds = $this->limiter->availableIn($key);
+        return $this->tooManyRequestsFor($this->limiter->availableIn($key));
+    }
 
+    private function tooManyRequestsFor(int $seconds): JsonResponse
+    {
         return $this->responses->json([
             'error' => 'invalid_request',
             'error_description' => "Too many requests: try again in {$seconds} seconds.",

@@ -28,12 +28,21 @@ use stdClass;
  * minimum. Everyone it holds, whatever their session's level, which the IdP
  * can only judge inside a request. The codes it holds that nobody has
  * redeemed yet are revoked with them, a client's minimum taking the codes
- * for its resources too: the token endpoint
- * doesn't ask for a minimum, and a code issued just before would otherwise
- * buy a session below this one, for someone with no grant yet too.
+ * for its resources too. The token endpoint also refuses a code issued
+ * below a minimum that holds now (Redemptions), which covers a code issued
+ * while this runs, before the minimum commits.
  *
- * Inside the caller's transaction, if it has one, the logout tokens go once
- * it commits.
+ * Each client is locked for update before anyone is read or signed out of
+ * it, as a removal locks it (Removals): a code being redeemed or a token
+ * refreshed there under way commits first and its tokens go with the rest,
+ * or waits and finds them revoked. Unlocked, PostgreSQL's update doesn't
+ * see the tokens a refresh stores after the update began, and they stay
+ * live. One transaction for each client, inside the caller's if it has one,
+ * where the logout tokens go once it commits; a caller whose transaction
+ * reads anything first locks the client before that (Client's
+ * lockedForUpdate(), lanyard:client-settings). A group's minimum is applied
+ * after it commits (lanyard:group), so each client is locked only for its
+ * own sign outs.
  */
 final readonly class RaisedMinimums
 {
@@ -58,6 +67,10 @@ final readonly class RaisedMinimums
      * A group's minimum, which holds its live members on every client: each of
      * them, at every client they have signed in to.
      *
+     * Not inside a transaction of the caller's: each client's lock is held
+     * until it commits, so every client would stay locked, and every sign
+     * in and refresh wait, for the whole run.
+     *
      * @return array<string, int> how many were signed out of each client, by client ID
      */
     public function applyToMembersOf(Group $group): array
@@ -72,6 +85,10 @@ final readonly class RaisedMinimums
      * The provider's minimum (lanyard.minimum_acr): everyone, at every
      * client they have signed in to.
      *
+     * Not inside a transaction of the caller's: each client's lock is held
+     * until it commits, so every client would stay locked, and every sign
+     * in and refresh wait, for the whole run.
+     *
      * @return array<string, int> how many were signed out of each client, by client ID
      */
     public function applyEverywhere(): array
@@ -82,7 +99,8 @@ final readonly class RaisedMinimums
     }
 
     /**
-     * Client by client, a thousand people at a time, as Removals reads them.
+     * Client by client, each locked first in a transaction of its own, a
+     * thousand people at a time, as Removals reads them.
      *
      * @param  iterable<Client>  $clients
      * @param  Closure(Query): Query  $among  narrows who the minimum holds, by user_id
@@ -93,15 +111,18 @@ final readonly class RaisedMinimums
         $signedOut = [];
 
         foreach ($clients as $client) {
-            $signedIn = $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')->union($this->revocations->holdersAt($client));
+            $this->db->transaction(function () use ($client, $among, &$signedOut) {
+                Client::query()->lockedForUpdate($client->id)->get();
+                $signedIn = $this->db->table($this->tables->name('grants'))->where('client_id', $client->id)->select('user_id')->union($this->revocations->holdersAt($client));
 
-            $among($this->db->query()->fromSub($signedIn, 'signed_in'))->chunkById(self::CHUNK, function (Collection $chunk) use ($client, &$signedOut) {
-                foreach ($chunk as $person) {
-                    /** @var stdClass $person */
-                    $this->events->minimumRaised((string) $person->user_id, $client);
-                    $signedOut[$client->id] = ($signedOut[$client->id] ?? 0) + 1;
-                }
-            }, 'user_id');
+                $among($this->db->query()->fromSub($signedIn, 'signed_in'))->chunkById(self::CHUNK, function (Collection $chunk) use ($client, &$signedOut) {
+                    foreach ($chunk as $person) {
+                        /** @var stdClass $person */
+                        $this->events->minimumRaised((string) $person->user_id, $client);
+                        $signedOut[$client->id] = ($signedOut[$client->id] ?? 0) + 1;
+                    }
+                }, 'user_id');
+            });
         }
 
         return $signedOut;

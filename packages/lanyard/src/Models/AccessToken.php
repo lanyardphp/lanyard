@@ -5,6 +5,7 @@ namespace Lanyard\Models;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Lanyard\Lanyard;
+use Lanyard\Support\UtcDateTime;
 
 /**
  * An access token's row; the token itself is opaque (Lanyard\OAuth\OpaqueAccessToken).
@@ -14,7 +15,7 @@ use Lanyard\Lanyard;
  * @property string $client_id
  * @property list<string> $scopes
  * @property bool $revoked
- * @property CarbonInterface $expires_at
+ * @property CarbonInterface $expires_at stored in UTC (UtcDateTime), read in the app's zone
  * @property string|null $idp_session_id the IdP session it dies with
  * @property string|null $auth_code_id the code it was redeemed from
  * @property array<string, mixed>|null $claims_request
@@ -34,7 +35,7 @@ class AccessToken extends Model
 
     protected function casts(): array
     {
-        return ['scopes' => 'array', 'revoked' => 'boolean', 'expires_at' => 'datetime', 'claims_request' => 'array'];
+        return ['scopes' => 'array', 'revoked' => 'boolean', 'expires_at' => UtcDateTime::class, 'claims_request' => 'array'];
     }
 
     public function isForAUser(): bool

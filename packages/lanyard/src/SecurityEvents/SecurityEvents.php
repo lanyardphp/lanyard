@@ -8,10 +8,12 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Lanyard\Access\Access;
 use Lanyard\Claims\ClaimsRequest;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
+use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
 use stdClass;
@@ -31,6 +33,9 @@ final readonly class SecurityEvents
     public const string ACCESS_REMOVED = 'access.removed';
 
     public const string MINIMUM_RAISED = 'minimum.raised';
+
+    /** The person took back what they allowed a client (YourAgents::withdraw()). */
+    public const string CONSENT_WITHDRAWN = 'consent.withdrawn';
 
     public const string CREDENTIAL_CHANGED = 'credential.changed';
 
@@ -54,6 +59,7 @@ final readonly class SecurityEvents
     private const array SIGNED_OUT_OF_REASONS = [
         self::ACCESS_REMOVED => 'The person may no longer use this app.',
         self::MINIMUM_RAISED => 'The minimum assurance level for this app was raised.',
+        self::CONSENT_WITHDRAWN => 'The person took back what they allowed this app.',
     ];
 
     public function __construct(
@@ -64,6 +70,7 @@ final readonly class SecurityEvents
         private Revocations $revocations,
         private SsfDeliveries $ssf,
         private CaepEvents $caep,
+        private Access $access,
     ) {}
 
     /**
@@ -119,11 +126,24 @@ final readonly class SecurityEvents
     }
 
     /**
+     * The person took back what they allowed the client (YourAgents::withdraw(),
+     * inside its transaction): signed out of that client alone (signOutOf()),
+     * so its earlier ID tokens no longer sign them out of the IdP without
+     * asking. Their codes and tokens there are revoked by withdraw() itself,
+     * so tokens other clients hold for this one's resources are left alone.
+     */
+    public function consentWithdrawn(string $userId, Client $client): void
+    {
+        $this->signOutOf($userId, $client, self::CONSENT_WITHDRAWN, revokingTokens: false);
+    }
+
+    /**
      * One of the person's credentials changed, in CAEP's words (section 3.3):
      * a credential_type such as password, fido2-platform, fido2-roaming or
      * app, and a change_type of create, revoke, update or delete. Every
-     * client with a stream where they have a grant is sent credential-change;
-     * what it does about it is its own business. Reported by the adapters'
+     * client with a stream where they have a grant, and that they may still
+     * use (Access), is sent credential-change; what it does about it is its
+     * own business. Reported by the adapters'
      * hooks, or by the host for any change they don't hear of.
      *
      * @throws InvalidArgumentException for a type CAEP doesn't define
@@ -192,7 +212,8 @@ final readonly class SecurityEvents
      * it names (null for nobody, or for a type that names no one) and the
      * sending app's client (null for a vendor). One that signs the person out
      * everywhere also sends session-revoked, naming them alone, to each app
-     * with a stream where they have a grant and no live session; an app they
+     * with a stream where they have a grant, may still use (Access) and have
+     * no live session; an app they
      * are signed in to is told as the sign-out ends that session, with its
      * sid. So each app gets one SET: call this before the sign-out.
      */
@@ -235,7 +256,7 @@ final readonly class SecurityEvents
     public function prune(DateTimeInterface $occurredBefore): int
     {
         return $this->db->table($this->tables->name('security_events'))
-            ->where('occurred_at', '<', $occurredBefore)
+            ->where('occurred_at', '<', UtcDateTime::of($occurredBefore))
             ->whereNotExists(fn (Builder $deliveries) => $deliveries->from($this->tables->name('event_deliveries'))
                 ->whereColumn('event_id', $this->tables->name('security_events').'.id')
                 ->where('status', LogoutDeliveryState::Pending))
@@ -247,18 +268,25 @@ final readonly class SecurityEvents
      * though their IdP sessions go on: their access tokens at that client
      * stop working, and the client is owed a logout token for each of their
      * live IdP sessions it is in. Signing in to it again starts afresh,
-     * under a new sid.
+     * under a new sid. Its stream is told (session-revoked) for a removal,
+     * and otherwise only about someone who may still use it ("apply now"
+     * reads grants, which outlive access, and a former member may still
+     * withdraw their consent): a client someone lost is told once, by the
+     * removal, and nothing more (CaepEvents). A caller that revokes
+     * the tokens its own way passes revokingTokens false.
      */
-    private function signOutOf(string $userId, Client $client, string $type): void
+    private function signOutOf(string $userId, Client $client, string $type, bool $revokingTokens = true): void
     {
-        $eventId = $this->db->transaction(function () use ($userId, $client, $type) {
+        $eventId = $this->db->transaction(function () use ($userId, $client, $type, $revokingTokens) {
             $eventId = (string) Str::ulid();
 
             $this->db->table($this->tables->name('security_events'))->insert(
                 $this->event($eventId, $type, self::GRANT_TARGET, ['user_id' => $userId, 'client_id' => $client->id, 'reason' => (string) json_encode(['en' => self::SIGNED_OUT_OF_REASONS[$type]])]),
             );
 
-            $this->revocations->ofPersonAt($userId, $client);
+            if ($revokingTokens) {
+                $this->revocations->ofPersonAt($userId, $client);
+            }
 
             $this->owe(
                 $this->db->table($this->tables->name('session_clients'))
@@ -271,7 +299,9 @@ final readonly class SecurityEvents
                 [$eventId],
             );
 
-            $this->caep->signedOutOf($eventId, $userId, $client);
+            if ($type === self::ACCESS_REMOVED || $this->access->mayUse($userId, $client)) {
+                $this->caep->signedOutOf($eventId, $userId, $client);
+            }
 
             return $eventId;
         });
@@ -304,7 +334,7 @@ final readonly class SecurityEvents
      */
     private function event(string $id, string $type, string $targetType, array $target): array
     {
-        $now = $this->clock->now();
+        $now = UtcDateTime::now($this->clock);
 
         return ['id' => $id, 'type' => $type, 'target_type' => $targetType, ...$target, 'txn' => (string) Str::uuid(), 'occurred_at' => $now, 'created_at' => $now];
     }

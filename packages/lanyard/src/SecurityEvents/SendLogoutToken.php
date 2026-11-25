@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Lanyard\Exceptions\OutOfAttempts;
 use Lanyard\Models\Client;
+use Lanyard\Security\CappedAnswer;
 use Lanyard\Security\HttpsRequirement;
 use Lanyard\Security\PublicConnection;
 use Lanyard\Signing\Tokens;
@@ -31,7 +32,11 @@ use Throwable;
  * that's longer, unless the client's circuit breaker holds its deliveries
  * back (ThrottlePerClient); anything else (a redirect, any other 4xx, a
  * connection that reached a special-use address outside local and testing)
- * is a refusal, recorded without another try.
+ * is a refusal, recorded without another try. An answer is never
+ * inflated, and curl stops reading one that announces or reaches more than
+ * MAX_ANSWER_BYTES as sent (it may have buffered a little more by then):
+ * such an answer counts by its status and headers alone, its body never
+ * recorded.
  */
 class SendLogoutToken implements ShouldQueue
 {
@@ -39,6 +44,9 @@ class SendLogoutToken implements ShouldQueue
 
     /** Attempts at one delivery in all, the sweep's included. */
     public const int ATTEMPTS = 5;
+
+    /** Past this many bytes of a client's answer, as sent (never inflated), curl stops reading it: only its status and headers are acted on. */
+    public const int MAX_ANSWER_BYTES = 4096;
 
     /** An HTTP date as RFC 9110 5.6.7 has senders write it (IMF-fixdate). */
     private const string HTTP_DATE = 'D, d M Y H:i:s \G\M\T';
@@ -90,17 +98,20 @@ class SendLogoutToken implements ShouldQueue
         }
 
         $connection = new PublicConnection($https->applies());
+        $cap = new CappedAnswer(self::MAX_ANSWER_BYTES);
 
         try {
-            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection);
-        } catch (ConnectionException $exception) {
-            if ($connection->wasRefused()) {
+            $response = $this->post($http, $config, $uri, $tokens->logoutToken($delivery->client_id, $delivery->sub, $delivery->sid, $delivery->jti), $connection, $cap);
+        } catch (ConnectionException|RequestException $exception) {
+            if (($stopped = $cap->stoppedWithoutBody()) !== null) {
+                $response = $stopped;
+            } elseif ($connection->wasRefused()) {
                 $this->giveUp($deliveries, $delivery, $connection->refusal());
 
                 return;
+            } else {
+                $this->tryAgain($deliveries, $delivery, $exception, $clock);
             }
-
-            $this->tryAgain($deliveries, $delivery, $exception, $clock);
         }
 
         if ($response->successful()) {
@@ -170,9 +181,13 @@ class SendLogoutToken implements ShouldQueue
         return $date->getTimestamp() - $clock->now()->getTimestamp();
     }
 
-    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection): Response
+    /** @param  CappedAnswer  $cap  over when curl stopped reading an answer over MAX_ANSWER_BYTES, holding its status and headers */
+    private function post(Factory $http, Repository $config, string $uri, string $logoutToken, PublicConnection $connection, CappedAnswer $cap): Response
     {
-        return $http->asForm()->timeout(5)->withoutRedirecting()->withOptions($connection->options())
+        return $http->asForm()->timeout(5)->withoutRedirecting()
+            // An answer over MAX_ANSWER_BYTES as sent counts by its status and headers alone (CappedAnswer).
+            ->withOptions($cap->options())
+            ->withOptions($connection->options())
             ->when($config->get('lanyard.ca_bundle'), fn ($request, string $ca) => $request->withOptions(['verify' => $ca]))
             ->post($uri, ['logout_token' => $logoutToken]);
     }

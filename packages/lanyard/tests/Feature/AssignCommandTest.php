@@ -40,6 +40,21 @@ final class AssignCommandTest extends TestCase
         app(Groups::class)->create('engineering', null, null);
     }
 
+    public function test_the_clients_name_and_those_assigned_are_printed_as_data(): void
+    {
+        $this->client->forceFill(['name' => "<fg=red>a</>\npp\e[8m"])->save();
+        $shown = '"<fg=red>a</>\u{000A}pp\u{001B}[8m"';
+        app(Assignments::class)->assignPerson($this->client, $this->ada->email, null, null);
+        ClientAssignment::query()->where('client_id', self::ID)->update(['user_id' => "ada\e]0;x\x07"]);
+
+        $this->assertSame([0, ["INFO  Group \"engineering\" may use {$shown}, with no expiry."]], $this->runCommand('lanyard:assign', ['action' => 'add', 'client-id' => self::ID, '--group' => 'engineering']));
+        $this->assertSame([0, [
+            "INFO  Group \"engineering\" is no longer assigned to {$shown}.",
+            "WARN  {$shown} has no back-channel logout URI (lanyard:client --backchannel-logout-uri): removing someone's access can only revoke their tokens, and they stay signed in to it until its own session ends.",
+        ]], $this->runCommand('lanyard:assign', ['action' => 'remove', 'client-id' => self::ID, '--group' => 'engineering']));
+        $this->assertContains('| person ada\u{001B}]0;x\u{0007} |         |', $this->runCommand('lanyard:assign', ['action' => 'list', 'client-id' => self::ID])[1]);
+    }
+
     public function test_add_assigns_a_group_or_a_person_and_running_it_again_gives_them_the_new_expiry(): void
     {
         $group = ['action' => 'add', 'client-id' => self::ID, '--group' => 'engineering'];
