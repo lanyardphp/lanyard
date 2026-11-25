@@ -465,6 +465,7 @@ class SignInTest extends TestCase
     private function linkWith(FakeIdp $idp): array
     {
         $bob = User::query()->create(['email' => 'bob@example.com', 'password' => Hash::make('bobs-password')]);
+        $bob->markEmailAsVerified();
 
         return $this->authorizeQuery($this->actingAs($bob)->post($idp->provider === 'default' ? '/auth/link' : "/auth/link/{$idp->provider}"), $idp->issuer);
     }

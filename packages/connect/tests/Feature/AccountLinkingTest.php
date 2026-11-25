@@ -391,7 +391,7 @@ class AccountLinkingTest extends TestCase
     {
         $idp = new FakeIdp;
         app(ShadowUsers::class)->link(app(Providers::class)->named(), $idp->sub, $this->bob);
-        DB::table('sso_sessions')->insert(['provider' => 'default', 'sub' => 'someone-elses-sub', 'sid' => 'someone-elses-idp-session', 'session_id' => 'someone-elses-session']);
+        DB::table('sso_sessions')->insert(['provider' => 'default', 'sub' => 'someone-elses-sub', 'sid' => 'someone-elses-idp-session', 'session_id' => 'someone-elses-session', 'created_at' => now()]);
         $this->signIn($idp, ['sid' => 'another-browsers-idp-session']);
         $this->flushSession();
         $this->app['auth']->forgetGuards();
