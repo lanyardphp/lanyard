@@ -10,6 +10,13 @@
 # bin/ci/with-database gives every run its own container and port. Each job's
 # output is printed whole once the last lane is done.
 #
+# The browser suites (e2e, the providers) then run one after another, and last
+# the four conformance plans in two lanes of two, each plan in a compose
+# project of its own. The suite's build and the compose image are made once
+# before the lanes start, so they don't each build them at the same time.
+# Playwright never runs beside the lanes: it clears test-results/, where they
+# write their results.
+#
 # Every job but e2e, the providers and conformance (containers on PHP 8.5)
 # runs on the php first on PATH, the Breeze app's build included:
 # PATH=/opt/homebrew/opt/php/bin:$PATH bin/ci/all runs them on Homebrew's php
@@ -60,27 +67,36 @@ run_lane() {
     done
 }
 
+# Runs the lanes at the same time, then prints each job's output whole.
+run_lanes() {
+    local lane job lane_jobs
+    for lane in "$@"; do
+        run_lane "$lane" &
+    done
+    wait
+    for lane in "$@"; do
+        IFS=';' read -ra lane_jobs <<<"$lane"
+        for job in "${lane_jobs[@]}"; do
+            jobs_in_order+=("$job")
+            printf '\n==> %s\n' "$job"
+            cat "$(log_of "$job")"
+        done
+    done
+}
+
 jobs_in_order=('bin/ci/lint')
 run_live 'bin/ci/lint'
 
 printf '\n==> the PHP suites, at the same time\n'
-for lane in "${lanes[@]}"; do
-    run_lane "$lane" &
-done
-wait
-for lane in "${lanes[@]}"; do
-    IFS=';' read -ra lane_jobs <<<"$lane"
-    for job in "${lane_jobs[@]}"; do
-        jobs_in_order+=("$job")
-        printf '\n==> %s\n' "$job"
-        cat "$(log_of "$job")"
-    done
-done
+run_lanes "${lanes[@]}"
 
-for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf'; do
+for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done
+
+printf '\n==> the conformance plans, two at a time\n'
+run_lanes 'bin/ci/conformance ssf;bin/ci/conformance rp' 'bin/ci/conformance op;bin/ci/conformance laravel'
 
 printf '\n'
 status=0
