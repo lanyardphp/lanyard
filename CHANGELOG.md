@@ -8,6 +8,10 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
 
+### `lanyard/starter-kit`
+
+- With `BREACHED_PASSWORD_CHECK=true`, the check at sign in asks the `UncompromisedVerifier` bound when someone signs in, so one bound in another provider's `boot()` is used too.
+
 ## 0.1.0 (2026-11-24)
 
 The first release.

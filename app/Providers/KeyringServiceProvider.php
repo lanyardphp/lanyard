@@ -139,10 +139,11 @@ class KeyringServiceProvider extends ServiceProvider
             // they choose another, whatever it scores, so it scores nothing:
             // at Keyring's 40 it would take the owner's 75 past 90 on its
             // own once a stranger added failed attempts.
-            ...config('keyring.passwords.uncompromised') === true
-                ? [$this->app->make(BreachedPassword::class, ['score' => 0])]
-                : [],
+            ...config('keyring.passwords.uncompromised') === true ? [BreachedPassword::class] : [],
         ]);
+        // Keyring builds it at the first sign in, so it asks whichever
+        // UncompromisedVerifier is bound by then.
+        $this->app->when(BreachedPassword::class)->needs('$score')->give(fn () => 0);
 
         // Keyring's pages already match the starter kit's names (auth/login,
         // auth/challenge...). Step-up confirmation reuses the challenge page.
