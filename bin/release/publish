@@ -15,12 +15,9 @@
 # RELEASING.md's go list, read from it. With --push, which refuses to start
 # while this checkout or the relying party has uncommitted changes, it then
 # pushes, by URL (push_url in bin/release/repos, never a configured remote,
-# never a token in the URL), to the repos named, or all of them: the monorepo
-# gets a commit of the export's tree on top of monorepo_base on the branch
-# monorepo_branch, after checking that GitHub's main still holds
-# monorepo_base (never main, never a force push); the splits, the kit and the
-# example app get main and their v<release_version> tag. It creates no
-# repository.
+# never a token in the URL), to the repos named, or all of them: the splits,
+# the kit and the example app get main and their v<release_version> tag. The
+# monorepo, developed on GitHub, isn't one of them. It creates no repository.
 #
 # Its own folder, release_out/publish, gets a .lanyard-publish marker, as does
 # each folder it makes there, and is replaced only when it carries one.
@@ -30,12 +27,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=bin/release/repos
 . "$here/repos"
 if [[ -f $here/local ]]; then
-    # shellcheck source=bin/release/local
+    # shellcheck source=/dev/null
     . "$here/local"
 fi
 
 usage='usage: bin/release/publish [--push [repo...]]'
-all=("$monorepo")
+all=()
 for entry in "${splits[@]}"; do all+=("${entry#*:}"); done
 all+=("$starter_kit" "$example_app")
 push=
@@ -82,7 +79,6 @@ step() { printf '\n==> %s\n' "$1"; }
 git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
 repo_dir() {
     case $1 in
-        "$monorepo") echo "$mono" ;;
         "$starter_kit") echo "$kit" ;;
         "$example_app") echo "$example" ;;
         *) echo "$splits_dir/$1.git" ;;
@@ -162,14 +158,5 @@ fi
 
 for repo in "${targets[@]}"; do
     step "push $repo"
-    url=$(push_url "$repo")
-    if [[ $repo == "$monorepo" ]]; then
-        git -C "$mono" fetch -q "$url" refs/heads/main
-        git -C "$mono" merge-base --is-ancestor "$monorepo_base" FETCH_HEAD ||
-            { echo "publish: $url's main no longer holds $monorepo_base; refusing to push" >&2; exit 1; }
-        commit=$(as_release_author git -C "$mono" -c commit.gpgsign=false commit-tree 'HEAD^{tree}' -p "$monorepo_base" -m "$monorepo_message")
-        git -C "$mono" push "$url" "$commit:refs/heads/$monorepo_branch"
-    else
-        git -C "$(repo_dir "$repo")" push "$url" refs/heads/main "refs/tags/$tag"
-    fi
+    git -C "$(repo_dir "$repo")" push "$(push_url "$repo")" refs/heads/main "refs/tags/$tag"
 done
