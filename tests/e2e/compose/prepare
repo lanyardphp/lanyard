@@ -5,8 +5,8 @@
 # Breeze app's when bin/ci/conformance layers the suite on, and Keycloak's,
 # authentik's and their relying parties' when bin/ci/providers layers the
 # providers on), env files for the identity provider and both apps (as their
-# READMEs set them up for Valet), and the dependencies. bin/sso-demo does the
-# rest.
+# READMEs set them up for Valet, with the identity provider's CSP enforced),
+# and the dependencies. bin/sso-demo does the rest.
 set -euo pipefail
 idp=/src/lanyard
 sp=$("$idp/bin/ci/sso-app-path")
@@ -37,6 +37,7 @@ CACHE_STORE=database
 QUEUE_CONNECTION=sync
 MAIL_MAILER=log
 MAIL_FROM_ADDRESS="sso@lanyard.test"
+CSP_ENFORCE=true
 ENV
 
 app_env() {
