@@ -1,11 +1,12 @@
 # Lean while the lanyardphp repos are private, Actions minutes being limited:
 # a pull request runs lint and, on SQLite and PHP 8.5, the suites of the
-# packages and apps it touches (bin/ci/touched picks them from git diff).
+# packages and apps it touches, and the frontend check if it touches the
+# starter's frontend (bin/ci/touched picks them from git diff).
 # workflow_dispatch, directly or from the release workflow, runs the rest:
 # the PHP suites on PostgreSQL and MySQL and on 8.6 (8.5 is the minimum), the
-# packages with --prefer-lowest, the Breeze app and e2e. Each job only
-# prepares the runner and calls a script in bin/ci/; bin/ci/all runs every
-# job locally. The relying party is test-relying-party/.
+# packages with --prefer-lowest, the Breeze app, the frontend check and e2e.
+# Each job only prepares the runner and calls a script in bin/ci/; bin/ci/all
+# runs every job locally. The relying party is test-relying-party/.
 name: CI
 
 on:
@@ -40,10 +41,51 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
+      - id: composer
+        run: echo "cache=$(composer config cache-dir)" >> "$GITHUB_OUTPUT"
+      # The packages install from their composer.json (bin/ci/with-siblings).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer.outputs.cache }}
+          key: composer-${{ hashFiles('composer.lock', 'test-relying-party/composer.lock', 'packages/*/composer.json') }}
+          restore-keys: composer-
+      # PHPStan's result caches, its tmpDir in each phpstan.neon.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            storage/phpstan
+            packages/*/build/phpstan
+            test-relying-party/storage/phpstan
+          key: phpstan-${{ hashFiles('composer.lock', 'test-relying-party/composer.lock', 'packages/*/composer.json', '**/phpstan.neon') }}
+          restore-keys: phpstan-
       - run: composer install --no-interaction --no-progress
       - run: composer install --no-interaction --no-progress
         working-directory: test-relying-party
       - run: bin/ci/lint
+
+  # Pull requests that touch the starter's frontend, and workflow_dispatch.
+  frontend:
+    needs: touched
+    if: ${{ !cancelled() && (needs.touched.result == 'skipped' || needs.touched.outputs.frontend == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # PHP for Keyring's browser helpers in vendor/ and Wayfinder's artisan.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      # The Node of the compose environment's image (tests/e2e/compose/Dockerfile).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - run: composer install --no-interaction --no-progress && touch .env
+      - run: npm ci --no-audit --no-fund
+      - run: bin/ci/frontend
 
   # Pull requests: the SQLite suites of what the pull request touches.
   touched:
@@ -52,6 +94,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.touched.outputs.suites }}
+      frontend: ${{ steps.touched.outputs.frontend }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,8 +103,9 @@ jobs:
           persist-credentials: false
       - id: touched
         run: |
-          suites=$(git diff --name-only HEAD^ HEAD | bin/ci/touched | jq --raw-input --null-input --compact-output '[inputs]')
-          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          touched=$(git diff --name-only HEAD^ HEAD | bin/ci/touched | jq --raw-input --null-input --compact-output '[inputs]')
+          echo "suites=$(jq --compact-output 'map(select(. != "frontend"))' <<<"$touched")" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(jq 'any(. == "frontend")' <<<"$touched")" >> "$GITHUB_OUTPUT"
 
   sqlite:
     name: ${{ matrix.suite }} (sqlite, PHP 8.5)

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The starter's own browser suite (playwright.config.ts: tests/e2e/ but the
+# SSO, release and connector specs) in Chromium, against a throwaway copy of
+# the app that tests/e2e/serve.sh serves on localhost, its CSP enforced.
+# Needs Playwright's Chromium (npx playwright install chromium). After a
+# failure, test-results/ holds the failed tests' traces.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+npm run test:browser

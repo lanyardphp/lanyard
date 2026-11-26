@@ -7,14 +7,17 @@
 # own, in lanes whose jobs run one after another: a lane per database for the
 # IdP's and the relying party's suites, a lane per package, whose runs share
 # its vendor/, and one for the Breeze app, built once for its three databases.
-# bin/ci/with-database gives every run its own container and port. Each job's
-# output is printed whole once the last lane is done.
+# bin/ci/with-database gives every run its own container and port. The
+# frontend check runs beside them in a lane of its own (the PHP suites render
+# pages without a Vite build). Each job's output is printed whole once the
+# last lane is done.
 #
-# The browser suites (e2e, the providers) then run one after another, and last
-# the four conformance plans at the same time, each in a compose project of
-# its own. The suite's build and the compose image are made once before they
-# start, so they don't each build them at the same time. Playwright never runs
-# beside them: it clears test-results/, where they write their results.
+# The browser suites (e2e, the providers, the starter's own) then run one
+# after another, and last the four conformance plans at the same time, each in
+# a compose project of its own. The suite's build and the compose image are
+# made once before they start, so they don't each build them at the same time.
+# Playwright never runs beside them: it clears test-results/, where they write
+# their results.
 #
 # Every job but e2e, the providers and conformance (containers on PHP 8.5)
 # runs on the php first on PATH, the Breeze app's build included:
@@ -33,7 +36,7 @@ lanes=(
 for package in lanyard keyring directory connect laravel; do
     lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
 done
-lanes+=('bin/ci/breeze-tests sqlite pgsql mysql')
+lanes+=('bin/ci/breeze-tests sqlite pgsql mysql' 'bin/ci/frontend')
 
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
@@ -86,10 +89,10 @@ run_lanes() {
 jobs_in_order=('bin/ci/lint')
 run_live 'bin/ci/lint'
 
-printf '\n==> the PHP suites, at the same time\n'
+printf '\n==> the PHP suites and the frontend check, at the same time\n'
 run_lanes "${lanes[@]}"
 
-for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
+for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/browser' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done

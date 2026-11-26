@@ -6,15 +6,17 @@ Every suite runs from the repository root. PHP tests: `php artisan test` for the
 Each CI job is one script in `bin/ci/` (`.github/workflows/ci.yml`, `conformance.yml` and `providers.yml` only prepare the runner and call it; `release.yml` runs the first two). On GitHub they stay lean: a pull request runs lint and the SQLite suites of what it touches (`bin/ci/touched` picks them), the rest only by `workflow_dispatch` (`conformance.yml` also on pull requests that touch OIDC code); they check out one repo, with the relying party at `test-relying-party/`. They need Docker and the dependencies installed (`composer install` and `npm ci` at the root, `composer install` in the relying party, which `bin/ci/sso-app-path` finds: `SSO_APP_PATH`, else `test-relying-party/`):
 
 ```bash
-bin/ci/all                            # the full local CI run: every job below, the PHP suites at the same time and the four conformance plans at the same time; non-zero if any failed. The release's dry run, bin/release/publish, runs after it (RELEASING.md)
+bin/ci/all                            # the full local CI run: every job below, the PHP suites and the frontend check at the same time and the four conformance plans at the same time; non-zero if any failed. The release's dry run, bin/release/publish, runs after it (RELEASING.md)
 bin/ci/lint                           # Pint, then PHPStan in the IdP, each package and the relying party, then composer-require-checker in each package and both apps
+bin/ci/frontend                       # the starter's frontend: npm run build, npm run types:check (tsc) and npm run check (vp check: Oxfmt and Oxlint)
 bin/ci/package-tests lanyard|keyring|directory|connect|laravel sqlite|pgsql|mysql [--prefer-lowest]   # a package's own Testbench suite, installed on its own
 bin/ci/with-siblings composer …       # Composer with packages/* as path repositories (a throwaway COMPOSER_HOME), as package-tests and lint install a package
 bin/ci/breeze-tests [--dist <dist>] [sqlite] [pgsql] [mysql]   # a fresh Breeze app with Lanyard (bin/ci/breeze-app): its suite with Lanyard's shared protocol suite, on each database; --dist installs from bin/release/dist's folder
 bin/ci/php-tests sqlite|pgsql|mysql   # this app's PHPUnit suite; PostgreSQL and MySQL in a Docker container of the run's own, on a free local port
 bin/ci/rp-tests sqlite|pgsql|mysql    # the relying party's Pest suite, the same way
-bin/ci/touched < paths                # the suites a pull request runs for the changed paths on stdin, one per line
-bin/ci/e2e                            # the SSO browser suite in docker compose (tests/e2e/compose)
+bin/ci/touched < paths                # the suites a pull request runs for the changed paths on stdin, one per line, and frontend for the starter's frontend
+bin/ci/browser                        # the starter's own browser suite (playwright.config.ts) against a throwaway copy of the app on localhost (tests/e2e/serve.sh), its CSP enforced
+bin/ci/e2e                            # the SSO browser suite in docker compose (tests/e2e/compose), the IdP's CSP enforced
 bin/ci/providers                      # the relying party (the connector's standard profile) against Keycloak and authentik in docker compose (tests/e2e/providers), tests/e2e/connector-*.spec.ts; packages/connect/README.md's "Tested providers" says what differs
 bin/ci/conformance op                 # the OpenID conformance suite's four provider plans against the same compose IdP, against the baseline in conformance/
 bin/ci/conformance rp                 # its four relying-party plans against the connector (the relying party), against the baseline in conformance/rp/
