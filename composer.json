@@ -29,7 +29,7 @@
     },
     "require-dev": {
         "ext-openssl": "*",
-        "brianium/paratest": "^7.29",
+        "brianium/paratest": "^7.29.0",
         "defuse/php-encryption": "^2.4",
         "fakerphp/faker": "^1.24",
         "firebase/php-jwt": "^7.2",
