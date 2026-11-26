@@ -11,11 +11,10 @@
 # output is printed whole once the last lane is done.
 #
 # The browser suites (e2e, the providers) then run one after another, and last
-# the four conformance plans in two lanes of two, each plan in a compose
-# project of its own. The suite's build and the compose image are made once
-# before the lanes start, so they don't each build them at the same time.
-# Playwright never runs beside the lanes: it clears test-results/, where they
-# write their results.
+# the four conformance plans at the same time, each in a compose project of
+# its own. The suite's build and the compose image are made once before they
+# start, so they don't each build them at the same time. Playwright never runs
+# beside them: it clears test-results/, where they write their results.
 #
 # Every job but e2e, the providers and conformance (containers on PHP 8.5)
 # runs on the php first on PATH, the Breeze app's build included:
@@ -95,8 +94,8 @@ for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance-suite' 'docker co
     run_live "$job"
 done
 
-printf '\n==> the conformance plans, two at a time\n'
-run_lanes 'bin/ci/conformance ssf;bin/ci/conformance rp' 'bin/ci/conformance op;bin/ci/conformance laravel'
+printf '\n==> the conformance plans, at the same time\n'
+run_lanes 'bin/ci/conformance ssf' 'bin/ci/conformance op' 'bin/ci/conformance laravel' 'bin/ci/conformance rp'
 
 printf '\n'
 status=0
