@@ -6,7 +6,7 @@ Every suite runs from the repository root. PHP tests: `php artisan test` for the
 Each CI job is one script in `bin/ci/` (`.github/workflows/ci.yml`, `conformance.yml` and `providers.yml` only prepare the runner and call it; `release.yml` runs the first two). On GitHub they stay lean: a pull request runs lint and the SQLite suites of what it touches (`bin/ci/touched` picks them), the rest only by `workflow_dispatch` (`conformance.yml` also on pull requests that touch OIDC code); they check out one repo, with the relying party at `test-relying-party/`. They need Docker and the dependencies installed (`composer install` and `npm ci` at the root, `composer install` in the relying party, which `bin/ci/sso-app-path` finds: `SSO_APP_PATH`, else `test-relying-party/`):
 
 ```bash
-bin/ci/all                            # the full local CI run: every job below, the PHP suites at the same time, then bin/release/publish's dry run (RELEASING.md); non-zero if any failed
+bin/ci/all                            # the full local CI run: every job below, the PHP suites at the same time; non-zero if any failed. The release's dry run, bin/release/publish, runs after it (RELEASING.md)
 bin/ci/lint                           # Pint, then PHPStan in the IdP, each package and the relying party, then composer-require-checker in each package and both apps
 bin/ci/package-tests lanyard|keyring|directory|connect|laravel sqlite|pgsql|mysql [--prefer-lowest]   # a package's own Testbench suite, installed on its own
 bin/ci/with-siblings composer …       # Composer with packages/* as path repositories (a throwaway COMPOSER_HOME), as package-tests and lint install a package

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The full local CI run: every job the workflows run, then the release's dry
-# run (bin/release/publish without --push). Exits non-zero when any job fails,
-# after running the rest.
+# The full local CI run: every job the workflows run. Exits non-zero when any
+# job fails, after running the rest. The release's dry run (bin/release/publish)
+# isn't one of them: RELEASING.md runs it after this, before a release.
 #
 # The PHP suites run at the same time, as GitHub runs them on runners of their
 # own, in lanes whose jobs run one after another: a lane per database for the
@@ -77,7 +77,7 @@ for lane in "${lanes[@]}"; do
     done
 done
 
-for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf' 'bin/release/publish'; do
+for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done

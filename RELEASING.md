@@ -31,7 +31,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh pr create -R lanyardphp/lanyard --base main --head release/0.1.0 --fill
    ```
 
-4. **Robert** merges `main` into the branch in a clone: git merges the commits `main` gained since `eb0a1eb`, conflicts are resolved by hand, and every check runs on the merged result before the pull request is merged:
+4. **Robert** merges `main` into the branch in a clone: git merges the commits `main` gained since `eb0a1eb`, conflicts are resolved by hand, and every check and the release's dry run (which `bin/ci/all` leaves out) run on the merged result before the pull request is merged:
 
    ```bash
    gh repo clone lanyardphp/lanyard lanyard-release -- --branch release/0.1.0
@@ -40,6 +40,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    composer install && npm ci && npm run build
    (cd test-relying-party && composer install)
    bin/ci/all                            # every check, on the merged result
+   bin/release/publish                   # the release's dry run, on the merged result
    git push origin release/0.1.0
    gh pr merge release/0.1.0 --merge
    ```
