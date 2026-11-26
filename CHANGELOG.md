@@ -2,6 +2,12 @@
 
 The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) and the starter kit (`lanyard/starter-kit`) are released together, at one version, so this one changelog covers them. Before 1.0 a minor version may break things; `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says how to move to it.
 
+## Unreleased
+
+### `lanyard/keyring`
+
+- Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
+
 ## 0.1.0 (2026-11-24)
 
 The first release.
