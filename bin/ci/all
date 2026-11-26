@@ -7,10 +7,12 @@
 # own, in lanes whose jobs run one after another: a lane per database for the
 # IdP's and the relying party's suites, a lane per package, whose runs share
 # its vendor/, and one for the Breeze app, built once for its three databases.
-# bin/ci/with-database gives every run its own container and port. The
-# frontend check runs beside them in a lane of its own (the PHP suites render
-# pages without a Vite build). Each job's output is printed whole once the
-# last lane is done.
+# bin/ci/with-database gives every run its own container and port. Each job's
+# output is printed whole once the last lane is done.
+#
+# Lint and the frontend check run first, side by side. The frontend check never
+# runs beside the PHP suites: its build empties public/build, and the
+# starter's pages read the build's fonts (@fonts) even with Vite faked.
 #
 # The browser suites (e2e, the providers, the starter's own) then run one
 # after another, and last the four conformance plans at the same time, each in
@@ -36,7 +38,7 @@ lanes=(
 for package in lanyard keyring directory connect laravel; do
     lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
 done
-lanes+=('bin/ci/breeze-tests sqlite pgsql mysql' 'bin/ci/frontend')
+lanes+=('bin/ci/breeze-tests sqlite pgsql mysql')
 
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
@@ -86,10 +88,11 @@ run_lanes() {
     done
 }
 
-jobs_in_order=('bin/ci/lint')
-run_live 'bin/ci/lint'
+jobs_in_order=()
+printf '\n==> lint and the frontend check, at the same time\n'
+run_lanes 'bin/ci/lint' 'bin/ci/frontend'
 
-printf '\n==> the PHP suites and the frontend check, at the same time\n'
+printf '\n==> the PHP suites, at the same time\n'
 run_lanes "${lanes[@]}"
 
 for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/browser' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
