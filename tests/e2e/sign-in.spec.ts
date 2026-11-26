@@ -51,7 +51,7 @@ test('sends someone with only a password to add a second factor', async ({
     await expectAskedForSecondFactor(page);
 
     await addVirtualAuthenticator(page);
-    await addKey(page, 'Passkey');
+    await addKey(page, 'Passkey', /\/settings\/profile/);
     await expect(
         page.getByText('Add a second factor to carry on'),
     ).toBeHidden();
