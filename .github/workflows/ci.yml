@@ -169,7 +169,7 @@ jobs:
           MYSQL_DATABASE: lanyard_ci
           MYSQL_USER: lanyard_ci
           MYSQL_PASSWORD: lanyard_ci
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_PASSWORD: lanyard_ci
         options: >-
           --tmpfs /var/lib/mysql
           --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
@@ -231,7 +231,7 @@ jobs:
           MYSQL_DATABASE: lanyard_ci
           MYSQL_USER: lanyard_ci
           MYSQL_PASSWORD: lanyard_ci
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_PASSWORD: lanyard_ci
         options: >-
           --tmpfs /var/lib/mysql
           --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
@@ -280,7 +280,7 @@ jobs:
           MYSQL_DATABASE: lanyard_ci
           MYSQL_USER: lanyard_ci
           MYSQL_PASSWORD: lanyard_ci
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_PASSWORD: lanyard_ci
         options: >-
           --tmpfs /var/lib/mysql
           --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"

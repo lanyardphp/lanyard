@@ -30,6 +30,7 @@
     },
     "require-dev": {
         "ext-tokenizer": "*",
+        "brianium/paratest": "^7.8.5",
         "lanyard/directory": "self.version",
         "larastan/larastan": "^3.9",
         "laravel/framework": "^13.0",

@@ -11,6 +11,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 ### `lanyard/starter-kit`
 
 - With `BREACHED_PASSWORD_CHECK=true`, the check at sign in asks the `UncompromisedVerifier` bound when someone signs in, so one bound in another provider's `boot()` is used too.
+- Its tests run on PHPUnit 13, and ParaTest is a dev dependency, so `php artisan test --parallel` runs them in parallel.
 
 ## 0.1.0 (2026-11-24)
 

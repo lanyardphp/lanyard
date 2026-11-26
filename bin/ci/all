@@ -7,8 +7,10 @@
 # own, in lanes whose jobs run one after another: a lane per database for the
 # IdP's and the relying party's suites, a lane per package, whose runs share
 # its vendor/, and one for the Breeze app, built once for its three databases.
-# bin/ci/with-database gives every run its own container and port. Each job's
-# output is printed whole once the last lane is done.
+# bin/ci/with-database gives every run its own container and port. Each suite
+# runs in parallel itself, TEST_PROCESSES=5 at once rather than one per core,
+# since the nine lanes share the cores. Each job's output is printed whole
+# once the last lane is done.
 #
 # Lint and the frontend check run first, side by side. The frontend check never
 # runs beside the PHP suites: its build empties public/build, and the
@@ -39,6 +41,7 @@ for package in lanyard keyring directory connect laravel; do
     lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
 done
 lanes+=('bin/ci/breeze-tests sqlite pgsql mysql')
+export TEST_PROCESSES=${TEST_PROCESSES:-5}
 
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT

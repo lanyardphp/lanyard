@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The relying party's Pest suite on SQLite, PostgreSQL or MySQL, wherever
-# bin/ci/sso-app-path finds it.
+# bin/ci/sso-app-path finds it, in parallel as bin/ci/php-tests runs the IdP's.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 database=${1:?usage: bin/ci/rp-tests sqlite|pgsql|mysql}
@@ -12,4 +12,4 @@ cd "$app"
 app_key="base64:$(openssl rand -base64 32)"
 export APP_KEY=$app_key
 
-exec "$with_database" "$database" ./vendor/bin/pest
+exec "$with_database" "$database" php artisan test --parallel --processes="${TEST_PROCESSES:-auto}"
