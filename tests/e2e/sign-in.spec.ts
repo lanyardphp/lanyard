@@ -156,12 +156,23 @@ test('signs in with the passkey button while autofill is waiting', async ({
     await addKey(page, 'Passkey');
 
     // Nothing answers yet, so autofill's request stays open until the button
-    // replaces it. Then the key answers the button's request.
+    // replaces it. Then the key answers the button's request. Chrome's
+    // virtual key leaves a button's request that started unanswered waiting,
+    // and answers autofill's as soon as it may, so it may again only while
+    // the button fetches its options: autofill's request is gone by then and
+    // the button's hasn't started.
     await authenticator.answer(false);
     await signOut(page);
+    const autofillOptions = page.waitForResponse((response) =>
+        response.url().endsWith('/login/passkey/options'),
+    );
     await page.goto('/login');
+    await autofillOptions;
+    await page.route('**/login/passkey/options', async (route) => {
+        await authenticator.answer(true);
+        await route.continue();
+    });
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await authenticator.answer(true);
 
     await expect(page).toHaveURL(/\/dashboard/);
 });
