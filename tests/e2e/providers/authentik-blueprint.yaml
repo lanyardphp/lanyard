@@ -3,82 +3,97 @@
 # start; the client secret is the run's (AUTHENTIK_CLIENT_SECRET).
 version: 1
 metadata:
-  name: Lanyard connector tests
+    name: Lanyard connector tests
 entries:
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Default - Authentication flow
-      required: true
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Default - Invalidation flow
-      required: true
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: Default - Provider authorization flow (implicit consent)
-      required: true
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers:
-        name: System - OAuth2 Provider - Scopes
-      required: true
+    - model: authentik_blueprints.metaapplyblueprint
+      attrs:
+          identifiers:
+              name: Default - Authentication flow
+          required: true
+    - model: authentik_blueprints.metaapplyblueprint
+      attrs:
+          identifiers:
+              name: Default - Invalidation flow
+          required: true
+    - model: authentik_blueprints.metaapplyblueprint
+      attrs:
+          identifiers:
+              name: Default - Provider authorization flow (implicit consent)
+          required: true
+    - model: authentik_blueprints.metaapplyblueprint
+      attrs:
+          identifiers:
+              name: System - OAuth2 Provider - Scopes
+          required: true
 
-  # authentik's own email mapping says email_verified: false for everyone,
-  # as it doesn't record whether an address was verified. An operator who
-  # does vouch for the addresses maps it true, as here: the connector only
-  # takes a verified address from an SSO-required domain's sign in.
-  - model: authentik_providers_oauth2.scopemapping
-    id: email
-    identifiers:
-      name: Lanyard connector tests - email, verified
-    attrs:
-      scope_name: email
-      description: Email address
-      expression: |
-        return {"email": request.user.email, "email_verified": True}
+    # authentik's own email mapping says email_verified: false for everyone,
+    # as it doesn't record whether an address was verified. An operator who
+    # does vouch for the addresses maps it true, as here: the connector only
+    # takes a verified address from an SSO-required domain's sign in.
+    - model: authentik_providers_oauth2.scopemapping
+      id: email
+      identifiers:
+          name: Lanyard connector tests - email, verified
+      attrs:
+          scope_name: email
+          description: Email address
+          expression: |
+              return {"email": request.user.email, "email_verified": True}
 
-  - model: authentik_providers_oauth2.oauth2provider
-    id: provider
-    identifiers:
-      name: lanyard-connector
-    attrs:
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
-      # The flow that ends the authentik session, so signing out of the app
-      # signs out here too (the default provider invalidation flow keeps it).
-      invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
-      client_type: confidential
-      client_id: lanyard-connector
-      client_secret: !Env AUTHENTIK_CLIENT_SECRET
-      grant_types: [authorization_code]
-      redirect_uris:
-        - matching_mode: strict
-          url: https://lanyard-rp-authentik.test/auth/callback
-          redirect_uri_type: authorization
-        - matching_mode: strict
-          url: https://lanyard-rp-authentik.test
-          redirect_uri_type: logout
-      logout_method: backchannel
-      logout_uri: https://lanyard-rp-authentik.test/api/oidc/backchannel-logout
-      property_mappings:
-        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
-        - !KeyOf email
-        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
-      # RS256: without a key, authentik signs with HS256 and the client secret.
-      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
-  - model: authentik_core.application
-    identifiers:
-      slug: lanyard
-    attrs:
-      name: Lanyard connector tests
-      provider: !KeyOf provider
+    - model: authentik_providers_oauth2.oauth2provider
+      id: provider
+      identifiers:
+          name: lanyard-connector
+      attrs:
+          authorization_flow:
+              !Find [
+                  authentik_flows.flow,
+                  [slug, default-provider-authorization-implicit-consent],
+              ]
+          # The flow that ends the authentik session, so signing out of the app
+          # signs out here too (the default provider invalidation flow keeps it).
+          invalidation_flow:
+              !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          client_type: confidential
+          client_id: lanyard-connector
+          client_secret: !Env AUTHENTIK_CLIENT_SECRET
+          grant_types: [authorization_code]
+          redirect_uris:
+              - matching_mode: strict
+                url: https://lanyard-rp-authentik.test/auth/callback
+                redirect_uri_type: authorization
+              - matching_mode: strict
+                url: https://lanyard-rp-authentik.test
+                redirect_uri_type: logout
+          logout_method: backchannel
+          logout_uri: https://lanyard-rp-authentik.test/api/oidc/backchannel-logout
+          property_mappings:
+              - !Find [
+                    authentik_providers_oauth2.scopemapping,
+                    [managed, goauthentik.io/providers/oauth2/scope-openid],
+                ]
+              - !KeyOf email
+              - !Find [
+                    authentik_providers_oauth2.scopemapping,
+                    [managed, goauthentik.io/providers/oauth2/scope-profile],
+                ]
+          # RS256: without a key, authentik signs with HS256 and the client secret.
+          signing_key:
+              !Find [
+                  authentik_crypto.certificatekeypair,
+                  [name, authentik Self-signed Certificate],
+              ]
+    - model: authentik_core.application
+      identifiers:
+          slug: lanyard
+      attrs:
+          name: Lanyard connector tests
+          provider: !KeyOf provider
 
-  - model: authentik_core.user
-    identifiers:
-      username: alex
-    attrs:
-      name: Alex Authentik
-      email: alex@example.com
-      password: a passphrase long enough alone
+    - model: authentik_core.user
+      identifiers:
+          username: alex
+      attrs:
+          name: Alex Authentik
+          email: alex@example.com
+          password: a passphrase long enough alone

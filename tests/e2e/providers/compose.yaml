@@ -9,8 +9,7 @@
 # network (authentik 2026.8 needs no Redis).
 
 x-authentik: &authentik
-    # 2026.8.5, released 2026-10-21.
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.5 # released 2026-10-21
     environment:
         AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?}
         AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_ADMIN_PASSWORD:?}
