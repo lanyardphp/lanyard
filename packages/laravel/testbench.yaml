@@ -1,3 +1,3 @@
 providers:
-  - Lanyard\LanyardServiceProvider
-  - Lanyard\Laravel\LaravelServiceProvider
+    - Lanyard\LanyardServiceProvider
+    - Lanyard\Laravel\LaravelServiceProvider

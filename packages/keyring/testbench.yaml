@@ -1,4 +1,4 @@
 providers:
-  - Keyring\KeyringServiceProvider
-  - Lanyard\LanyardServiceProvider
-  - Lanyard\Keyring\KeyringServiceProvider
+    - Keyring\KeyringServiceProvider
+    - Lanyard\LanyardServiceProvider
+    - Lanyard\Keyring\KeyringServiceProvider
