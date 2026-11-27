@@ -138,6 +138,7 @@ class ConsoleGuardTest extends TestCase
                     ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
                     ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
                     ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
+                    ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys']]],
                 ]));
     }
 

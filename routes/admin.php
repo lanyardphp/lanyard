@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\GroupsController;
 use App\Http\Controllers\Admin\LockoutsController;
 use App\Http\Controllers\Admin\MinimumLevelsController;
 use App\Http\Controllers\Admin\PeopleController;
+use App\Http\Controllers\Admin\SigningKeysController;
 use Illuminate\Support\Facades\Route;
 
 // The admin console. Every page wants a second factor and a verification
@@ -65,5 +66,9 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::get('activity', [ActivityController::class, 'index'])->name('activity');
             // A plain form post, so the browser downloads the answer; it wants a verification from the last 5 minutes.
             Route::post('activity/export', [ActivityController::class, 'export'])->middleware('keyring.fresh:5m')->name('activity.export');
+            Route::get('keys', [SigningKeysController::class, 'index'])->name('keys');
+            Route::post('keys/rotate', [SigningKeysController::class, 'rotate'])->name('keys.rotate');
+            // Revoking wants a verification from the last 5 minutes.
+            Route::post('keys/{kid}/revoke', [SigningKeysController::class, 'revoke'])->middleware('keyring.fresh:5m')->name('keys.revoke');
         });
     });
