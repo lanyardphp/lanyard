@@ -11,7 +11,10 @@ use DateTimeInterface;
  */
 final readonly class AuditFilter
 {
-    /** @param  list<string>  $actions  any of these */
+    /**
+     * @param  list<string>  $actions  any of these
+     * @param  list<string>|null  $clientIds  any of these clients; an empty list reads none, null any
+     */
     public function __construct(
         public array $actions = [],
         public ?string $actorId = null,
@@ -20,6 +23,7 @@ final readonly class AuditFilter
         public ?int $groupId = null,
         public ?DateTimeInterface $since = null,
         public ?DateTimeInterface $until = null,
+        public ?array $clientIds = null,
     ) {}
 
     /**
@@ -30,7 +34,7 @@ final readonly class AuditFilter
      */
     public function toArray(): array
     {
-        return array_filter([
+        $given = array_filter([
             'actions' => $this->actions,
             'actor_id' => $this->actorId,
             'user_id' => $this->userId,
@@ -39,5 +43,7 @@ final readonly class AuditFilter
             'since' => $this->since === null ? null : AuditEvent::time($this->since),
             'until' => $this->until === null ? null : AuditEvent::time($this->until),
         ], fn (mixed $value) => $value !== null && $value !== []);
+
+        return $this->clientIds === null ? $given : [...$given, 'client_ids' => $this->clientIds];
     }
 }
