@@ -5,6 +5,7 @@ namespace App\Admin;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Validation\ValidationException;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\RoleScope;
@@ -47,6 +48,12 @@ final readonly class ConsoleAuthorizer
             'admin.groups.store' => Ability::ManageGroups,
             'admin.groups.rename' => Ability::ManageGroups,
             'admin.groups.destroy' => Ability::ManageGroups,
+            'admin.members.store' => Ability::ManageMembers,
+            'admin.members.destroy' => Ability::ManageMembers,
+            'admin.assignments.store' => Ability::ManageAppAccess,
+            'admin.assignments.destroy' => Ability::ManageAppAccess,
+            'admin.assignments.groups.store' => Ability::ManageAppAccess,
+            'admin.assignments.groups.destroy' => Ability::ManageAppAccess,
         ];
     }
 
@@ -93,6 +100,19 @@ final readonly class ConsoleAuthorizer
         }
     }
 
+    /**
+     * For a person the route can't name, given in a form: nobody changes
+     * their own access, and only an owner an admin's.
+     *
+     * @throws ValidationException under $field unless the admin may do this over the group or app on the person
+     */
+    public function authorizeOnPerson(string $adminId, Ability $ability, RoleScope $over, string $personId, string $field): void
+    {
+        if (! $this->allows($adminId, $ability, $over, $personId)) {
+            throw ValidationException::withMessages([$field => $personId === $adminId ? 'You can’t change your own access.' : 'Only an owner changes an admin’s access.']);
+        }
+    }
+
     /** @throws AuthorizationException unless the request's route allows the admin */
     public function authorizeRoute(Request $request, string $adminId): void
     {
@@ -110,15 +130,19 @@ final readonly class ConsoleAuthorizer
         $this->authorize($adminId, $ability, self::over($route), is_string($person) ? $person : null);
     }
 
-    /** The group or app a route acts on, by its {group} or {client} parameter. */
+    /**
+     * The group or app a route acts on, by its {client} or {group}
+     * parameter. One under an app that names a group too, the app's
+     * assignment of it, acts on the app's access.
+     */
     public static function over(Route $route): ?RoleScope
     {
-        $group = $route->parameter('group');
         $client = $route->parameter('client');
+        $group = $route->parameter('group');
 
         return match (true) {
-            is_string($group) => RoleScope::group((int) $group),
             is_string($client) => RoleScope::client($client),
+            is_string($group) => RoleScope::group((int) $group),
             default => null,
         };
     }

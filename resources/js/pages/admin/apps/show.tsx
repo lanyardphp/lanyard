@@ -1,6 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import AppsController from '@/actions/App/Http/Controllers/Admin/AppsController';
+import AssignmentsController from '@/actions/App/Http/Controllers/Admin/AssignmentsController';
 import { until } from '@/components/admin-roles';
 import CopyButton from '@/components/copy-button';
 import InputError from '@/components/input-error';
@@ -20,9 +21,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import UntilField, { untilEndOfDay } from '@/components/until-field';
 import WireStrip from '@/components/wire-strip';
 import { type App, Panel, when } from '@/pages/admin/apps';
 import { apps, requests } from '@/routes/admin';
+import type { RouteFormDefinition } from '@/wayfinder';
 import { show } from '@/routes/admin/apps';
 
 type Detail = App & {
@@ -50,9 +53,17 @@ type Props = {
     app: Detail;
     levels: string[];
     who: {
-        groups: { name: string; until: string | null }[];
-        people: { name: string; until: string | null }[];
+        groups: { id: number; name: string; until: string | null }[];
+        people: {
+            id: string;
+            name: string;
+            until: string | null;
+            /** Never one's own access, and only an owner an admin's. */
+            canRemove: boolean;
+        }[];
     };
+    /** The groups the admin may give access to; none unless they may. */
+    groups: { id: number; displayName: string }[];
     waiting: number;
     stream: {
         status: string;
@@ -164,11 +175,24 @@ export default function Show() {
                         </div>
                     </div>
                 </div>
-                {app.initiateLoginUri && !app.retired && (
-                    <Button variant="outline" asChild>
-                        <a href={app.initiateLoginUri}>Open {app.name}</a>
-                    </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                    {app.initiateLoginUri && !app.retired && (
+                        <Button variant="outline" asChild>
+                            <a href={app.initiateLoginUri}>Open {app.name}</a>
+                        </Button>
+                    )}
+                    {mayGiveAccess(props) && tab !== 'access' && (
+                        <Button asChild>
+                            <Link
+                                href={show(app.id, {
+                                    query: { tab: 'access' },
+                                })}
+                            >
+                                Give access
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {app.retired && (
@@ -205,7 +229,10 @@ export default function Show() {
                     ) : (
                         <AccessSummary app={app} />
                     )}
-                    <WhoHasAccess {...props} />
+                    <div className="flex min-w-0 flex-col gap-5">
+                        <WhoHasAccess {...props} editable />
+                        {mayGiveAccess(props) && <GiveAccess {...props} />}
+                    </div>
                 </div>
             )}
             {tab === 'sign-in' && (
@@ -757,17 +784,46 @@ function AccessForm({ app }: Props) {
     );
 }
 
-function WhoHasAccess({ app, who, waiting }: Props) {
+/** Whether the admin gives access here: to an app that admits only those given it, and not to an agent, which each person allows. */
+function mayGiveAccess({ app, can }: Props): boolean {
+    return can.manageAccess && !app.everyone && !app.metadataDocument;
+}
+
+function WhoHasAccess({
+    app,
+    who,
+    waiting,
+    can,
+    editable = false,
+}: Props & { editable?: boolean }) {
     const rows = [
         ...who.groups.map((group) => ({
+            key: `group ${group.id}`,
             name: group.name,
             what: 'group',
             until: group.until,
+            remove:
+                editable && can.manageAccess
+                    ? AssignmentsController.destroyGroup.form({
+                          client: app.id,
+                          group: group.id,
+                      })
+                    : null,
+            consequence: `Its members are signed out of ${app.name}, each unless they may use it another way.`,
         })),
         ...who.people.map((person) => ({
+            key: `person ${person.id}`,
             name: person.name,
             what: 'on their own',
             until: person.until,
+            remove:
+                editable && person.canRemove
+                    ? AssignmentsController.destroyPerson.form({
+                          client: app.id,
+                          person: person.id,
+                      })
+                    : null,
+            consequence: `They’re signed out of ${app.name}, unless they may use it another way.`,
         })),
     ];
 
@@ -789,10 +845,10 @@ function WhoHasAccess({ app, who, waiting }: Props) {
                 </p>
             ) : (
                 <ul className="rounded-field border border-line bg-paper text-[13.5px]">
-                    {rows.map((row, index) => (
+                    {rows.map((row) => (
                         <li
-                            key={index}
-                            className="flex justify-between gap-3 border-b border-hairline px-3.5 py-2.5 last:border-b-0"
+                            key={row.key}
+                            className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-3.5 py-2.5 last:border-b-0"
                         >
                             <span>
                                 <b className="font-semibold text-ink">
@@ -802,11 +858,21 @@ function WhoHasAccess({ app, who, waiting }: Props) {
                                     {row.what}
                                 </span>
                             </span>
-                            {row.until && (
-                                <span className="font-mono text-xs text-muted-foreground">
-                                    until {when(row.until)}
-                                </span>
-                            )}
+                            <span className="flex items-center gap-3">
+                                {row.until && (
+                                    <span className="font-mono text-xs text-muted-foreground">
+                                        until {when(row.until)}
+                                    </span>
+                                )}
+                                {row.remove && (
+                                    <TakeAway
+                                        name={row.name}
+                                        app={app.name}
+                                        action={row.remove}
+                                        consequence={row.consequence}
+                                    />
+                                )}
+                            </span>
                         </li>
                     ))}
                 </ul>
@@ -834,6 +900,174 @@ function WhoHasAccess({ app, who, waiting }: Props) {
                 </p>
             )}
         </Panel>
+    );
+}
+
+function TakeAway({
+    name,
+    app,
+    action,
+    consequence,
+}: {
+    name: string;
+    app: string;
+    action: RouteFormDefinition<'post'>;
+    consequence: string;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    Remove…<span className="sr-only"> {name}</span>
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogTitle>
+                    Take away {name}’s access to {app}?
+                </DialogTitle>
+                <DialogDescription>{consequence}</DialogDescription>
+                <Form
+                    {...action}
+                    options={{ preserveScroll: true }}
+                    onSuccess={() => setOpen(false)}
+                >
+                    {({ processing }) => (
+                        <DialogFooter className="gap-2">
+                            <DialogClose asChild>
+                                <Button variant="outline" type="button">
+                                    Cancel
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                variant="outline"
+                                type="submit"
+                                disabled={processing}
+                            >
+                                Take away access
+                            </Button>
+                        </DialogFooter>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** A group or a person given the app, until the end of a day or for good. */
+function GiveAccess({ app, groups }: Props) {
+    return (
+        <Card title="Give access">
+            <div className="flex flex-col gap-5 border-t border-hairline px-5 py-4">
+                <Form
+                    {...AssignmentsController.storeGroup.form(app.id)}
+                    transform={(data) => ({ ...data, ...untilEndOfDay(data) })}
+                    options={{ preserveScroll: true }}
+                    resetOnSuccess
+                    aria-label="Give a group access"
+                    className="flex flex-wrap items-end gap-3"
+                >
+                    {({ processing, errors }) => (
+                        <>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="give-group">Group</Label>
+                                <select
+                                    id="give-group"
+                                    name="group"
+                                    required
+                                    defaultValue=""
+                                    aria-invalid={
+                                        errors.group ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.group
+                                            ? 'give-group-error'
+                                            : undefined
+                                    }
+                                    className="h-9 rounded-md border border-input bg-field px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-foreground aria-invalid:ring-1 aria-invalid:ring-foreground"
+                                >
+                                    <option value="" disabled>
+                                        Choose a group
+                                    </option>
+                                    {groups.map((group) => (
+                                        <option key={group.id} value={group.id}>
+                                            {group.displayName}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <UntilField
+                                id="give-group-until"
+                                error={errors.until}
+                            />
+                            <Button type="submit" disabled={processing}>
+                                Give access
+                            </Button>
+                            <InputError
+                                id="give-group-error"
+                                message={errors.group}
+                                className="basis-full"
+                            />
+                            <InputError
+                                id="give-group-until-error"
+                                message={errors.until}
+                                className="basis-full"
+                            />
+                        </>
+                    )}
+                </Form>
+                <Form
+                    {...AssignmentsController.storePerson.form(app.id)}
+                    transform={(data) => ({ ...data, ...untilEndOfDay(data) })}
+                    options={{ preserveScroll: true }}
+                    resetOnSuccess
+                    aria-label="Give a person access"
+                    className="flex flex-wrap items-end gap-3 border-t border-hairline pt-5"
+                >
+                    {({ processing, errors }) => (
+                        <>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="give-email">Email</Label>
+                                <Input
+                                    id="give-email"
+                                    name="email"
+                                    type="email"
+                                    required
+                                    autoComplete="off"
+                                    className="w-64 max-w-full"
+                                    aria-invalid={
+                                        errors.email ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.email
+                                            ? 'give-email-error'
+                                            : undefined
+                                    }
+                                />
+                            </div>
+                            <UntilField
+                                id="give-person-until"
+                                error={errors.until}
+                            />
+                            <Button type="submit" disabled={processing}>
+                                Give access
+                            </Button>
+                            <InputError
+                                id="give-email-error"
+                                message={errors.email}
+                                className="basis-full"
+                            />
+                            <InputError
+                                id="give-person-until-error"
+                                message={errors.until}
+                                className="basis-full"
+                            />
+                        </>
+                    )}
+                </Form>
+            </div>
+        </Card>
     );
 }
 

@@ -96,8 +96,8 @@ class GroupsTest extends OidcTestCase
                 ->component('admin/groups/show')
                 ->where('group', ['id' => $this->staff->id, 'name' => 'staff', 'displayName' => 'Staff', 'minAcr' => null])
                 ->where('members', [
-                    ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'until' => '2026-12-31T23:59:59+00:00'],
-                    ['id' => (string) $this->owner->id, 'name' => 'Sam Okafor', 'email' => 'sam@example.com', 'until' => null],
+                    ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'until' => '2026-12-31T23:59:59+00:00', 'canRemove' => true],
+                    ['id' => (string) $this->owner->id, 'name' => 'Sam Okafor', 'email' => 'sam@example.com', 'until' => null, 'canRemove' => false],
                 ])
                 ->where('apps', [['app' => 'Payroll', 'appId' => $payroll->id, 'until' => '2026-12-31T23:59:59+00:00']])
                 ->where('canManage', true));

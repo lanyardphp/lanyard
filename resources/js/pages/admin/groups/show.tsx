@@ -1,4 +1,5 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import GroupsController from '@/actions/App/Http/Controllers/Admin/GroupsController';
 import InputError from '@/components/input-error';
 import Table from '@/components/table';
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import UntilField, { untilEndOfDay } from '@/components/until-field';
 import { Panel } from '@/pages/admin/apps';
 import { dateTime } from '@/pages/admin/apps/show';
 import { groups } from '@/routes/admin';
@@ -37,10 +39,15 @@ type Props = {
         name: string;
         email: string | null;
         until: string | null;
+        /** Never one's own membership, and only an owner an admin's. */
+        canRemove: boolean;
     }[];
     apps: { app: string; appId: string; until: string | null }[];
     canManage: boolean;
+    canManageMembers: boolean;
 };
+
+type Member = Props['members'][number];
 
 const link =
     'rounded-sm font-semibold text-ink underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -56,10 +63,12 @@ function Until({ until }: { until: string | null }) {
 /**
  * One group in the console: its members with when each membership ends,
  * the apps it's assigned to and its minimum level. An access admin over
- * everything, or an owner, renames or deletes it here.
+ * the group adds and removes members here; one over everything, or an
+ * owner, renames or deletes it.
  */
 export default function Show() {
-    const { group, members, apps, canManage } = usePage<Props>().props;
+    const { group, members, apps, canManage, canManageMembers } =
+        usePage<Props>().props;
 
     return (
         <>
@@ -121,6 +130,7 @@ export default function Show() {
 
             <div className="flex flex-col gap-3">
                 <h2 className="text-xl">Members</h2>
+                {canManageMembers && <AddMember group={group} />}
                 {members.length === 0 ? (
                     <p className="text-[13.5px] text-soft">
                         Nobody is in {group.displayName}.
@@ -131,6 +141,11 @@ export default function Show() {
                             <tr>
                                 <th>Person</th>
                                 <th>Membership</th>
+                                {canManageMembers && (
+                                    <th>
+                                        <span className="sr-only">Actions</span>
+                                    </th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>
@@ -152,6 +167,16 @@ export default function Show() {
                                     <td>
                                         <Until until={member.until} />
                                     </td>
+                                    {canManageMembers && (
+                                        <td className="text-right">
+                                            {member.canRemove && (
+                                                <RemoveMember
+                                                    group={group}
+                                                    member={member}
+                                                />
+                                            )}
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>
@@ -167,6 +192,102 @@ export default function Show() {
                 />
             )}
         </>
+    );
+}
+
+/** Someone joins the group by the address they sign in with, until the end of a day or for good. */
+function AddMember({ group }: { group: Group }) {
+    return (
+        <Form
+            {...GroupsController.addMember.form(group.id)}
+            transform={(data) => ({ ...data, ...untilEndOfDay(data) })}
+            options={{ preserveScroll: true }}
+            resetOnSuccess
+            aria-label={`Add someone to ${group.displayName}`}
+            className="flex flex-wrap items-end gap-3"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="member-email">Email</Label>
+                        <Input
+                            id="member-email"
+                            name="email"
+                            type="email"
+                            required
+                            autoComplete="off"
+                            className="w-72 max-w-full"
+                            aria-invalid={errors.email ? true : undefined}
+                            aria-describedby={
+                                errors.email ? 'member-email-error' : undefined
+                            }
+                        />
+                    </div>
+                    <UntilField id="member-until" error={errors.until} />
+                    <Button type="submit" disabled={processing}>
+                        Add to {group.displayName}
+                    </Button>
+                    <InputError
+                        id="member-email-error"
+                        message={errors.email}
+                        className="basis-full"
+                    />
+                    <InputError
+                        id="member-until-error"
+                        message={errors.until}
+                        className="basis-full"
+                    />
+                </>
+            )}
+        </Form>
+    );
+}
+
+function RemoveMember({ group, member }: { group: Group; member: Member }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    Remove…<span className="sr-only"> {member.name}</span>
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogTitle>
+                    Remove {member.name} from {group.displayName}?
+                </DialogTitle>
+                <DialogDescription>
+                    They lose the apps {group.displayName} gives them, and are
+                    signed out of each one they can’t use another way.
+                </DialogDescription>
+                <Form
+                    {...GroupsController.removeMember.form({
+                        group: group.id,
+                        person: member.id,
+                    })}
+                    options={{ preserveScroll: true }}
+                    onSuccess={() => setOpen(false)}
+                >
+                    {({ processing }) => (
+                        <DialogFooter className="gap-2">
+                            <DialogClose asChild>
+                                <Button variant="outline" type="button">
+                                    Cancel
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                variant="outline"
+                                type="submit"
+                                disabled={processing}
+                            >
+                                Remove from {group.displayName}
+                            </Button>
+                        </DialogFooter>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
     );
 }
 

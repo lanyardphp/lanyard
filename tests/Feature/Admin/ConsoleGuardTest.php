@@ -186,6 +186,8 @@ class ConsoleGuardTest extends TestCase
         $this->assertEquals(RoleScope::group(7), $over('admin/groups/{group}/members', '/admin/groups/7/members'));
         $this->assertEquals(RoleScope::client('app-a'), $over('admin/apps/{client}/settings', '/admin/apps/app-a/settings'));
         $this->assertNull($over('admin/apps', '/admin/apps'));
+        // An app's assignment of a group is the app's access.
+        $this->assertEquals(RoleScope::client('app-a'), $over('admin/apps/{client}/groups/{group}', '/admin/apps/app-a/groups/7'));
     }
 
     private function activeAdmin(Role $role, RoleScope $scope, int $minutes = 60): User

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AccessRequestsController;
 use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AppsController;
+use App\Http\Controllers\Admin\AssignmentsController;
 use App\Http\Controllers\Admin\GroupsController;
 use App\Http\Controllers\Admin\PeopleController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,8 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::get('groups/{group}', [GroupsController::class, 'show'])->name('groups.show');
             Route::patch('groups/{group}', [GroupsController::class, 'rename'])->name('groups.rename');
             Route::delete('groups/{group}', [GroupsController::class, 'destroy'])->name('groups.destroy');
+            Route::post('groups/{group}/members', [GroupsController::class, 'addMember'])->name('members.store');
+            Route::delete('groups/{group}/members/{person}', [GroupsController::class, 'removeMember'])->name('members.destroy');
             Route::get('apps', [AppsController::class, 'index'])->name('apps');
             Route::inertia('apps/new', 'admin/apps/create')->name('apps.create');
             Route::post('apps', [AppsController::class, 'store'])->name('apps.store');
@@ -35,6 +38,11 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::patch('apps/{client}/settings', [AppsController::class, 'updateSettings'])->where('client', '.+')->name('apps.settings');
             Route::post('apps/{client}/secret', [AppsController::class, 'rotateSecret'])->where('client', '.+')->name('apps.secret');
             Route::post('apps/{client}/retire', [AppsController::class, 'retire'])->where('client', '.+')->name('apps.retire');
+            // Who the app admits: a person, or a group (acting on the app's access, not on the group).
+            Route::post('apps/{client}/people', [AssignmentsController::class, 'storePerson'])->where('client', '.+')->name('assignments.store');
+            Route::delete('apps/{client}/people/{person}', [AssignmentsController::class, 'destroyPerson'])->where('client', '.+')->name('assignments.destroy');
+            Route::post('apps/{client}/groups', [AssignmentsController::class, 'storeGroup'])->where('client', '.+')->name('assignments.groups.store');
+            Route::delete('apps/{client}/groups/{group}', [AssignmentsController::class, 'destroyGroup'])->where('client', '.+')->name('assignments.groups.destroy');
             Route::get('agents', [AppsController::class, 'agents'])->name('agents');
             Route::get('requests', [AccessRequestsController::class, 'index'])->name('requests');
             // A request, and a person's own access, under the app it's for.

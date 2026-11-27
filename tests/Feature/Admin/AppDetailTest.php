@@ -65,8 +65,8 @@ class AppDetailTest extends OidcTestCase
                 ->where('app.firstParty', true)
                 ->where('levels', ['aal1', 'aal2', 'aal3'])
                 ->where('who', [
-                    'groups' => [['name' => 'Finance', 'until' => null]],
-                    'people' => [['name' => 'Alice Example', 'until' => '2026-12-31T12:00:00+00:00']],
+                    'groups' => [['name' => 'Finance', 'until' => null, 'id' => $finance->id]],
+                    'people' => [['name' => 'Alice Example', 'until' => '2026-12-31T12:00:00+00:00', 'id' => (string) $this->user->id, 'canRemove' => true]],
                 ])
                 ->where('stream', ['status' => 'Stream on', 'delivery' => 'Poll', 'endpointUrl' => null, 'events' => ['session-revoked', 'credential-change', 'assurance-level-change']])
                 ->where('can', ['changeSettings' => true, 'manageAccess' => true, 'makeFirstParty' => true, 'rotateSecret' => true, 'retire' => true])

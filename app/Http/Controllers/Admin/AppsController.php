@@ -20,9 +20,11 @@ use Inertia\Response;
 use Inertia\ResponseFactory;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\ClientAccess;
+use Lanyard\Access\Groups;
 use Lanyard\Access\Live;
 use Lanyard\Access\Models\AccessRequest;
 use Lanyard\Access\Models\ClientAssignment;
+use Lanyard\Access\Models\Group;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\RoleScope;
 use Lanyard\Assurance\AcrLevels;
@@ -97,7 +99,7 @@ final class AppsController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $client, AuditLog $audit): Response
+    public function show(Request $request, string $client, AuditLog $audit, Groups $groups): Response
     {
         $app = $this->client($client);
         $adminId = (string) $request->user()->getAuthIdentifier();
@@ -106,6 +108,7 @@ final class AppsController extends Controller
         $people = User::query()->whereKey($assignments->pluck('user_id')->filter())->pluck('name', 'id');
         $stream = Stream::query()->where('client_id', $app->id)->first();
         $may = fn (Ability $ability) => ! $app->revoked && $this->authorizer->allows($adminId, $ability, RoleScope::client($app->id));
+        $manageAccess = $may(Ability::ManageAppAccess);
 
         return Inertia::render('admin/apps/show', [
             'tab' => $tab,
@@ -130,14 +133,22 @@ final class AppsController extends Controller
             'levels' => AcrLevels::of($this->assurance)->all(),
             'who' => [
                 'groups' => array_values($assignments->whereNotNull('group_id')->map(fn (ClientAssignment $assignment) => [
+                    'id' => $assignment->group_id,
                     'name' => (string) $assignment->group?->display_name,
                     'until' => $assignment->expires_at?->toIso8601String(),
                 ])->all()),
                 'people' => array_values($assignments->whereNotNull('user_id')->map(fn (ClientAssignment $assignment) => [
+                    'id' => $assignment->user_id,
                     'name' => (string) ($people[$assignment->user_id] ?? $assignment->user_id),
                     'until' => $assignment->expires_at?->toIso8601String(),
+                    // Nobody takes their own access away, and only an owner an admin's.
+                    'canRemove' => $manageAccess && $this->authorizer->allows($adminId, Ability::ManageAppAccess, RoleScope::client($app->id), (string) $assignment->user_id),
                 ])->all()),
             ],
+            // What the admin may give access to, by display name.
+            'groups' => $manageAccess && ! $app->metadata_document
+                ? array_values($groups->all()->sortBy('display_name', SORT_STRING | SORT_FLAG_CASE)->map(fn (Group $group) => ['id' => $group->id, 'displayName' => $group->display_name])->all())
+                : [],
             'waiting' => AccessRequest::query()->pending()->where('client_id', $app->id)->count(),
             'stream' => $stream === null ? null : [
                 'status' => $this->signals($app, $stream->status),
@@ -149,7 +160,7 @@ final class AppsController extends Controller
             'activity' => $tab === 'activity' ? $this->activity($audit, $app) : [],
             'can' => [
                 'changeSettings' => $may(Ability::ChangeAppSettings),
-                'manageAccess' => $may(Ability::ManageAppAccess),
+                'manageAccess' => $manageAccess,
                 'makeFirstParty' => $may(Ability::MakeAppFirstParty),
                 'rotateSecret' => $app->confidential() && $may(Ability::ChangeAppSettings),
                 'retire' => $may(Ability::RetireApps),

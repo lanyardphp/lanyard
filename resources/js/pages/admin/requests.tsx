@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { today, untilEndOfDay } from '@/components/until-field';
 import { useInitials } from '@/hooks/use-initials';
 import { Panel, when } from '@/pages/admin/apps';
 import { dateTime } from '@/pages/admin/apps/show';
@@ -101,32 +102,6 @@ const FACTORS: Record<string, string> = {
     totp: 'an authenticator app',
     'email-code': 'an emailed code',
 };
-
-/** A date the date input gives ("2026-12-10") as the end of that day in the viewer's zone, as a moment. */
-function endOfDay(date: string): string {
-    const [year, month, day] = date.split('-').map(Number);
-
-    return new Date(year, month - 1, day, 23, 59, 59).toISOString();
-}
-
-/** Today in the viewer's zone, as the date input writes it. */
-function today(): string {
-    const now = new Date();
-
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
-/** The end of the day the form's "until" names, or nothing for none. */
-function untilEndOfDay(data: Record<string, unknown>): {
-    until: string | null;
-} {
-    return {
-        until:
-            typeof data.until === 'string' && data.until !== ''
-                ? endOfDay(data.until)
-                : null,
-    };
-}
 
 /**
  * Access requests in the console: a chip per state, a card per request with
