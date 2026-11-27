@@ -6,7 +6,7 @@ import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { apps } from '@/routes/admin';
+import { apps, requests } from '@/routes/admin';
 import { create, show } from '@/routes/admin/apps';
 
 export type App = {
@@ -259,7 +259,17 @@ export function Panel({
 
 function Waiting({ waiting }: { waiting: NonNullable<Props['waiting']> }) {
     return (
-        <Panel title="Waiting for you">
+        <Panel
+            title="Waiting for you"
+            aside={
+                <Link
+                    href={requests()}
+                    className="text-[13.5px] text-link underline-offset-3 hover:underline"
+                >
+                    Review requests →
+                </Link>
+            }
+        >
             {waiting.length === 0 ? (
                 <p className="text-[13.5px] text-soft">
                     No access requests are waiting for you.

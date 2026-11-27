@@ -38,6 +38,10 @@ final readonly class ConsoleAuthorizer
             'admin.apps.settings' => Ability::ChangeAppSettings,
             'admin.apps.secret' => Ability::ChangeAppSettings,
             'admin.apps.retire' => Ability::RetireApps,
+            'admin.requests.approve' => Ability::DecideAccessRequests,
+            'admin.requests.decline' => Ability::DecideAccessRequests,
+            'admin.assignments.extend' => Ability::ManageAppAccess,
+            'admin.members.extend' => Ability::ManageMembers,
         ];
     }
 

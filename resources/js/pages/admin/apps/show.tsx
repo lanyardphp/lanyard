@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import WireStrip from '@/components/wire-strip';
 import { type App, Panel, when } from '@/pages/admin/apps';
-import { apps } from '@/routes/admin';
+import { apps, requests } from '@/routes/admin';
 import { show } from '@/routes/admin/apps';
 
 type Detail = App & {
@@ -80,7 +80,7 @@ const TABS = [
 ] as const;
 
 /** A date and time, "27 Nov, 10:02", in the viewer's zone. */
-function dateTime(at: string): string {
+export function dateTime(at: string): string {
     return new Date(at).toLocaleString([], {
         day: 'numeric',
         month: 'short',
@@ -816,8 +816,21 @@ function WhoHasAccess({ app, who, waiting }: Props) {
                     {app.requestable
                         ? 'Others may ask for access.'
                         : 'Nobody may ask for access.'}
-                    {waiting > 0 &&
-                        ` ${waiting === 1 ? '1 request' : `${waiting} requests`} waiting.`}
+                    {waiting > 0 && (
+                        <>
+                            {' '}
+                            <Link
+                                href={requests()}
+                                className="text-link underline-offset-3 hover:underline"
+                            >
+                                {waiting === 1
+                                    ? '1 request'
+                                    : `${waiting} requests`}{' '}
+                                waiting
+                            </Link>
+                            .
+                        </>
+                    )}
                 </p>
             )}
         </Panel>

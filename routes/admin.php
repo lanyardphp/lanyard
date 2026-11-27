@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AccessRequestsController;
 use App\Http\Controllers\Admin\AppsController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,5 +25,11 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::post('apps/{client}/secret', [AppsController::class, 'rotateSecret'])->where('client', '.+')->name('apps.secret');
             Route::post('apps/{client}/retire', [AppsController::class, 'retire'])->where('client', '.+')->name('apps.retire');
             Route::get('agents', [AppsController::class, 'agents'])->name('agents');
+            Route::get('requests', [AccessRequestsController::class, 'index'])->name('requests');
+            // A request, and a person's own access, under the app it's for.
+            Route::post('apps/{client}/requests/{accessRequest}/approve', [AccessRequestsController::class, 'approve'])->where('client', '.+')->name('requests.approve');
+            Route::post('apps/{client}/requests/{accessRequest}/decline', [AccessRequestsController::class, 'decline'])->where('client', '.+')->name('requests.decline');
+            Route::patch('apps/{client}/people/{person}/until', [AccessRequestsController::class, 'extendAssignment'])->where('client', '.+')->name('assignments.extend');
+            Route::patch('groups/{group}/members/{person}/until', [AccessRequestsController::class, 'extendMembership'])->name('members.extend');
         });
     });
