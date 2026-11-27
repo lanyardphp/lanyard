@@ -1,3 +1,4 @@
+import type { AdminRoleTag, BreakGlass } from '@/types/admin';
 import type { Auth } from '@/types/auth';
 import type { AdminNavGroup } from '@/types/navigation';
 
@@ -14,6 +15,8 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             adminNav?: AdminNavGroup[];
+            adminRoles?: AdminRoleTag[];
+            breakGlass?: BreakGlass[];
             [key: string]: unknown;
         };
     }

@@ -1,7 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
+import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { roleName, until } from '@/components/admin-roles';
 import AppLogoIcon from '@/components/app-logo-icon';
 import ThemeSwitch from '@/components/theme-switch';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import {
     Sidebar,
     SidebarProvider,
@@ -12,12 +16,16 @@ import UserMenu from '@/components/user-menu';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 
 /**
- * The admin console's frame: a flat header with Lanyard's mark and the
- * issuer's host, then the grouped nav beside the page. On a phone the nav
- * opens as a sheet from the header's menu button. The groups come from the
- * shared `adminNav` prop, already narrowed to what the admin may use.
+ * The admin console's frame: a flat header with Lanyard's mark, the
+ * issuer's host and each admin role active now with its end, then the
+ * grouped nav beside the page. On a phone the nav opens as a sheet from the
+ * header's menu button. The groups come from the shared `adminNav` prop,
+ * already narrowed to what the admin may use. While an owner is activated
+ * from the shell (break-glass), every admin sees it above the page.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
+    const { adminRoles = [], breakGlass = [] } = usePage().props;
+
     return (
         <SidebarProvider className="flex-col">
             <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-2.5 sm:px-6">
@@ -35,6 +43,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 <span className="rounded-[6px] border border-line px-[7px] py-0.5 font-mono text-xs text-soft">
                     {typeof window === 'undefined' ? '' : window.location.host}
                 </span>
+                {adminRoles.map(
+                    (role) =>
+                        role.activeUntil !== null && (
+                            <Badge key={roleName(role)}>
+                                {roleName(role)} · until{' '}
+                                {until(role.activeUntil)}
+                            </Badge>
+                        ),
+                )}
                 <div className="flex-1" />
                 <ThemeSwitch />
                 <UserMenu />
@@ -42,6 +59,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <div className="flex flex-1 items-start">
                 <AdminNav />
                 <main className="flex max-w-[1140px] min-w-0 flex-1 flex-col gap-5 px-4 pt-7 pb-14 sm:px-8">
+                    {breakGlass.map((owner) => (
+                        <Alert key={owner.name}>
+                            <CircleAlert aria-hidden="true" />
+                            <AlertTitle className="line-clamp-none">
+                                Break-glass owner access for {owner.name}, until{' '}
+                                {until(owner.activeUntil)}
+                            </AlertTitle>
+                        </Alert>
+                    ))}
                     {children}
                 </main>
             </div>
