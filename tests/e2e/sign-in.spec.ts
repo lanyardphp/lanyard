@@ -173,7 +173,7 @@ test("signs in with a passkey from the email field's autofill", async ({
     await expect(page).toHaveURL(/\/dashboard/);
 });
 
-test('signs in with the passkey button while autofill is waiting', async ({
+test('signs in with the passkey button while autofill is waiting, remembered when ticked', async ({
     page,
 }) => {
     const authenticator = await addVirtualAuthenticator(page);
@@ -196,12 +196,23 @@ test('signs in with the passkey button while autofill is waiting', async ({
     );
     await page.goto('/login');
     await autofillOptions;
+    // Remember me is there on the first step, for a passkey as much as a
+    // password.
+    await page.getByLabel('Remember me').check();
     await page.route('**/login/passkey/options', async (route) => {
         await authenticator.answer(true);
         await route.continue();
     });
-    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    const [signIn] = await Promise.all([
+        page.waitForRequest(
+            (request) =>
+                request.method() === 'POST' &&
+                request.url().endsWith('/login/passkey'),
+        ),
+        page.getByRole('button', { name: 'Sign in with a passkey' }).click(),
+    ]);
 
+    expect(signIn.postDataJSON().remember).toBe(true);
     await expect(page).toHaveURL(/\/dashboard/);
 });
 

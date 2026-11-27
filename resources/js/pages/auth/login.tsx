@@ -32,8 +32,8 @@ type Props = {
     email: string;
     /** The app of the authorize request this sign in is for, if any. */
     app: string | null;
-    /** Who may make an account besides those invited: anyone, or anyone at these domains. */
-    registration: { open: boolean; domains: string[] };
+    /** Who may make an account: anyone, this browser's invitation, or anyone at these domains. */
+    registration: { open: boolean; invited: boolean; domains: string[] };
 };
 
 export default function Login({
@@ -160,23 +160,22 @@ export default function Login({
                                             message={errors.password}
                                         />
                                     </div>
-
-                                    <div className="flex items-center gap-2.5">
-                                        <Checkbox
-                                            id="remember"
-                                            name="remember"
-                                            tabIndex={3}
-                                            checked={remember}
-                                            onCheckedChange={(checked) =>
-                                                setRemember(checked === true)
-                                            }
-                                        />
-                                        <Label htmlFor="remember">
-                                            Remember me
-                                        </Label>
-                                    </div>
                                 </>
                             )}
+
+                            {/* On the first step too: a passkey signs in from there. */}
+                            <div className="flex items-center gap-2.5">
+                                <Checkbox
+                                    id="remember"
+                                    name="remember"
+                                    tabIndex={3}
+                                    checked={remember}
+                                    onCheckedChange={(checked) =>
+                                        setRemember(checked === true)
+                                    }
+                                />
+                                <Label htmlFor="remember">Remember me</Label>
+                            </div>
 
                             <Button
                                 type="submit"
@@ -219,6 +218,7 @@ export default function Login({
                             <p className="text-center text-[13px] text-muted-foreground">
                                 No account yet?{' '}
                                 {registration.open ||
+                                registration.invited ||
                                 registration.domains.length > 0 ? (
                                     <TextLink href={register()} tabIndex={5}>
                                         Sign up
