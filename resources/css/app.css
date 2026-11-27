@@ -8,18 +8,27 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * The palette is entity/ui's: a warm gray, a blue accent, and deep-gray for
- * dark mode. The shadcn tokens further down map onto it, so every component
- * picks it up.
+ * Lanyard's colours are set on :root and .dark further down, and shadcn's
+ * tokens map onto them, so every component picks them up. The gray,
+ * deep-gray and accent scales here are entity/ui's, still read by a few
+ * components.
  */
 @theme {
     --font-sans:
-        'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
-        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+        'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+        sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-display:
+        'Funnel Display', 'Geist', ui-sans-serif, system-ui, sans-serif;
+    --font-mono:
+        'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
+    --radius-field: 12px;
+    --radius-card: 14px;
+    --radius-panel: 18px;
 
     --color-gray-50: oklch(98.26% 0.002 67);
     --color-gray-100: oklch(96.87% 0.002 15.1);
@@ -104,11 +113,27 @@
     --color-raised: var(--raised);
     --color-field: var(--field);
 
-    --color-chart-1: var(--chart-1);
-    --color-chart-2: var(--chart-2);
-    --color-chart-3: var(--chart-3);
-    --color-chart-4: var(--chart-4);
-    --color-chart-5: var(--chart-5);
+    --color-ground-2: var(--ground-2);
+    --color-paper: var(--paper);
+    --color-ink: var(--ink);
+    --color-soft: var(--soft);
+    --color-line: var(--line);
+    --color-hairline: var(--hairline);
+    --color-field-line: var(--field-line);
+    --color-signal: var(--signal);
+    --color-deep: var(--deep);
+    --color-pale: var(--pale);
+    --color-link: var(--link);
+    --color-wash: var(--wash);
+    --color-off: var(--off);
+    --color-off-ink: var(--off-ink);
+    --color-ridge: var(--ridge);
+    --color-wire-ground: var(--wire-ground);
+    --color-wire-ink: var(--wire-ink);
+    --color-wire-dim: var(--wire-dim);
+    --color-wire-key: var(--wire-key);
+    --color-wire-ok: var(--wire-ok);
+    --color-wire-line: var(--wire-line);
 
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
@@ -129,50 +154,82 @@
     --shadow-dialog: var(--elevation-dialog);
     --shadow-primary: var(--elevation-primary);
     --shadow-danger: var(--elevation-danger);
+
+    /* Only what a person would hold lifts: a sample card floats, a letter lifts. */
+    --shadow-float: var(--float);
+    --shadow-lift: var(--lift);
 }
 
 :root {
-    --background: #ffffff;
-    --foreground: var(--color-gray-950);
-    --card: #ffffff;
-    --card-foreground: var(--color-gray-950);
-    --popover: #ffffff;
-    --popover-foreground: var(--color-gray-950);
-    --primary: var(--color-accent-500);
-    --primary-hover: var(--color-accent-600);
-    --primary-foreground: #ffffff;
-    --secondary: var(--color-gray-100);
-    --secondary-hover: var(--color-gray-150);
-    --secondary-foreground: var(--color-gray-950);
-    --muted: var(--color-gray-100);
-    /* gray-550 rather than entity/ui's gray-500, which misses 4.5:1 on white. */
-    --muted-foreground: var(--color-gray-550);
-    --accent: var(--color-gray-100);
-    --accent-foreground: var(--color-gray-950);
-    --destructive: oklch(61.93% 0.207 31.5);
-    --destructive-hover: oklch(55% 0.19 31.5);
-    --destructive-foreground: oklch(52% 0.18 31.6);
-    --border: var(--color-gray-200);
-    --input: var(--color-gray-250);
-    --ring: var(--color-accent-500);
-    --ground: var(--color-gray-50);
-    --tint: var(--color-gray-50);
-    --raised: #ffffff;
-    --field: #ffffff;
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-    --chart-3: oklch(0.398 0.07 227.392);
-    --chart-4: oklch(0.828 0.189 84.429);
-    --chart-5: oklch(0.769 0.188 70.08);
+    /*
+     * Two depart from the design for WCAG 2.2 AA: --link is a shade darker,
+     * so links reach 4.5:1 on ground-2, and --field-line, the border of
+     * fields and checkboxes, reaches 3:1 where --line doesn't
+     * (tests/Unit/TokenContrastTest.php).
+     */
+    --ink: #111318;
+    --soft: #3a3f4b;
+    --muted-ink: #5b6170;
+    --ground: #f5f6f8;
+    --ground-2: #eef0f3;
+    --paper: #ffffff;
+    --line: #d9dde3;
+    --hairline: #e6e9ee;
+    --field-line: #828894;
+    --signal: #2b7bff;
+    --deep: #1f6ae0;
+    --pale: #bfd6ff;
+    --link: #1e66d8;
+    --wash: rgba(43, 123, 255, 0.08);
+    --off: #b4bac5;
+    --off-ink: #6b7180;
+    --ridge: rgba(17, 19, 24, 0.07);
+    --wire-ground: #111318;
+    --wire-ink: #e6e8ec;
+    --wire-dim: #8b93a1;
+    --wire-key: #8ab4ff;
+    --wire-ok: #7fd3a8;
+    --wire-line: #262a33;
+    --float:
+        0 1px 2px rgba(17, 19, 24, 0.05),
+        0 16px 36px -18px rgba(17, 19, 24, 0.25);
+    --lift: 0 6px 16px rgba(17, 19, 24, 0.12);
+
+    /* shadcn's tokens. Ink is the primary; nothing is red. */
+    --background: var(--ground);
+    --foreground: var(--ink);
+    --card: var(--paper);
+    --card-foreground: var(--ink);
+    --popover: var(--paper);
+    --popover-foreground: var(--ink);
+    --primary: var(--ink);
+    --primary-hover: var(--soft);
+    --primary-foreground: var(--ground);
+    --secondary: var(--ground-2);
+    --secondary-hover: var(--hairline);
+    --secondary-foreground: var(--ink);
+    --muted: var(--ground-2);
+    --muted-foreground: var(--muted-ink);
+    --accent: var(--ground-2);
+    --accent-foreground: var(--ink);
+    --destructive: var(--ink);
+    --destructive-hover: var(--soft);
+    --destructive-foreground: var(--ink);
+    --border: var(--hairline);
+    --input: var(--field-line);
+    --ring: var(--signal);
+    --tint: var(--ground-2);
+    --raised: var(--paper);
+    --field: var(--paper);
     --radius: 0.625rem;
-    --sidebar: var(--color-gray-50);
-    --sidebar-foreground: var(--color-gray-600);
-    --sidebar-primary: var(--color-gray-950);
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: oklch(92.22% 0.006 42.8 / 0.5);
-    --sidebar-accent-foreground: var(--color-gray-950);
-    --sidebar-border: var(--color-gray-200);
-    --sidebar-ring: var(--color-accent-500);
+    --sidebar: var(--ground);
+    --sidebar-foreground: var(--soft);
+    --sidebar-primary: var(--ink);
+    --sidebar-primary-foreground: var(--ground);
+    --sidebar-accent: var(--ground-2);
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--hairline);
+    --sidebar-ring: var(--signal);
 
     --elevation-raised:
         0 0 0 1px oklch(17.42% 0.002 16.8 / 0.09),
@@ -205,52 +262,30 @@
         inset 0 1px 0 0 rgb(255 255 255 / 0.18), 0 0 0 1px oklch(55% 0.19 31.5),
         0 1px 2px 0 oklch(34% 0.09 31.6 / 0.3);
 
-    /* The soft wash behind hero and header cards. */
-    --wash-1: oklch(0.93 0.045 264 / 0.75);
-    --wash-2: oklch(0.95 0.04 200 / 0.45);
     --auth-glow: var(--color-accent-300);
 }
 
 .dark {
-    --background: var(--color-deep-gray-975);
-    --foreground: oklch(0.96 0.003 270);
-    --card: var(--color-deep-gray-900);
-    --card-foreground: oklch(0.96 0.003 270);
-    --popover: var(--color-deep-gray-850);
-    --popover-foreground: oklch(0.96 0.003 270);
-    --primary: var(--color-accent-500);
-    --primary-hover: var(--color-accent-400);
-    --primary-foreground: #ffffff;
-    --secondary: var(--color-deep-gray-800);
-    --secondary-hover: var(--color-deep-gray-700);
-    --secondary-foreground: oklch(0.96 0.003 270);
-    --muted: var(--color-deep-gray-850);
-    --muted-foreground: oklch(0.7 0.008 270);
-    --accent: var(--color-deep-gray-800);
-    --accent-foreground: oklch(0.96 0.003 270);
-    --destructive: oklch(58% 0.19 29);
-    --destructive-hover: oklch(63% 0.19 29);
-    --destructive-foreground: oklch(0.74 0.15 27);
-    --border: var(--color-deep-gray-700);
-    --input: var(--color-deep-gray-600);
-    --ring: var(--color-accent-300);
-    --ground: var(--color-deep-gray-1000);
-    --tint: var(--color-deep-gray-950);
-    --raised: var(--color-deep-gray-800);
-    --field: var(--color-deep-gray-1000);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: var(--color-deep-gray-1000);
-    --sidebar-foreground: oklch(0.76 0.006 270);
-    --sidebar-primary: oklch(0.96 0.003 270);
-    --sidebar-primary-foreground: var(--color-deep-gray-1000);
-    --sidebar-accent: rgb(255 255 255 / 0.04);
-    --sidebar-accent-foreground: oklch(0.96 0.003 270);
-    --sidebar-border: var(--color-deep-gray-700);
-    --sidebar-ring: var(--color-accent-300);
+    --ink: #e8eaee;
+    --soft: #c3c8d1;
+    --muted-ink: #9aa1ae;
+    --ground: #0d0f14;
+    --ground-2: #12151c;
+    --paper: #161922;
+    --line: #2c313c;
+    --hairline: #222631;
+    --field-line: #626875;
+    --signal: #3d8bff;
+    --deep: #2b6fe0;
+    --pale: #c6dbff;
+    --link: #5a9cff;
+    --wash: rgba(61, 139, 255, 0.12);
+    --off: #626875;
+    --off-ink: #9aa1ae;
+    --ridge: rgba(232, 234, 238, 0.06);
+    --wire-ground: #0a0c10;
+    --float: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 36px -18px rgba(0, 0, 0, 0.8);
+    --lift: 0 6px 16px rgba(0, 0, 0, 0.5);
 
     --elevation-raised:
         0 0 0 0.5px var(--color-deep-gray-500), 0 1px 2px 0 rgb(0 0 0 / 0.5);
@@ -276,16 +311,7 @@
         inset 0 1px 0 0 rgb(255 255 255 / 0.16), 0 0 0 0.5px oklch(63% 0.19 29),
         0 1px 2px 0 rgb(0 0 0 / 0.5);
 
-    --wash-1: oklch(0.42 0.11 266 / 0.32);
-    --wash-2: oklch(0.4 0.06 200 / 0.18);
     --auth-glow: var(--color-accent-800);
-}
-
-/* A soft colour wash, top left, for hero and header cards. */
-@utility bg-wash {
-    background-image:
-        radial-gradient(90% 120% at 0% 0%, var(--wash-1) 0%, transparent 60%),
-        radial-gradient(70% 90% at 100% 0%, var(--wash-2) 0%, transparent 65%);
 }
 
 /* The sign-in pages' backdrop: blue at the top, fading to the page. */
@@ -310,5 +336,15 @@
 
     body {
         @apply bg-background text-foreground;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        @apply font-display;
+        letter-spacing: -0.02em;
     }
 }

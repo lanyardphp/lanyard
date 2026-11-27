@@ -3,21 +3,15 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 /*
- * entity/ui's metric card: a tinted outer card that holds its title and
- * actions, with the content in a white card set inside it. `wash` adds a
- * soft colour wash to the top, for a page's lead card.
+ * A panel: a flat ground-2 card with a line border that holds its title
+ * and actions, with the content on paper set inside it.
  */
-function InsetCard({
-  className,
-  wash = false,
-  ...props
-}: React.ComponentProps<"section"> & { wash?: boolean }) {
+function InsetCard({ className, ...props }: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="inset-card"
       className={cn(
-        "bg-tint shadow-card flex flex-col gap-1 rounded-xl p-1",
-        wash && "bg-wash",
+        "bg-tint border-line flex flex-col gap-1 rounded-panel border p-1",
         className
       )}
       {...props}
@@ -69,7 +63,7 @@ function InsetCardBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="inset-card-body"
-      className={cn("bg-card shadow-inset rounded-lg", className)}
+      className={cn("bg-card border-line rounded-card border", className)}
       {...props}
     />
   )
@@ -81,7 +75,7 @@ function InsetCardList({ className, ...props }: React.ComponentProps<"ul">) {
     <ul
       data-slot="inset-card-list"
       className={cn(
-        "bg-card shadow-inset divide-border/70 divide-y rounded-lg",
+        "bg-card border-line divide-border divide-y rounded-card border",
         className
       )}
       {...props}

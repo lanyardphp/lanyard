@@ -22,11 +22,11 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style nonce="{{ Vite::cspNonce() }}">
             html {
-                background-color: #ffffff;
+                background-color: #F5F6F8;
             }
 
             html.dark {
-                background-color: #17181c;
+                background-color: #0D0F14;
             }
         </style>
 

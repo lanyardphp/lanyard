@@ -79,7 +79,7 @@ export default function Security({
 
             <h1 className="sr-only">Security settings</h1>
 
-            <InsetCard wash aria-labelledby="security-summary">
+            <InsetCard aria-labelledby="security-summary">
                 <div className="flex items-start gap-3 p-3">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-raised text-primary shadow-raised dark:text-accent-200">
                         <ShieldCheck className="size-4.5" aria-hidden="true" />

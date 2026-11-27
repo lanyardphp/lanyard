@@ -10,7 +10,7 @@ import {
     ShieldCheck,
     Smartphone,
 } from 'lucide-react';
-import AppLogoMark from '@/components/app-logo-mark';
+import AppLogoIcon from '@/components/app-logo-icon';
 import RowIcon from '@/components/keyring/row-icon';
 import { Button } from '@/components/ui/button';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
@@ -77,7 +77,7 @@ export default function Welcome({ demoAccounts }: Props) {
                         href="/"
                         className="flex items-center gap-2.5 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                     >
-                        <AppLogoMark />
+                        <AppLogoIcon className="size-8 text-foreground" />
                         {name}
                     </Link>
 
@@ -100,7 +100,7 @@ export default function Welcome({ demoAccounts }: Props) {
                 </header>
 
                 <main className="mx-auto w-full max-w-5xl space-y-12 px-4 pt-4 pb-16 sm:px-6 lg:pt-8">
-                    <section className="overflow-hidden rounded-2xl bg-card bg-wash shadow-card">
+                    <section className="overflow-hidden rounded-2xl bg-card shadow-card">
                         <div className="max-w-2xl space-y-5 px-6 py-10 sm:px-10 sm:py-14">
                             <h1 className="text-3xl font-medium tracking-[-0.02em] sm:text-[2.75rem] sm:leading-[1.1]">
                                 Keyring, in a real app

@@ -5,10 +5,11 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 /*
- * entity/ui's buttons. The primary is tactile: an accent fill with a fine
- * inset highlight along the top. Secondary actions are raised white
- * ("outline"), soft gray fills ("secondary") or bare ("ghost"). Every
- * button squeezes slightly when pressed, except with reduced motion.
+ * Quiet, squared buttons, flat on the page: the primary is an ink fill.
+ * Other actions are paper with a line border ("outline"), a ground-2 fill
+ * ("secondary") or bare ("ghost"). A destructive action is a plain button
+ * whose confirmation says what happens, never red. Every button squeezes
+ * slightly when pressed, except with reduced motion.
  */
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium tracking-[-0.01em] select-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out-quint active:scale-[0.97] data-[state=open]:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:outline-destructive",
@@ -16,15 +17,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-primary text-shadow-2xs text-shadow-black/15 hover:bg-primary-hover",
+          "bg-primary text-primary-foreground hover:bg-primary-hover",
         destructive:
-          "bg-destructive text-white shadow-danger text-shadow-2xs text-shadow-black/15 hover:bg-destructive-hover",
+          "border border-line bg-raised text-foreground hover:bg-accent",
         outline:
-          "bg-raised text-foreground shadow-raised hover:bg-accent dark:hover:bg-deep-gray-700",
+          "border border-line bg-raised text-foreground hover:bg-accent",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
         ghost: "text-foreground hover:bg-accent",
-        link: "text-primary underline-offset-4 hover:underline active:scale-100 dark:text-accent-200",
+        link: "text-link underline-offset-4 hover:underline active:scale-100",
       },
       size: {
         default: "h-9 px-3.5 has-[>svg]:px-3",

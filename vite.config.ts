@@ -19,9 +19,19 @@ export default defineConfig({
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
             refresh: true,
+            // Downloaded at build and served from this origin (font-src 'self').
             fonts: [
-                bunny('Inter', {
-                    weights: [400, 500, 600, 700],
+                bunny('Geist', {
+                    weights: [400, 500, 600],
+                    preload: [{ weight: 400 }, { weight: 500 }],
+                }),
+                bunny('Funnel Display', {
+                    weights: [500, 600],
+                    preload: [{ weight: 500 }],
+                }),
+                bunny('JetBrains Mono', {
+                    weights: [400, 500],
+                    preload: false,
                 }),
             ],
         }),
