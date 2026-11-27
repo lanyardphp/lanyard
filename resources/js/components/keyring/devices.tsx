@@ -67,7 +67,7 @@ export default function Devices({ devices }: { devices: DeviceRow[] }) {
                         {!device.current && (
                             <Button
                                 variant="secondary"
-                                size="sm"
+                                size="lg"
                                 onClick={() =>
                                     router.delete(
                                         `/user/devices/${device.id}`,

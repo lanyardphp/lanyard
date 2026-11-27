@@ -1,12 +1,30 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUpRight, TriangleAlert } from 'lucide-react';
+import { ArrowRight, TriangleAlert } from 'lucide-react';
 import InputError from '@/components/input-error';
 import { ago } from '@/components/keyring/sign-in-methods';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { SignedIn } from '@/components/session-glyph';
 import StatusMessage from '@/components/status-message';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
+import {
+    InsetCard,
+    InsetCardBody,
+    InsetCardDescription,
+    InsetCardHeader,
+    InsetCardList,
+    InsetCardTitle,
+} from '@/components/ui/inset-card';
+import {
+    type Assurance,
+    assuranceLabels,
+    assuranceTags,
+    factorList,
+    fullDate,
+    isToday,
+    timeOrDate,
+} from '@/keyring/format';
+import { cn } from '@/lib/utils';
 import { accessRequests } from '@/routes/lanyard';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -32,6 +50,7 @@ const alertText: Record<string, string> = {
 };
 
 type ConnectedApp = {
+    clientId: string;
     name: string;
     firstSignedInAt: string;
     lastSignedInAt: string;
@@ -49,6 +68,15 @@ type YourApps = {
         name: string;
         requestState: 'pending' | 'approved' | 'denied' | null;
     }[];
+};
+
+/** This session, as Keyring counts it. */
+type YourSession = {
+    /** Null for a session Keyring didn't sign in itself. */
+    signedInAt: string | null;
+    /** The factors it proved, first to last, by key. */
+    factors: string[];
+    assurance: Assurance;
 };
 
 type DemoSettings = {
@@ -158,11 +186,99 @@ function tour(settings: DemoSettings): Step[] {
     ];
 }
 
+/** "Good morning", by the viewer's clock. */
+function greeting(): string {
+    const hour = new Date().getHours();
+
+    return hour < 12
+        ? 'Good morning'
+        : hour < 18
+          ? 'Good afternoon'
+          : 'Good evening';
+}
+
+/**
+ * One app as a letter: when its person last signed in there (the grant;
+ * the method and level aren't kept per app), its name, and a Signal Blue
+ * seal for a sign in today or a dashed ring for none.
+ */
+function Letter({
+    app,
+    lastSignedInAt,
+}: {
+    app: YourApps['open'][number];
+    lastSignedInAt: string | undefined;
+}) {
+    const today = lastSignedInAt !== undefined && isToday(lastSignedInAt);
+    const when =
+        lastSignedInAt === undefined
+            ? 'Not opened yet'
+            : today
+              ? `Signed in at ${timeOrDate(lastSignedInAt)}`
+              : `Last signed in ${ago(lastSignedInAt)}`;
+
+    return (
+        <a
+            href={app.url}
+            aria-label={`${app.name}, ${when.toLowerCase()}`}
+            className="flex min-h-26 flex-col justify-between gap-6 rounded-[10px] border border-line bg-paper px-4 py-3.5 text-ink shadow-lift transition-colors duration-150 hover:border-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+            <span
+                className={cn(
+                    'text-xs font-medium tabular-nums',
+                    today ? 'text-link' : 'text-muted-foreground',
+                )}
+            >
+                {when}
+            </span>
+            <span className="flex items-end justify-between gap-3">
+                <span className="text-[17px] font-semibold">{app.name}</span>
+                <svg
+                    viewBox="0 0 14 14"
+                    aria-hidden="true"
+                    className="size-3.5 flex-none"
+                >
+                    {today ? (
+                        <>
+                            <circle
+                                cx="7"
+                                cy="7"
+                                r="6"
+                                className="fill-signal"
+                            />
+                            <path
+                                d="M4.2 7.2l1.9 1.9 3.7-3.9"
+                                fill="none"
+                                strokeWidth="1.6"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="stroke-white"
+                            />
+                        </>
+                    ) : (
+                        <circle
+                            cx="7"
+                            cy="7"
+                            r="5.5"
+                            fill="none"
+                            strokeWidth="1.5"
+                            strokeDasharray="2 2"
+                            className="stroke-off-ink"
+                        />
+                    )}
+                </svg>
+            </span>
+        </a>
+    );
+}
+
 export default function Dashboard() {
     const {
+        auth,
         keyringAlerts,
         replaceRecoveryCodes,
         statusMessage,
+        session,
         demoSettings,
         connectedApps,
         yourApps,
@@ -171,16 +287,24 @@ export default function Dashboard() {
         keyringAlerts: KeyringAlert[];
         replaceRecoveryCodes: boolean;
         statusMessage: string | null;
+        session: YourSession;
         demoSettings: DemoSettings;
         connectedApps: ConnectedApp[];
         yourApps: YourApps;
         errors: Record<string, string>;
     }>().props;
+    // A refused request keeps the panel, to say why, even with nothing
+    // left to ask for.
+    const asking =
+        yourApps.requestable.length > 0 || errors.client_id !== undefined;
+    const lastSignIns = new Map(
+        connectedApps.map((app) => [app.clientId, app.lastSignedInAt]),
+    );
 
     return (
         <>
-            <Head title="Dashboard" />
-            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+            <Head title="Your apps" />
+            <div className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-7 px-4 pt-8 pb-14 sm:px-6">
                 {keyringAlerts.length > 0 && (
                     <Alert>
                         <TriangleAlert />
@@ -231,233 +355,309 @@ export default function Dashboard() {
                     <StatusMessage>{statusMessage}</StatusMessage>
                 )}
 
-                {yourApps.open.length + yourApps.requestable.length > 0 && (
-                    <section aria-labelledby="your-apps" className="space-y-3">
-                        <div className="space-y-1">
-                            <h2
-                                id="your-apps"
-                                className="text-xl font-medium tracking-tight"
+                <section
+                    aria-label="Your session"
+                    className="flex flex-wrap items-center gap-x-6 gap-y-5 rounded-panel border border-line bg-paper px-6 py-5"
+                >
+                    <SignedIn className="flex-none" />
+                    <div className="flex flex-[1_1_320px] flex-col gap-1">
+                        <h1 className="text-[30px] leading-[1.1] font-medium">
+                            {greeting()}, {auth.user.name.split(' ')[0]}
+                        </h1>
+                        <p className="text-[15px] text-muted-foreground">
+                            Signed in
+                            {session.signedInAt && (
+                                <>
+                                    {' at '}
+                                    <time
+                                        dateTime={session.signedInAt}
+                                        title={fullDate(session.signedInAt)}
+                                        className="font-mono text-[13.5px]"
+                                    >
+                                        {timeOrDate(session.signedInAt)}
+                                    </time>
+                                </>
+                            )}
+                            {session.factors.length > 0 &&
+                                ` with your ${factorList(session.factors)}`}{' '}
+                            <Badge
+                                variant={assuranceTags[session.assurance]}
+                                className="ml-1 align-[1px]"
                             >
-                                Your apps
-                            </h2>
-                            <p className="text-sm text-muted-foreground">
-                                Open an app to sign in to it with this account,
-                                or ask for one you can’t use yet.
-                            </p>
-                        </div>
-                        <div className="space-y-2">
-                            <InsetCard>
-                                <ul className="divide-y">
-                                    {yourApps.open.map((app) => (
-                                        <li key={app.clientId}>
-                                            <a
-                                                href={app.url}
-                                                className="group flex items-center justify-between gap-4 px-4 py-3 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                                {assuranceLabels[session.assurance]}
+                            </Badge>
+                        </p>
+                    </div>
+                </section>
+
+                {yourApps.open.length > 0 && (
+                    <section
+                        aria-labelledby="your-apps"
+                        className="flex flex-col gap-3.5"
+                    >
+                        <h2 id="your-apps" className="text-[22px] font-medium">
+                            Your apps
+                        </h2>
+                        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(230px,100%),1fr))] gap-4">
+                            {yourApps.open.map((app) => (
+                                <li key={app.clientId} className="grid">
+                                    <Letter
+                                        app={app}
+                                        lastSignedInAt={lastSignIns.get(
+                                            app.clientId,
+                                        )}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+
+                {(asking || connectedApps.length > 0) && (
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] items-start gap-5">
+                        {asking && (
+                            <InsetCard aria-labelledby="ask-for-access">
+                                <InsetCardHeader>
+                                    <div>
+                                        <InsetCardTitle
+                                            id="ask-for-access"
+                                            className="text-[19px]"
+                                        >
+                                            Ask for access
+                                        </InsetCardTitle>
+                                        <InsetCardDescription>
+                                            Apps you can’t use yet. An admin
+                                            decides, and this list shows what
+                                            they said.
+                                        </InsetCardDescription>
+                                    </div>
+                                </InsetCardHeader>
+                                {yourApps.requestable.length > 0 && (
+                                    <InsetCardList>
+                                        {yourApps.requestable.map((app) => (
+                                            <li
+                                                key={app.clientId}
+                                                className="flex items-center justify-between gap-3 px-3.5 py-3 text-[13.5px]"
                                             >
-                                                {app.name}
-                                                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                                            </a>
-                                        </li>
-                                    ))}
-                                    {yourApps.requestable.map((app) => (
+                                                <span className="flex flex-col gap-0.5">
+                                                    <span className="font-semibold text-ink">
+                                                        {app.name}
+                                                    </span>
+                                                    {app.requestState !==
+                                                        null &&
+                                                        app.requestState !==
+                                                            'approved' && (
+                                                            <span className="text-[12.5px] text-muted-foreground">
+                                                                {app.requestState ===
+                                                                'pending'
+                                                                    ? 'You asked. An admin will look at it.'
+                                                                    : 'Not approved last time'}
+                                                            </span>
+                                                        )}
+                                                </span>
+                                                {app.requestState ===
+                                                'pending' ? (
+                                                    <Badge variant="secondary">
+                                                        Request pending
+                                                    </Badge>
+                                                ) : (
+                                                    <Form
+                                                        {...accessRequests.form()}
+                                                        options={{
+                                                            preserveScroll: true,
+                                                        }}
+                                                    >
+                                                        {({ processing }) => (
+                                                            <>
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="client_id"
+                                                                    value={
+                                                                        app.clientId
+                                                                    }
+                                                                />
+                                                                <Button
+                                                                    size="lg"
+                                                                    variant="outline"
+                                                                    disabled={
+                                                                        processing
+                                                                    }
+                                                                    aria-label={`Ask for access to ${app.name}`}
+                                                                >
+                                                                    Ask for
+                                                                    access
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                    </Form>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </InsetCardList>
+                                )}
+                                {/* The refusal is the API’s, worded for operators; the list already shows where the app stands now. */}
+                                <InputError
+                                    className="px-3 pb-2"
+                                    message={
+                                        errors.client_id &&
+                                        'You can’t ask for that app now. The list above shows what you can open and ask for.'
+                                    }
+                                />
+                            </InsetCard>
+                        )}
+
+                        {connectedApps.length > 0 && (
+                            <InsetCard aria-labelledby="connected-apps">
+                                <InsetCardHeader>
+                                    <div>
+                                        <InsetCardTitle
+                                            id="connected-apps"
+                                            className="text-[19px]"
+                                        >
+                                            Connected apps
+                                        </InsetCardTitle>
+                                        <InsetCardDescription>
+                                            Apps you signed in to with this
+                                            account. Each knows you by a
+                                            different ID.
+                                        </InsetCardDescription>
+                                    </div>
+                                </InsetCardHeader>
+                                <InsetCardList>
+                                    {connectedApps.map((app) => (
                                         <li
                                             key={app.clientId}
-                                            className="flex items-center justify-between gap-4 px-4 py-2 text-sm"
+                                            className="flex items-center justify-between gap-3 px-3.5 py-3 text-[13.5px]"
                                         >
-                                            <span className="font-medium">
+                                            <span className="font-semibold text-ink">
                                                 {app.name}
                                             </span>
-                                            {app.requestState === 'pending' ? (
-                                                <Badge variant="secondary">
-                                                    Request pending
-                                                </Badge>
-                                            ) : (
-                                                <Form
-                                                    {...accessRequests.form()}
-                                                    options={{
-                                                        preserveScroll: true,
-                                                    }}
-                                                    className="flex items-center gap-3"
-                                                >
-                                                    {({ processing }) => (
-                                                        <>
-                                                            {app.requestState ===
-                                                                'denied' && (
-                                                                <span className="text-muted-foreground">
-                                                                    Not approved
-                                                                    last time
-                                                                </span>
-                                                            )}
-                                                            <input
-                                                                type="hidden"
-                                                                name="client_id"
-                                                                value={
-                                                                    app.clientId
-                                                                }
-                                                            />
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                disabled={
-                                                                    processing
-                                                                }
-                                                                aria-label={`Ask for access to ${app.name}`}
-                                                            >
-                                                                Ask for access
-                                                            </Button>
-                                                        </>
-                                                    )}
-                                                </Form>
-                                            )}
+                                            <span
+                                                className="text-[12.5px] text-muted-foreground"
+                                                title={fullDate(
+                                                    app.lastSignedInAt,
+                                                )}
+                                            >
+                                                last signed in{' '}
+                                                {ago(app.lastSignedInAt)}
+                                            </span>
                                         </li>
                                     ))}
-                                </ul>
+                                </InsetCardList>
                             </InsetCard>
-                            {/* The refusal is the API’s, worded for operators; the list already shows where the app stands now. */}
-                            <InputError
-                                message={
-                                    errors.client_id &&
-                                    'You can’t ask for that app now. The list above shows what you can open and ask for.'
-                                }
-                            />
-                        </div>
-                    </section>
+                        )}
+                    </div>
                 )}
 
-                {connectedApps.length > 0 && (
-                    <section
-                        aria-labelledby="connected-apps"
-                        className="space-y-3"
-                    >
-                        <div className="space-y-1">
-                            <h2
-                                id="connected-apps"
-                                className="text-xl font-medium tracking-tight"
-                            >
-                                Connected apps
-                            </h2>
-                            <p className="text-sm text-muted-foreground">
-                                Apps you signed in to with this account. Each
-                                knows you by a different ID.
-                            </p>
-                        </div>
-                        <InsetCard>
-                            <ul className="divide-y">
-                                {connectedApps.map((app) => (
-                                    <li
-                                        key={app.name}
-                                        className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-                                    >
-                                        <span className="font-medium">
-                                            {app.name}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            last signed in{' '}
-                                            {ago(app.lastSignedInAt)}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </InsetCard>
-                    </section>
-                )}
-
-                <div className="space-y-1">
-                    <h2 className="text-xl font-medium tracking-tight">
-                        Things to try
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        Everything here is Keyring, swapped in for Fortify. The{' '}
-                        <a
-                            href="https://github.com/entity/keyring/tree/main/docs"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="underline underline-offset-4"
+                <section
+                    aria-labelledby="things-to-try"
+                    className="flex flex-col gap-3.5"
+                >
+                    <div className="space-y-1">
+                        <h2
+                            id="things-to-try"
+                            className="text-[22px] font-medium"
                         >
-                            docs
-                        </a>{' '}
-                        explain each one.
-                    </p>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {tour(demoSettings).map((step) => {
-                        const card = (
-                            <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99]">
-                                <div className="flex min-h-9 items-center justify-between gap-2 px-3 pt-1.5 pb-0.5">
-                                    <h3 className="text-sm font-medium">
-                                        {step.title}
-                                    </h3>
-                                    {step.setting && (
-                                        <Badge
-                                            variant={
-                                                step.setting.on
-                                                    ? 'default'
-                                                    : 'secondary'
-                                            }
-                                            title={step.setting.name}
-                                        >
-                                            {step.setting.on ? 'On' : 'Off'}
-                                        </Badge>
-                                    )}
-                                </div>
-                                <InsetCardBody className="flex flex-1 flex-col gap-4 p-4 transition-colors duration-150 group-hover:bg-card/60 group-focus-visible:bg-card/60">
-                                    <p className="text-[13px] leading-5 text-muted-foreground">
-                                        {step.text}
-                                    </p>
-                                    <p className="mt-auto flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-                                        {step.setting && !step.setting.on ? (
-                                            <>
-                                                Needs{' '}
-                                                <code className="rounded bg-muted px-1 font-mono text-foreground">
-                                                    {step.setting.name}
-                                                </code>
-                                            </>
-                                        ) : (
-                                            <>
-                                                {step.where}
-                                                {step.href && (
-                                                    <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                                                )}
-                                            </>
-                                        )}
-                                    </p>
-                                </InsetCardBody>
-                            </InsetCard>
-                        );
-
-                        const className =
-                            'group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
-
-                        if (!step.href) {
-                            return (
-                                <div key={step.title} className="rounded-xl">
-                                    {card}
-                                </div>
-                            );
-                        }
-
-                        return step.external ? (
+                            Things to try
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Everything here is Keyring, swapped in for Fortify.
+                            The{' '}
                             <a
-                                key={step.title}
-                                href={step.href as string}
+                                href="https://github.com/entity/keyring/tree/main/docs"
                                 target="_blank"
                                 rel="noreferrer"
-                                className={className}
+                                className="text-link underline underline-offset-4 hover:text-ink"
                             >
-                                {card}
-                            </a>
-                        ) : (
-                            <Link
-                                key={step.title}
-                                href={step.href}
-                                className={className}
-                            >
-                                {card}
-                            </Link>
-                        );
-                    })}
-                </div>
+                                docs
+                            </a>{' '}
+                            explain each one.
+                        </p>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        {tour(demoSettings).map((step) => {
+                            const card = (
+                                <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99]">
+                                    <div className="flex min-h-9 items-center justify-between gap-2 px-3 pt-1.5 pb-0.5">
+                                        <h3 className="text-sm font-medium">
+                                            {step.title}
+                                        </h3>
+                                        {step.setting && (
+                                            <Badge
+                                                variant={
+                                                    step.setting.on
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                                title={step.setting.name}
+                                            >
+                                                {step.setting.on ? 'On' : 'Off'}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <InsetCardBody className="flex flex-1 flex-col gap-4 p-4 transition-colors duration-150 group-hover:bg-card/60 group-focus-visible:bg-card/60">
+                                        <p className="text-[13px] leading-5 text-muted-foreground">
+                                            {step.text}
+                                        </p>
+                                        <p className="mt-auto flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+                                            {step.setting &&
+                                            !step.setting.on ? (
+                                                <>
+                                                    Needs{' '}
+                                                    <code className="rounded bg-muted px-1 font-mono text-foreground">
+                                                        {step.setting.name}
+                                                    </code>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    {step.where}
+                                                    {step.href && (
+                                                        <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                                                    )}
+                                                </>
+                                            )}
+                                        </p>
+                                    </InsetCardBody>
+                                </InsetCard>
+                            );
+
+                            const className =
+                                'group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+                            if (!step.href) {
+                                return (
+                                    <div
+                                        key={step.title}
+                                        className="rounded-xl"
+                                    >
+                                        {card}
+                                    </div>
+                                );
+                            }
+
+                            return step.external ? (
+                                <a
+                                    key={step.title}
+                                    href={step.href as string}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={className}
+                                >
+                                    {card}
+                                </a>
+                            ) : (
+                                <Link
+                                    key={step.title}
+                                    href={step.href}
+                                    className={className}
+                                >
+                                    {card}
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </section>
             </div>
         </>
     );

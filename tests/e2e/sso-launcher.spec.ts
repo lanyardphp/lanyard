@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSignInParts } from './helpers';
 import { ALICE, APP_A, IDP, SECOND, artisan, signInOnIdp } from './sso';
 
 /** App B, as bin/sso-demo registers it. */
@@ -8,7 +9,8 @@ const APP_B_ID = '019a9a00-0000-7000-8000-00000000000b';
  * The IdP's dashboard lists Second User's apps (Lanyard's launcher): app A,
  * which Staff may use, opens at app A's initiate-login route (bin/sso-demo
  * registers it) with the IdP as iss, and app A signs them in from the IdP's
- * session without asking again. Its link shows when the keyboard is on it.
+ * session without asking again. Its link shows when the keyboard is on it,
+ * and afterwards its letter says they signed in there.
  */
 test('from the IdP’s dashboard, someone follows app A’s link and is signed in at app A', async ({
     page,
@@ -35,6 +37,9 @@ test('from the IdP’s dashboard, someone follows app A’s link and is signed i
 
     await expect(page).toHaveURL(`${APP_A}/`);
     await expect(page.getByTestId('name')).toHaveText('Second User');
+
+    await page.goto(`${IDP}/dashboard`);
+    await expect(appA).toHaveAccessibleName(/^App A, (last )?signed in /);
 });
 
 /**
@@ -51,17 +56,20 @@ test('from the IdP’s dashboard, someone asks for app B and sees the request pe
     await expect(page).toHaveURL(`${IDP}/dashboard`);
 
     const yourApps = page.getByRole('region', { name: 'Your apps' });
+    const askForAccess = page.getByRole('region', { name: 'Ask for access' });
     await expect(yourApps.getByRole('link', { name: 'App B' })).toHaveCount(0);
 
     try {
-        await yourApps
+        await askForAccess
             .getByRole('button', { name: 'Ask for access to App B' })
             .click();
 
-        await expect(yourApps.getByText('Request pending')).toBeVisible();
+        await expect(askForAccess.getByText('Request pending')).toBeVisible();
         await expect(page).toHaveURL(`${IDP}/dashboard`);
         await expect(
-            yourApps.getByRole('button', { name: 'Ask for access to App B' }),
+            askForAccess.getByRole('button', {
+                name: 'Ask for access to App B',
+            }),
         ).toHaveCount(0);
     } finally {
         // lanyard:access-requests list: | ID | User ID | App | Asked at | Reason |
@@ -92,8 +100,8 @@ test('asking for an app that stopped taking requests says so in plain words, and
     await signInOnIdp(page, SECOND);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
 
-    const yourApps = page.getByRole('region', { name: 'Your apps' });
-    const askForAppB = yourApps.getByRole('button', {
+    const askForAccess = page.getByRole('region', { name: 'Ask for access' });
+    const askForAppB = askForAccess.getByRole('button', {
         name: 'Ask for access to App B',
     });
     await expect(askForAppB).toBeVisible();
@@ -109,7 +117,7 @@ test('asking for an app that stopped taking requests says so in plain words, and
 
         await expect(page).toHaveURL(`${IDP}/dashboard`);
         await expect(
-            yourApps.getByText(
+            askForAccess.getByText(
                 'You can’t ask for that app now. The list above shows what you can open and ask for.',
             ),
         ).toBeVisible();
@@ -118,4 +126,22 @@ test('asking for an app that stopped taking requests says so in plain words, and
     } finally {
         artisan('idp', 'lanyard:client-settings', APP_B_ID, '--requestable');
     }
+});
+
+/**
+ * The launcher is a page people touch: one heading, and App B's button (it
+ * takes requests again, and Second User's last one was declined) at least
+ * 44 px each way.
+ */
+test('the launcher has one heading and its buttons are 44 px targets', async ({
+    page,
+}) => {
+    await page.goto(`${IDP}/login`);
+    await signInOnIdp(page, SECOND);
+    await expect(page).toHaveURL(`${IDP}/dashboard`);
+
+    await expect(
+        page.getByRole('button', { name: 'Ask for access to App B' }),
+    ).toBeVisible();
+    await expectSignInParts(page);
 });

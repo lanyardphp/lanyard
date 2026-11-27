@@ -312,7 +312,8 @@ export async function expectAskedForSecondFactor(page: Page): Promise<void> {
 /**
  * The sign-in card's parts, as the sign-in page has them: one heading, and
  * every field and button in the card at least 44 px each way, a target a
- * thumb can hit.
+ * thumb can hit. A person's own pages (their apps, security and agents)
+ * are held to the same.
  */
 export async function expectSignInParts(page: Page): Promise<void> {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);

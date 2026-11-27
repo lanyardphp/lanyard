@@ -229,7 +229,7 @@ export default function SignInMethods({
                     <DropdownMenuTrigger asChild>
                         <Button
                             variant="outline"
-                            size="sm"
+                            size="lg"
                             className="shrink-0 self-start"
                             disabled={busy}
                         >
@@ -317,7 +317,7 @@ export default function SignInMethods({
                         {!mustChangePassword && (
                             <Button
                                 variant="secondary"
-                                size="sm"
+                                size="lg"
                                 aria-expanded={showPasswordForm}
                                 aria-controls="change-password"
                                 onClick={() =>
@@ -466,9 +466,9 @@ function AuthenticatorItem({
                             onChange={(event) => setName(event.target.value)}
                             autoFocus
                             maxLength={64}
-                            className="h-8"
+                            className="h-11"
                         />
-                        <Button size="sm" type="submit">
+                        <Button size="lg" type="submit">
                             Save
                         </Button>
                     </form>
@@ -499,7 +499,7 @@ function AuthenticatorItem({
 
             <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="secondary" size="sm">
+                    <Button variant="secondary" size="lg">
                         Manage
                     </Button>
                 </DropdownMenuTrigger>

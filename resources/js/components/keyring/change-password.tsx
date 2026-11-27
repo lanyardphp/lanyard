@@ -40,6 +40,7 @@ export default function ChangePassword({
                             Current password
                         </Label>
                         <PasswordInput
+                            className="h-11"
                             id="current_password"
                             aria-invalid={
                                 errors.current_password ? true : undefined
@@ -62,6 +63,7 @@ export default function ChangePassword({
                     <div className="grid gap-2">
                         <Label htmlFor="password">New password</Label>
                         <PasswordInput
+                            className="h-11"
                             id="password"
                             aria-invalid={errors.password ? true : undefined}
                             aria-describedby={
@@ -81,6 +83,7 @@ export default function ChangePassword({
                             Confirm new password
                         </Label>
                         <PasswordInput
+                            className="h-11"
                             id="password_confirmation"
                             name="password_confirmation"
                             autoComplete="new-password"
@@ -88,11 +91,14 @@ export default function ChangePassword({
                     </div>
 
                     <div className="flex gap-2">
-                        <Button disabled={processing}>Save</Button>
+                        <Button size="lg" disabled={processing}>
+                            Save
+                        </Button>
                         {onCancel && (
                             <Button
                                 type="button"
                                 variant="ghost"
+                                size="lg"
                                 onClick={onCancel}
                             >
                                 Cancel

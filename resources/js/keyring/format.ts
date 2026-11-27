@@ -63,3 +63,41 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 export function fullDate(iso: string): string {
     return dateTime.format(new Date(iso));
 }
+
+const clock = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+});
+
+/** Whether a moment fell on today's date, in the viewer's time zone. */
+export function isToday(iso: string): boolean {
+    return new Date(iso).toDateString() === new Date().toDateString();
+}
+
+/** "09:41" for a time today, the full date and time for any other day. */
+export function timeOrDate(iso: string): string {
+    return isToday(iso) ? clock.format(new Date(iso)) : fullDate(iso);
+}
+
+/** A session's level, as Keyring names it (SessionAssurance::level()). */
+export type Assurance = 'None' | 'AAL1' | 'AAL2' | 'AAL3';
+
+// What the session has proved, as Keyring counts it. A password and an
+// emailed code is still one factor, and AAL3 takes a security key whose
+// maker vouched for it when it was added (SECURITY_KEY_ATTESTATION).
+export const assuranceLabels: Record<Assurance, string> = {
+    None: 'Nothing proved lately',
+    AAL1: 'One factor (AAL1)',
+    AAL2: 'Two factors (AAL2)',
+    AAL3: 'Attested security key (AAL3)',
+};
+
+// Two factors or more is where this app wants everyone, so those get an
+// "on" tag; less is a plain tag. The words say which, never a colour.
+export const assuranceTags: Record<Assurance, 'default' | 'outline'> = {
+    None: 'outline',
+    AAL1: 'outline',
+    AAL2: 'default',
+    AAL3: 'default',
+};

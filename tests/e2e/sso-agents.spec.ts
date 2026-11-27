@@ -6,6 +6,7 @@ import {
     type APIResponse,
     type Page,
 } from '@playwright/test';
+import { expectSignInParts } from './helpers';
 import { APP_A, IDP, SECOND, artisan, signInOnIdp, travel } from './sso';
 
 /**
@@ -131,6 +132,7 @@ test('an agent with the demo metadata document gets the consent page and calls a
 
     await page.goto(`${IDP}/agents`);
     await expect(page.getByText(AGENT_NAME)).toBeVisible();
+    await expectSignInParts(page);
     await page.getByRole('button', { name: `Revoke ${AGENT_NAME}` }).click();
     await expect(page.getByText('Nothing acts for you yet')).toBeVisible();
     travel(31);

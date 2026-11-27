@@ -119,7 +119,7 @@ export default function Sessions({
                         </div>
                         <Button
                             variant="secondary"
-                            size="sm"
+                            size="lg"
                             disabled={ending !== null}
                             onClick={() => void end(session)}
                         >
