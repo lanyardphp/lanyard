@@ -83,7 +83,7 @@ final readonly class YourAgents
             ?? throw ValidationException::withMessages(['client_id' => 'There is no agent of yours with that ID (client_id).']);
 
         $this->db->transaction(function () use ($userId, $agent) {
-            $this->consents->withdraw($userId, $agent->clientId);
+            $this->consents->withdraw($userId, $agent->clientId, $userId);
             $client = Client::query()->findOrFail($agent->clientId);
             $this->revocations->ofAgent($userId, $client);
             $this->events->consentWithdrawn($userId, $client);

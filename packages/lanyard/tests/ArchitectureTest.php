@@ -70,6 +70,9 @@ final class ArchitectureTest extends TestCase
     /** Where the access tables and their models may be named: the access namespace, and the migrations that build them. */
     private const array ACCESS_PLACES = ['src/Access/*', 'database/migrations/*'];
 
+    /** Where the audit table may be named: the namespace whose AuditLog writes it, and the migration that builds it. */
+    private const array AUDIT_PLACES = ['src/Audit/*', 'database/migrations/*'];
+
     /** @var list<array{string, string, string}> where, what, and why */
     private const array ALLOWED = [
         ['database/migrations/*', 'Illuminate\\Support\\Facades\\Schema', 'The migrator runs a migration, not the container, so a migration may use facades (spot 3): Schema for the tables.'],
@@ -225,6 +228,50 @@ final class ArchitectureTest extends TestCase
             "{$fixture}:21 Lanyard\\Access\\Models\\AccessRequest",
             "{$fixture}:22 Lanyard\\Access\\Models\\Group",
         ], self::accessNamesIn(self::root()."/{$fixture}", $fixture));
+    }
+
+    /** One class writes the audit log (Lanyard\Audit\AuditLog), so nothing else names its table. */
+    public function test_only_the_audit_namespace_names_the_audit_table(): void
+    {
+        $files = Finder::create()->files()->name('*.php')->in(array_map(fn (string $dir) => self::root()."/{$dir}", self::SCANNED))->sortByName();
+
+        $this->assertSame([], array_values(collect($files)
+            ->map(fn (SplFileInfo $file) => substr((string) $file->getRealPath(), strlen(self::root()) + 1))
+            ->reject(fn (string $as) => array_filter(self::AUDIT_PLACES, fn (string $place) => fnmatch($place, $as, FNM_NOESCAPE)) !== [])
+            ->flatMap(fn (string $as) => self::auditTableNamesIn(self::root()."/{$as}", $as))
+            ->all()));
+    }
+
+    public function test_it_catches_the_audit_table_named_outside_the_audit_namespace(): void
+    {
+        $fixture = 'tests/Fixtures/Architecture/audit.php.txt';
+
+        $this->assertSame([
+            "{$fixture}:7 audit_events",
+            "{$fixture}:8 audit_events",
+            "{$fixture}:9 audit_events",
+            "{$fixture}:10 lanyard_audit_events",
+        ], self::auditTableNamesIn(self::root()."/{$fixture}", $fixture));
+    }
+
+    /**
+     * Each string in the file (a view read as Blade compiles it) that holds
+     * the audit table's name, however it's put together.
+     *
+     * @return list<string> as "path:line string"
+     */
+    private static function auditTableNamesIn(string $file, string $as): array
+    {
+        $code = (string) file_get_contents($file);
+
+        if (str_contains($as, '.blade.php')) {
+            $code = (new BladeCompiler(new Filesystem, sys_get_temp_dir()))->compileString($code);
+        }
+
+        return array_values(array_map(
+            fn (PhpToken $token) => "{$as}:{$token->line} ".trim($token->text, '\'"'),
+            array_filter(PhpToken::tokenize($code), fn (PhpToken $token) => $token->is(self::STRINGS) && str_contains($token->text, 'audit_events')),
+        ));
     }
 
     /** @return list<string> each forbidden name or string, as "file:line name" */

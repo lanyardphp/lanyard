@@ -6,6 +6,14 @@ Upgrade notes for `lanyard/lanyard` and the packages released with it on the pro
 
 From 0.1.0 the create migrations are frozen: a released migration never changes. A new table, column or index comes in a migration of its own, so `php artisan migrate` brings a database built on an earlier release up to date. A host that runs its own copies (`run_migrations` false) publishes again (`vendor:publish --tag=lanyard-migrations`, and `--tag=lanyard-laravel-migrations` for `lanyard/laravel`'s `host_sessions`), which adds the new files and leaves its copies alone (README, Migrations).
 
+- 0.2.0: `2026_11_27_100000_create_lanyard_audit_events_table` (`audit_events`).
+
+## 0.2.0 (unreleased)
+
+- **An audit log** (README, "Audit log"): run `php artisan migrate` for its table, `audit_events`. Every host records one row for each governance change, app sign in, refresh token used twice, signal received, logout token delivered or given up on, and consent given or withdrawn, through a listener the service provider registers. New config key `audit.keep_for` (days, default 365): `lanyard:prune` now also deletes rows older than that.
+- **`Lanyard\Events\TokenIssued`** has two new trailing properties: `acr` (`?string`) and `amr` (`list<string>`), set for an authorization code (as its ID token says) and null and empty otherwise. Code that constructs the event with positional arguments keeps working.
+- **New events** `Lanyard\Events\ConsentGiven` (`userId`, `clientId`, `resource`, `scopes`) and `ConsentWithdrawn` (`userId`, `clientId`, `actorId`), dispatched once committed by `Lanyard\Consent\Consents::remember()` and `withdraw()`. `withdraw()` takes a trailing `?string $actorId = null`; `YourAgents::withdraw()` passes the person. `Consents`' constructor takes the event dispatcher, so code that builds it with `new` rather than from the container passes one.
+
 ## 0.1.0
 
 The first release. Builds before it were never released and changed their tables in place, so a database built from one is built again: `php artisan migrate:fresh`.

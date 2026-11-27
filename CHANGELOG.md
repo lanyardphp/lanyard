@@ -4,6 +4,11 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 ## Unreleased
 
+### `lanyard/lanyard`
+
+- An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
+- `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
+
 ### `lanyard/keyring`
 
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.

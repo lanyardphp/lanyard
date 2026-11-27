@@ -112,6 +112,13 @@ return [
         'ttl' => (int) env('LANYARD_REFRESH_TOKEN_TTL', 14 * 24 * 60 * 60),
     ],
 
+    // The audit log (Lanyard\Audit\AuditLog): governance changes, app sign
+    // ins and what Lanyard sent and received, with who did each, by ID. How
+    // many days a row is kept; lanyard:prune deletes older ones.
+    'audit' => [
+        'keep_for' => 365,
+    ],
+
     // Security event tokens pushed by registered signal senders
     // (lanyard:signal-sender): how long, in seconds, one is accepted after
     // its iat (24 hours). Its jti is kept that long, so a replay does

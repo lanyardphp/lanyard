@@ -1,0 +1,132 @@
+<?php
+
+namespace Lanyard\Audit;
+
+use Lanyard\Access\Events\AccessChanged;
+use Lanyard\Events\ConsentGiven;
+use Lanyard\Events\ConsentWithdrawn;
+use Lanyard\Events\LogoutDelivered;
+use Lanyard\Events\LogoutFailed;
+use Lanyard\Events\RefreshTokenReused;
+use Lanyard\Events\SignalReceived;
+use Lanyard\Events\TokenIssued;
+
+/**
+ * What Lanyard's events say, in the audit log, one row each: a governance
+ * change (its action is AccessChanged's change), an app sign in (a code
+ * redeemed; a refresh or a client's own token is none), a refresh token used
+ * twice, a signal received, a logout token delivered or given up on, and
+ * consent given or withdrawn. A sign in and consent given are the person's
+ * own doing; what Lanyard noticed or sent is nobody's.
+ *
+ * @internal
+ */
+final readonly class RecordInAuditLog
+{
+    public const string SIGNED_IN = 'signed_in';
+
+    public const string REFRESH_TOKEN_REUSED = 'refresh_token_reused';
+
+    public const string SIGNAL_RECEIVED = 'signal_received';
+
+    public const string LOGOUT_DELIVERED = 'logout_delivered';
+
+    public const string LOGOUT_FAILED = 'logout_failed';
+
+    public const string CONSENT_GIVEN = 'consent_given';
+
+    public const string CONSENT_WITHDRAWN = 'consent_withdrawn';
+
+    public function __construct(private AuditLog $log) {}
+
+    /** @return array<class-string, string> */
+    public function subscribe(): array
+    {
+        return [
+            AccessChanged::class => 'accessChanged',
+            TokenIssued::class => 'tokenIssued',
+            RefreshTokenReused::class => 'refreshTokenReused',
+            SignalReceived::class => 'signalReceived',
+            LogoutDelivered::class => 'logoutDelivered',
+            LogoutFailed::class => 'logoutFailed',
+            ConsentGiven::class => 'consentGiven',
+            ConsentWithdrawn::class => 'consentWithdrawn',
+        ];
+    }
+
+    /** The client and group it was about in their columns; the rest of what it says in the details. */
+    public function accessChanged(AccessChanged $event): void
+    {
+        $clientId = $event->details['client_id'] ?? null;
+        $groupId = $event->details['group_id'] ?? null;
+
+        $this->log->record(
+            $event->change,
+            $event->actorId,
+            $event->userId,
+            $clientId === null ? null : (string) $clientId,
+            $groupId === null ? null : (int) $groupId,
+            array_diff_key($event->details, ['client_id' => true, 'group_id' => true]),
+        );
+    }
+
+    public function tokenIssued(TokenIssued $event): void
+    {
+        if ($event->grantType !== 'authorization_code') {
+            return;
+        }
+
+        $this->log->record(self::SIGNED_IN, $event->userId, $event->userId, $event->clientId, details: [
+            'acr' => $event->acr,
+            'amr' => $event->amr,
+            'idp_session_id' => $event->idpSessionId,
+        ]);
+    }
+
+    public function refreshTokenReused(RefreshTokenReused $event): void
+    {
+        $this->log->record(self::REFRESH_TOKEN_REUSED, null, $event->userId, $event->clientId, details: [
+            'chain_id' => $event->chainId,
+            'idp_session_id' => $event->idpSessionId,
+        ]);
+    }
+
+    public function signalReceived(SignalReceived $event): void
+    {
+        $this->log->record(self::SIGNAL_RECEIVED, null, $event->userId, $event->clientId, details: [
+            'issuer' => $event->issuer,
+            'event_type' => $event->eventType,
+            'jti' => $event->jti,
+        ]);
+    }
+
+    public function logoutDelivered(LogoutDelivered $event): void
+    {
+        $this->log->record(self::LOGOUT_DELIVERED, null, $event->userId, $event->clientId, details: [
+            'idp_session_id' => $event->idpSessionId,
+            'security_event_id' => $event->securityEventId,
+        ]);
+    }
+
+    public function logoutFailed(LogoutFailed $event): void
+    {
+        $this->log->record(self::LOGOUT_FAILED, null, $event->userId, $event->clientId, details: [
+            'idp_session_id' => $event->idpSessionId,
+            'security_event_id' => $event->securityEventId,
+            'error' => $event->error,
+        ]);
+    }
+
+    public function consentGiven(ConsentGiven $event): void
+    {
+        $this->log->record(self::CONSENT_GIVEN, $event->userId, $event->userId, $event->clientId, details: [
+            'resource' => $event->resource,
+            'scopes' => $event->scopes,
+        ]);
+    }
+
+    public function consentWithdrawn(ConsentWithdrawn $event): void
+    {
+        $this->log->record(self::CONSENT_WITHDRAWN, $event->actorId, $event->userId, $event->clientId);
+    }
+}

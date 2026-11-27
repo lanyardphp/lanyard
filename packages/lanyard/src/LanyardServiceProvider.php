@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Routing\Router;
+use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Claims\AttributeClaims;
 use Lanyard\Clients\Resources;
 use Lanyard\Console\AccessRequestsCommand;
@@ -154,6 +155,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
         $this->refuseCookielessCrossSiteRequests();
         $this->forgetDeletedUsers();
+        $this->app->make(Dispatcher::class)->subscribe(RecordInAuditLog::class);
         $this->callAfterResolving(Schedule::class, $this->schedule(...));
 
         // As loadRoutesFrom() does: a host's route:cache holds them already.
