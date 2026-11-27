@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors } from './helpers';
+import {
+    createUser,
+    signInWithPassword,
+    signInWithTwoFactors,
+} from './helpers';
 
 /** The ridge field: the logo's arches drawn behind the sign-in card. */
 const ridgeField = (page: Page) => page.locator('[data-slot="ridge-field"]');
@@ -107,4 +111,18 @@ test('on a phone the person header keeps every link in reach without scrolling s
     await expect(
         page.getByRole('menuitem', { name: 'Settings' }),
     ).toBeVisible();
+});
+
+test('in dark mode the code boxes on the two-factor challenge keep their outline', async ({
+    page,
+}) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const user = createUser({ twoFactor: true });
+    await signInWithPassword(page, user.email, user.password);
+
+    // The field and the card are the same paper in dark mode, so the
+    // field line is what shows where each box is.
+    const box = page.locator('[data-slot="code-box"]').first();
+    await expect(box).toHaveCSS('border-top-width', '1px');
+    await expect(box).toHaveCSS('border-top-color', 'rgb(98, 104, 117)');
 });
