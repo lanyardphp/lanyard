@@ -530,12 +530,16 @@ class Clients
      * @param  string|null  $actorId  who changed them: a person's ID, or null for an operator or the host's code
      * @return array{losing: list<string>, signed_out: array<string, int>} the people signed in to it who lost access, each signed out of it; and with $applyNow how many were signed out of it, by its ID
      *
-     * @throws ValidationException
+     * @throws ValidationException for a retired client, or a setting refused
      */
     public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
         return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
-            Client::query()->lockedForUpdate($client->id)->get();
+            $locked = Client::query()->lockedForUpdate($client->id)->first();
+
+            if ($locked?->revoked) {
+                throw ValidationException::withMessages(['client' => "\"{$locked->name}\" is retired: its settings and who may use it never change again (client)."]);
+            }
 
             if (array_key_exists('requestable', $settings)) {
                 $this->accessRequests->setRequestable($client, $settings['requestable'], $actorId);

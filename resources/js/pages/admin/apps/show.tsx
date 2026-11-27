@@ -517,15 +517,32 @@ function SignInCard({ app, fixed = false }: { app: Detail; fixed?: boolean }) {
 }
 
 function SignInForm({ app, levels, can }: Props) {
+    // What the form loaded with, so saving changes only what this admin changed.
+    const loaded = {
+        min_acr: app.minAcr ?? '',
+        initiate_login_uri: app.initiateLoginUri ?? '',
+        refresh_tokens: app.refreshTokens ? '1' : '0',
+        third_party: app.firstParty ? '0' : '1',
+    };
+
     return (
         <Card title="Sign-in">
             <Form
+                key={JSON.stringify(loaded)}
                 {...AppsController.updateSettings.form(app.id)}
                 options={{ preserveScroll: true }}
                 className="flex flex-col gap-5 border-t border-hairline px-5 py-4"
             >
                 {({ processing, errors }) => (
                     <>
+                        {Object.entries(loaded).map(([name, value]) => (
+                            <input
+                                key={name}
+                                type="hidden"
+                                name={`loaded[${name}]`}
+                                value={value}
+                            />
+                        ))}
                         <div className="grid gap-2">
                             <Label htmlFor="min_acr">Minimum level</Label>
                             <select

@@ -245,17 +245,24 @@ final class AppsController extends Controller
             'initiate_login_uri' => ['nullable', 'string'],
             'refresh_tokens' => ['boolean'],
             'third_party' => ['boolean'],
+            'loaded' => ['array'],
+            'loaded.min_acr' => ['nullable', 'string'],
+            'loaded.initiate_login_uri' => ['nullable', 'string'],
+            'loaded.refresh_tokens' => ['boolean'],
+            'loaded.third_party' => ['boolean'],
         ]);
         $applyNow = $request->boolean('apply_now');
-
-        ['signed_out' => $signedOut] = $this->change($request, $app, [
-            'min_acr' => $request->input('min_acr'),
+        // The settings as given, or under $at as the form loaded with them.
+        $read = fn (string $at = '') => [
+            'min_acr' => $request->input("{$at}min_acr"),
             ...($app->metadata_document ? [] : [
-                'initiate_login_uri' => $request->input('initiate_login_uri'),
-                'refresh_tokens' => $request->boolean('refresh_tokens'),
-                'first_party' => ! $request->boolean('third_party'),
+                'initiate_login_uri' => $request->input("{$at}initiate_login_uri"),
+                'refresh_tokens' => $request->boolean("{$at}refresh_tokens"),
+                'first_party' => ! $request->boolean("{$at}third_party"),
             ]),
-        ], $applyNow);
+        ];
+
+        ['signed_out' => $signedOut] = $this->change($request, $app, $read(), $applyNow, $request->has('loaded') ? $read('loaded.') : null);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $applyNow ? 'Saved, and '.self::people($signedOut[$app->id] ?? 0)." signed out of {$app->name}." : 'Saved.']);
 
@@ -404,13 +411,16 @@ final class AppsController extends Controller
     }
 
     /**
-     * The settings given that differ from the app's, each checked against
-     * the admin's roles, changed as the admin, with $applyNow.
+     * The settings given that differ from the app's, and from those the
+     * form loaded with when it sent them (so a setting someone else changed
+     * since stays as they left it), each checked against the admin's roles,
+     * changed as the admin, with $applyNow.
      *
      * @param  array<string, mixed>  $given
+     * @param  array<string, mixed>|null  $loaded  the settings as the form loaded with them, by the same names
      * @return array{losing: list<string>, signed_out: array<string, int>}
      */
-    private function change(Request $request, Client $app, array $given, bool $applyNow = false): array
+    private function change(Request $request, Client $app, array $given, bool $applyNow = false, ?array $loaded = null): array
     {
         $adminId = (string) $request->user()->getAuthIdentifier();
         $current = [
@@ -421,7 +431,7 @@ final class AppsController extends Controller
             'refresh_tokens' => $app->handlesGrant('refresh_token'),
             'first_party' => $app->first_party,
         ];
-        $changed = array_filter($given, fn (mixed $value, string $setting) => $value !== $current[$setting], ARRAY_FILTER_USE_BOTH);
+        $changed = array_filter($given, fn (mixed $value, string $setting) => $value !== $current[$setting] && ($loaded === null || $value !== $loaded[$setting]), ARRAY_FILTER_USE_BOTH);
 
         $this->authorizer->authorizeSettings($adminId, $app->id, $changed);
 

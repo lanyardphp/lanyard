@@ -88,10 +88,14 @@ final readonly class AuditLog
         return $this->lines($filter, $format);
     }
 
-    /** Delete the rows older than lanyard.audit.keep_for days; returns how many. */
+    /** Delete the rows older than lanyard.audit.keep_for days (null or 0: none, ever); returns how many. */
     public function prune(): int
     {
         $days = (int) $this->config->get('lanyard.audit.keep_for', self::KEEP_FOR_DAYS);
+
+        if ($days < 1) {
+            return 0;
+        }
 
         return $this->table()->where('occurred_at', '<', UtcDateTime::of($this->clock->now()->sub(new DateInterval("P{$days}D"))))->delete();
     }

@@ -8,6 +8,7 @@ import {
     expectEmailed,
     expectSignInParts,
     forgetRateLimits,
+    invitationLink,
     mailSentSoFar,
     signInWithPassword,
 } from './helpers';
@@ -169,5 +170,36 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByText('The email has already been taken.'),
         ).toBeVisible();
+    });
+});
+
+/**
+ * The IdP's default: registering takes an invitation. The login page says
+ * to ask for one, unless this browser already holds one.
+ */
+test.describe('with registration by invitation', () => {
+    test.beforeAll(async () => {
+        await configureApp({ OIDC_REGISTRATION: 'invite' });
+    });
+
+    test.afterAll(async () => {
+        await configureApp();
+    });
+
+    test('the login page offers to sign up only to someone holding an invitation', async ({
+        page,
+    }) => {
+        await page.goto('/login');
+        await expect(
+            page.getByText('Ask your admin for an invite.'),
+        ).toBeVisible();
+
+        await page.goto(invitationLink(newAddress()));
+        await page.goto('/login');
+
+        await expect(page.getByRole('link', { name: 'Sign up' })).toBeVisible();
+        await expect(
+            page.getByText('Ask your admin for an invite.'),
+        ).toHaveCount(0);
     });
 });

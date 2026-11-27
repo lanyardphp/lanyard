@@ -14,6 +14,8 @@ use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\ClientClaimGroup;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\RoleScope;
 use Lanyard\Assurance\DeclaredLevel;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
@@ -29,7 +31,7 @@ final readonly class Groups
 {
     private const int LOCKING_ATTEMPTS = 3;
 
-    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance, private RaisedMinimums $minimums) {}
+    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance, private RaisedMinimums $minimums, private AdminRoles $adminRoles) {}
 
     /**
      * Make the group, or keep the one with the name, renamed when it's given
@@ -124,8 +126,9 @@ final readonly class Groups
     }
 
     /**
-     * The group goes, and its memberships, its assignments and its place in
-     * clients' groups claims with it: deleted here, not left to the foreign
+     * The group goes, and its memberships, its assignments, its place in
+     * clients' groups claims and the admin roles over it (each revoked with
+     * its row) with it: deleted here, not left to the foreign
      * keys' cascade, which SQLite skips with its foreign keys off and would
      * leave a membership and an assignment that still meet. Its assignments
      * go first, so its members who can't use a client it gave them another
@@ -146,6 +149,7 @@ final readonly class Groups
 
             GroupMember::query()->where('group_id', $group->id)->delete();
             ClientClaimGroup::query()->where('group_id', $group->id)->delete();
+            $this->adminRoles->revokeAllOver(RoleScope::group($group->id), $actorId);
             $group->delete();
             $this->changed(AccessChanged::GROUP_DELETED, $group, $actorId);
         });
