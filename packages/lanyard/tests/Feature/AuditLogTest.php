@@ -55,6 +55,7 @@ final class AuditLogTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-11-27 10:00:00', 'UTC'));
         Http::fake(['*.example/backchannel' => Http::response(status: 204)]);
         $this->client = $this->registerApp('app');
+        DB::table(self::TABLE)->delete();
         $this->ada = User::fixture('Ada');
         $this->adaId = (string) $this->ada->getKey();
     }
@@ -75,6 +76,15 @@ final class AuditLogTest extends TestCase
 
         $session = AccessToken::query()->firstOrFail()->idp_session_id;
         $this->assertSame([[
+            'occurred_at' => '2026-11-27 10:00:00',
+            'actor_id' => null,
+            'action' => 'client_settings_changed',
+            'user_id' => null,
+            'client_id' => $this->client->id,
+            'group_id' => null,
+            'details' => ['refresh_tokens' => true],
+            'reason' => null,
+        ], [
             'occurred_at' => '2026-11-27 10:00:00',
             'actor_id' => $this->adaId,
             'action' => 'signed_in',
@@ -160,6 +170,8 @@ final class AuditLogTest extends TestCase
         app(Consents::class)->withdraw($this->adaId, $agent->id);
 
         $this->assertSame([
+            ['actor_id' => null, 'action' => 'client_registered', 'user_id' => null, 'client_id' => $agent->id, 'group_id' => null, 'details' => ['name' => 'desk', 'created' => true, 'secret_changed' => false]],
+            ['actor_id' => null, 'action' => 'client_settings_changed', 'user_id' => null, 'client_id' => $agent->id, 'group_id' => null, 'details' => ['first_party' => false]],
             ['actor_id' => $this->adaId, 'action' => 'consent_given', 'user_id' => $this->adaId, 'client_id' => $agent->id, 'group_id' => null,
                 'details' => ['resource' => 'https://wiki.example/mcp', 'scopes' => ['openid', 'mcp:use']]],
             ['actor_id' => $this->adaId, 'action' => 'consent_withdrawn', 'user_id' => $this->adaId, 'client_id' => $agent->id, 'group_id' => null, 'details' => []],

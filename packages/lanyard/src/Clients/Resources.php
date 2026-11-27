@@ -2,12 +2,14 @@
 
 namespace Lanyard\Clients;
 
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Consent\Consents;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\Client;
 use Lanyard\OAuth\Revocations;
 use Lanyard\Tables;
@@ -28,7 +30,7 @@ final readonly class Resources
      */
     public const array SCOPES = ['mcp:use' => 'Let an AI agent use an app for you'];
 
-    public function __construct(private DatabaseManager $db, private Tables $tables, private ClientRegistrations $registrations, private Revocations $revocations, private Consents $consents) {}
+    public function __construct(private DatabaseManager $db, private Tables $tables, private ClientRegistrations $registrations, private Revocations $revocations, private Consents $consents, private Dispatcher $events) {}
 
     /** The client that owns the resource, unless it's revoked. */
     public function owner(string $resource): ?Client
@@ -72,10 +74,11 @@ final readonly class Resources
      * resource under way (ownedBy()) commits before anything is revoked.
      *
      * @param  list<string>  $resources  https URIs without a fragment, each no other client's
+     * @param  string|null  $actorId  who set them: a person's ID, or null for an operator or the host's code
      *
      * @throws ValidationException
      */
-    public function set(Client $client, array $resources): void
+    public function set(Client $client, array $resources, ?string $actorId = null): void
     {
         $resources = array_values(array_unique($resources));
         $this->registrations->checkResources($resources);
@@ -90,14 +93,19 @@ final readonly class Resources
             throw ValidationException::withMessages(['resources' => "{$taken} is another client's resource (resources)."]);
         }
 
-        $this->db->transaction(function () use ($client, $resources) {
+        $this->db->transaction(function () use ($client, $resources, $actorId) {
             Client::query()->lockedForUpdate($client->id)->get();
-            $dropped = array_values(array_diff($this->of($client), $resources));
+            $owned = $this->of($client);
+            $dropped = array_values(array_diff($owned, $resources));
 
             $this->table()->where('client_id', $client->id)->delete();
             $this->table()->insert(array_map(fn (string $resource) => ['client_id' => $client->id, 'resource' => $resource], $resources));
             $this->revocations->ofResources($dropped);
             $this->consents->forgetResources($dropped);
+
+            if ($dropped !== [] || array_diff($resources, $owned) !== []) {
+                $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_SETTINGS_CHANGED, $client->id, $actorId, ['resources' => $this->of($client)]));
+            }
         });
     }
 

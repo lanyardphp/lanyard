@@ -7,13 +7,14 @@ use Lanyard\Events\ConsentGiven;
 use Lanyard\Events\ConsentWithdrawn;
 use Lanyard\Events\LogoutDelivered;
 use Lanyard\Events\LogoutFailed;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Events\RefreshTokenReused;
 use Lanyard\Events\SignalReceived;
 use Lanyard\Events\TokenIssued;
 
 /**
  * What Lanyard's events say, in the audit log, one row each: a governance
- * change (its action is AccessChanged's change), an app sign in (a code
+ * change (its action is AccessChanged's or ProviderChanged's change), an app sign in (a code
  * redeemed; a refresh or a client's own token is none), a refresh token used
  * twice, a signal received, a logout token delivered or given up on, and
  * consent given or withdrawn. A sign in and consent given are the person's
@@ -44,6 +45,7 @@ final readonly class RecordInAuditLog
     {
         return [
             AccessChanged::class => 'accessChanged',
+            ProviderChanged::class => 'providerChanged',
             TokenIssued::class => 'tokenIssued',
             RefreshTokenReused::class => 'refreshTokenReused',
             SignalReceived::class => 'signalReceived',
@@ -68,6 +70,11 @@ final readonly class RecordInAuditLog
             $groupId === null ? null : (int) $groupId,
             array_diff_key($event->details, ['client_id' => true, 'group_id' => true]),
         );
+    }
+
+    public function providerChanged(ProviderChanged $event): void
+    {
+        $this->log->record($event->change, $event->actorId, null, $event->clientId, details: $event->details);
     }
 
     public function tokenIssued(TokenIssued $event): void

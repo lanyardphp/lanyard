@@ -29,7 +29,7 @@ final readonly class Groups
 {
     private const int LOCKING_ATTEMPTS = 3;
 
-    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance) {}
+    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance, private RaisedMinimums $minimums) {}
 
     /**
      * Make the group, or keep the one with the name, renamed when it's given
@@ -86,6 +86,41 @@ final readonly class Groups
         $this->events->dispatch(new AccessChanged(AccessChanged::GROUP_MINIMUM_SET, null, $actorId, ['group_id' => $group->id, 'group' => $group->name, 'min_acr' => $acr]));
 
         return $group;
+    }
+
+    /**
+     * The group's display name (rename()) and minimum level
+     * (setMinimumAcr()), each one given replacing its own, in one
+     * transaction, so a refused level renames nothing; with $create the
+     * group is made first, or kept, as create() does, and a refused level
+     * makes nothing. With $applyNow its members are then signed out of
+     * every app they have signed in to (RaisedMinimums::applyToMembersOf()),
+     * once the new minimum has committed: RaisedMinimums locks each client
+     * in turn, and a code issued below the minimum meanwhile redeems nothing
+     * (Redemptions). Holding every client locked until the minimum commits
+     * would stop every sign in and refresh at once. A run stopped part way
+     * has set the minimum; applying it now again signs out the rest.
+     *
+     * @param  array{display_name?: string|null, min_acr?: string|null}  $settings  a display name null only with $create, for the name
+     * @param  string|null  $actorId  who changed it: a person's ID, or null for an operator or the host's code
+     * @return array{group: Group, signed_out: array<string, int>} the group, and with $applyNow how many were signed out of each client, by client ID
+     *
+     * @throws ValidationException
+     */
+    public function applySettings(string $name, array $settings, bool $applyNow = false, ?string $actorId = null, bool $create = false): array
+    {
+        $group = $this->db->transaction(function () use ($name, $settings, $actorId, $create) {
+            $displayName = $settings['display_name'] ?? null;
+            $group = $create ? $this->create($name, $displayName, $actorId) : $this->named($name, 'name');
+
+            if (! $create && $displayName !== null) {
+                $group = $this->rename($group->name, $displayName, $actorId);
+            }
+
+            return array_key_exists('min_acr', $settings) ? $this->setMinimumAcr($group->name, $settings['min_acr'], $actorId) : $group;
+        });
+
+        return ['group' => $group, 'signed_out' => $applyNow ? $this->minimums->applyToMembersOf($group) : []];
     }
 
     /**

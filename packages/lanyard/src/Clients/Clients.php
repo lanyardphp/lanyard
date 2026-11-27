@@ -10,9 +10,12 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
+use Lanyard\Access\ClaimGroups;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Events\AccessChanged;
+use Lanyard\Access\RaisedMinimums;
 use Lanyard\Claims\MappedClaims;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
@@ -44,6 +47,8 @@ class Clients
         private readonly MetadataDocuments $metadataDocuments,
         private readonly Streams $streams,
         private readonly MetadataDocumentFetches $fetches,
+        private readonly ClaimGroups $claimGroups,
+        private readonly RaisedMinimums $minimums,
     ) {}
 
     /**
@@ -140,43 +145,49 @@ class Clients
      * moment of the client's first sign in isn't handled. A conditional
      * update against the grants if admin tooling ever makes that likely.
      *
+     * @param  string|null  $actorId  who registered it: a person's ID, or null for an operator or the host's code; each change it makes names them too
+     *
      * @throws ValidationException
      */
-    public function register(ClientRegistration $registration): Client
+    public function register(ClientRegistration $registration, ?string $actorId = null): Client
     {
-        return $this->registerWithOutcome($registration)->client;
+        return $this->registerWithOutcome($registration, $actorId)->client;
     }
 
     /**
      * register(), saying as well whether the client's stream was removed
      * (narrowClientCredentials()), for an operator to be told.
      *
+     * @param  string|null  $actorId  as register()'s
+     *
      * @throws ValidationException
      */
-    public function registerWithOutcome(ClientRegistration $registration): RegistrationOutcome
+    public function registerWithOutcome(ClientRegistration $registration, ?string $actorId = null): RegistrationOutcome
     {
         $this->registrations->check($registration);
 
-        return $this->db->transaction(function () use ($registration) {
+        return $this->db->transaction(function () use ($registration, $actorId) {
             // Locked before anything is read, as a removal locks its client
             // (Client's lockedForUpdate()), since closing the client signs
             // out whoever loses access.
-            return $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first());
+            return $this->store($registration, Client::query()->lockedForUpdate($registration->id)->first(), actorId: $actorId);
         });
     }
 
     /**
      * The one way a client's row is written, in the caller's transaction:
-     * an operator's registration, checked (register()), or a metadata
-     * document's, which MetadataDocuments checked (fromMetadataDocument()),
-     * with the columns only such a client has.
+     * an operator's registration, checked (register()), which says so
+     * (ProviderChanged), or a metadata document's, which MetadataDocuments
+     * checked (fromMetadataDocument()), with the columns only such a client
+     * has.
      *
      * @param  Client|null  $locked  the client's row as the caller locked it for update (Client's lockedForUpdate()), or null for a new client. Locked, so a client credentials token being minted or a stream being made under the registration as it was (which read it with a shared lock: AccessTokenRepository, Streams::create()) either commits first, and is revoked or removed below, or waits and finds the registration changed.
-     * @param  array<string, mixed>  $document  a metadata document client's own columns
+     * @param  array<string, mixed>  $document  a metadata document client's own columns; none for an operator's registration
+     * @param  string|null  $actorId  who registered it, for an operator's registration
      *
      * @throws ValidationException
      */
-    private function store(ClientRegistration $registration, ?Client $locked, array $document = []): RegistrationOutcome
+    private function store(ClientRegistration $registration, ?Client $locked, array $document = [], ?string $actorId = null): RegistrationOutcome
     {
         $client = $locked ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
@@ -202,21 +213,31 @@ class Clients
             'revoked' => false,
             ...($registered ? [] : self::settingsOfANewClient($registration)),
             ...$document,
-        ])->save();
+        ]);
+        $secretChanged = $registered && $client->isDirty('secret');
+        $client->save();
+
+        if ($document === []) {
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_REGISTERED, $client->id, $actorId, [
+                'name' => $client->name,
+                'created' => ! $registered,
+                'secret_changed' => $secretChanged,
+            ]));
+        }
 
         $streamRemoved = false;
 
         if ($registered) {
             $secretStopped = array_diff($before->workingSecrets($now), $client->workingSecrets($now)) !== [];
-            $streamRemoved = $this->narrowClientCredentials($client, $before, $secretStopped);
-            $this->changeSettings($client, $registration);
+            $streamRemoved = $this->narrowClientCredentials($client, $before, $secretStopped, $actorId);
+            $this->changeSettings($client, $registration, $actorId);
         }
 
         if ($registration->resources !== null) {
-            $this->resources->set($client, $registration->resources);
+            $this->resources->set($client, $registration->resources, $actorId);
         } elseif ($before->secret !== null && ! $client->confidential()) {
             // A public client owns none (Resources::set()), so one that was confidential gives up its own.
-            $this->resources->set($client, []);
+            $this->resources->set($client, [], $actorId);
         }
 
         return new RegistrationOutcome($client, $streamRemoved);
@@ -279,15 +300,17 @@ class Clients
      * 4), on the origin of one of its redirect URIs, or null for nowhere, so
      * the launcher doesn't link to it.
      *
+     * @param  string|null  $actorId  who set it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException when the URI doesn't hold up (ClientRegistrations::checkInitiateLoginUri())
      */
-    public function setInitiateLoginUri(Client $client, ?string $uri): void
+    public function setInitiateLoginUri(Client $client, ?string $uri, ?string $actorId = null): void
     {
         if ($uri !== null) {
             $this->registrations->checkInitiateLoginUri($uri, $client->redirect_uris);
         }
 
-        $client->forceFill(['initiate_login_uri' => $uri])->save();
+        $this->saveSetting($client, 'initiate_login_uri', $uri, $actorId);
     }
 
     /**
@@ -297,15 +320,22 @@ class Clients
      * it's turned back on. A metadata document's client gets them while
      * its document lists the grant, which no operator changes.
      *
+     * @param  string|null  $actorId  who set it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException for a client known by its metadata document
      */
-    public function setRefreshTokens(Client $client, bool $enabled): void
+    public function setRefreshTokens(Client $client, bool $enabled, ?string $actorId = null): void
     {
         if ($client->metadata_document) {
             throw ValidationException::withMessages(['refresh_tokens' => "\"{$client->name}\" is known by its metadata document, whose grant_types say whether it gets refresh tokens."]);
         }
 
+        $had = $client->handlesGrant('refresh_token');
         $this->grantRefreshTokens($client, $enabled);
+
+        if ($had !== $enabled) {
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_SETTINGS_CHANGED, $client->id, $actorId, ['refresh_tokens' => $enabled]));
+        }
     }
 
     /** setRefreshTokens(), for any client: a metadata document's as its document says (fromMetadataDocument()). */
@@ -326,15 +356,28 @@ class Clients
      * anything (third party; Lanyard\Consent\Consents). A metadata
      * document's client is always third party.
      *
+     * @param  string|null  $actorId  who set it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException for a client known by its metadata document
      */
-    public function setFirstParty(Client $client, bool $firstParty): void
+    public function setFirstParty(Client $client, bool $firstParty, ?string $actorId = null): void
     {
         if ($client->metadata_document) {
             throw ValidationException::withMessages(['first_party' => "\"{$client->name}\" is known by its metadata document, so it is always third party: each person is asked to consent."]);
         }
 
-        $client->forceFill(['first_party' => $firstParty])->save();
+        $this->saveSetting($client, 'first_party', $firstParty, $actorId);
+    }
+
+    /** One column of the client's, saved and said to have changed only when it did. */
+    private function saveSetting(Client $client, string $setting, string|bool|null $value, ?string $actorId): void
+    {
+        $client->forceFill([$setting => $value]);
+
+        if ($client->isDirty($setting)) {
+            $client->save();
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_SETTINGS_CHANGED, $client->id, $actorId, [$setting => $value]));
+        }
     }
 
     /**
@@ -438,34 +481,125 @@ class Clients
     }
 
     /**
-     * The settings the registration gives a registered client, each through
-     * its own call, as the commands change them; access last, so whoever it
-     * signs out is judged on everything else as it now is. The claim map is
-     * replaced: claims the registration leaves out are unmapped.
+     * Change the client's settings, each one given replacing its own and the
+     * rest staying as they are, in one transaction that locks the client
+     * before it reads anything, so a refused one changes none and whoever
+     * access or $applyNow signs out is judged on what it now holds. Each
+     * through the call that changes it on its own, as the commands change
+     * them, saying so with $actorId: whether those it doesn't admit may ask
+     * (requestable; AccessRequests::setRequestable()), its minimum level
+     * (min_acr, null for none; setMinimumAcr()), claims mapped or unmapped
+     * (claims; mapClaims()), the groups its groups claim may name
+     * (claim_groups, none for those assigned to it; ClaimGroups::set()),
+     * where the launcher opens it (initiate_login_uri, null for nowhere),
+     * refresh tokens (refresh_tokens), an operator's stream for it (stream:
+     * the delivery method and, to push, the endpoint URL) or none (stream
+     * null; Streams), how the stream names people (subject_format), the
+     * resources it owns (resources; Resources::set()), whether people
+     * consent (first_party), and last who may use it (access: everyone,
+     * assigned, or exactly these groups, keeping the people assigned;
+     * Assignments). Then, with $applyNow, everyone signed in to it is
+     * signed out of it to meet its minimum level at once (RaisedMinimums).
+     *
+     * @param  array{requestable?: bool, min_acr?: string|null, claims?: array<string, string|null>, claim_groups?: list<string>, initiate_login_uri?: string|null, refresh_tokens?: bool, stream?: array{delivery_method: string, endpoint_url?: string|null}|null, subject_format?: string, resources?: list<string>, first_party?: bool, access?: ClientAccess|list<string>}  $settings
+     * @param  string|null  $actorId  who changed them: a person's ID, or null for an operator or the host's code
+     * @return array{losing: list<string>, signed_out: array<string, int>} the people signed in to it who lost access, each signed out of it; and with $applyNow how many were signed out of it, by its ID
      *
      * @throws ValidationException
      */
-    private function changeSettings(Client $client, ClientRegistration $registration): void
+    public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
-        if ($registration->requestable !== null) {
-            $this->accessRequests->setRequestable($client, $registration->requestable, null);
+        return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
+            Client::query()->lockedForUpdate($client->id)->get();
+
+            if (array_key_exists('requestable', $settings)) {
+                $this->accessRequests->setRequestable($client, $settings['requestable'], $actorId);
+            }
+
+            if (array_key_exists('min_acr', $settings)) {
+                $this->setMinimumAcr($client, $settings['min_acr'], $actorId);
+            }
+
+            if (array_key_exists('claims', $settings)) {
+                $this->mapClaims($client, $settings['claims'], $actorId);
+            }
+
+            if (array_key_exists('claim_groups', $settings)) {
+                $this->claimGroups->set($client, $settings['claim_groups'], $actorId);
+            }
+
+            if (array_key_exists('initiate_login_uri', $settings)) {
+                $this->setInitiateLoginUri($client, $settings['initiate_login_uri'], $actorId);
+            }
+
+            if (array_key_exists('refresh_tokens', $settings)) {
+                $this->setRefreshTokens($client, $settings['refresh_tokens'], $actorId);
+            }
+
+            $this->applyStream($client, $settings, $actorId);
+
+            if (array_key_exists('resources', $settings)) {
+                $this->resources->set($client, $settings['resources'], $actorId);
+            }
+
+            if (array_key_exists('first_party', $settings)) {
+                $this->setFirstParty($client, $settings['first_party'], $actorId);
+            }
+
+            $access = $settings['access'] ?? null;
+            $losing = match (true) {
+                $access === null => [],
+                $access instanceof ClientAccess => $this->assignments->setAccess($client, $access, $actorId),
+                default => $this->assignments->replaceGroups($client, $access, $actorId),
+            };
+
+            return ['losing' => $losing, 'signed_out' => $applyNow ? $this->minimums->applyAt($client) : []];
+        });
+    }
+
+    /**
+     * applySettings()'s stream and subject format, neither for a public client.
+     *
+     * @param  array{stream?: array{delivery_method: string, endpoint_url?: string|null}|null, subject_format?: string}  $settings
+     *
+     * @throws ValidationException
+     */
+    private function applyStream(Client $client, array $settings, ?string $actorId): void
+    {
+        if (! array_key_exists('stream', $settings) && ! array_key_exists('subject_format', $settings)) {
+            return;
         }
 
-        if ($registration->minAcr !== null) {
-            $this->setMinimumAcr($client, $registration->minAcr, null);
+        $this->streams->checkMayHaveOne($client);
+
+        if (array_key_exists('stream', $settings)) {
+            $stream = $settings['stream'];
+            $stream === null
+                ? $this->streams->remove($client, $actorId)
+                : $this->streams->setByOperator($client, $stream['delivery_method'], $stream['endpoint_url'] ?? null, $actorId);
         }
 
-        if ($registration->claimMap !== null) {
-            $this->mapClaims($client, [...array_map(fn () => null, $client->claim_map ?? []), ...$registration->claimMap], null);
+        if (array_key_exists('subject_format', $settings)) {
+            $this->streams->setSubjectFormat($client, $settings['subject_format'], $actorId);
         }
+    }
 
-        if ($registration->initiateLoginUri !== null) {
-            $this->setInitiateLoginUri($client, $registration->initiateLoginUri);
-        }
-
-        if ($registration->access !== null) {
-            $this->assignments->setAccess($client, $registration->access, null);
-        }
+    /**
+     * The settings the registration gives a registered client
+     * (applySettings()). The claim map is replaced: claims the registration
+     * leaves out are unmapped.
+     *
+     * @throws ValidationException
+     */
+    private function changeSettings(Client $client, ClientRegistration $registration, ?string $actorId): void
+    {
+        $this->applySettings($client, array_filter([
+            'requestable' => $registration->requestable,
+            'min_acr' => $registration->minAcr,
+            'claims' => $registration->claimMap === null ? null : [...array_map(fn () => null, $client->claim_map ?? []), ...$registration->claimMap],
+            'initiate_login_uri' => $registration->initiateLoginUri,
+            'access' => $registration->access,
+        ], fn (mixed $setting) => $setting !== null), actorId: $actorId);
     }
 
     /**
@@ -491,9 +625,10 @@ class Clients
      *
      * @param  Client  $before  the client as it was registered before (a clone)
      * @param  bool  $secretStopped  whether a secret it accepted before no longer works
+     * @param  string|null  $actorId  who registered it
      * @return bool whether its stream was removed
      */
-    private function narrowClientCredentials(Client $client, Client $before, bool $secretStopped): bool
+    private function narrowClientCredentials(Client $client, Client $before, bool $secretStopped, ?string $actorId): bool
     {
         $mayManage = $client->confidential() && $client->handlesGrant('client_credentials') && $client->hasScope('ssf.manage');
 
@@ -507,7 +642,7 @@ class Clients
         $stream = Stream::query()->where('client_id', $client->id)->lockForUpdate()->first();
 
         if ($stream !== null && (! $client->confidential() || ($stream->created_by === Stream::RECEIVER && ($secretStopped || ! $mayManage)))) {
-            $this->streams->remove($client);
+            $this->streams->remove($client, $actorId);
 
             return true;
         }

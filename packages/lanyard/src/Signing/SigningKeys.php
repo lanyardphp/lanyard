@@ -4,9 +4,11 @@ namespace Lanyard\Signing;
 
 use DateInterval;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\SigningKey;
 use Lanyard\Security\Secrets;
 use Lanyard\Support\UtcDateTime;
@@ -37,6 +39,7 @@ class SigningKeys
         private readonly ClockInterface $clock,
         private readonly Repository $config,
         private readonly Secrets $secrets,
+        private readonly Dispatcher $events,
     ) {}
 
     public function current(): SigningKey
@@ -67,25 +70,40 @@ class SigningKeys
      * first time: a current and a next). Retired keys past the retention are
      * dropped, and the rest are encrypted again with the current OIDC
      * secret, so an earlier secret can be removed afterwards.
+     *
+     * @param  string|null  $actorId  who rotated them: a person's ID, or null for an operator, the host's code or the schedule
      */
-    public function rotate(): void
+    public function rotate(?string $actorId = null): void
     {
-        $this->db->transaction(function () {
-            $now = $this->clock->now();
-            $current = SigningKey::query()->where('state', SigningKeyState::Current)->lockForUpdate()->first();
-            $next = SigningKey::query()->where('state', SigningKeyState::Next)->lockForUpdate()->first();
-
-            $current?->forceFill(['state' => SigningKeyState::Retired, 'retired_at' => $now])->save();
-            ($next ?? SigningKey::generate($this->secrets))->forceFill(['state' => SigningKeyState::Current])->save();
-            SigningKey::generate($this->secrets)->save();
-
-            SigningKey::query()
-                ->where('state', SigningKeyState::Retired)
-                ->where('retired_at', '<', UtcDateTime::of($now->sub(new DateInterval('PT'.$this->retentionHours().'H'))))
-                ->delete();
-
-            SigningKey::query()->each(fn (SigningKey $key) => $key->encryptAgain($this->secrets));
+        $this->db->transaction(function () use ($actorId) {
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::SIGNING_KEY_ROTATED, null, $actorId, $this->promote()));
         });
+    }
+
+    /**
+     * rotate()'s keys, in the caller's transaction.
+     *
+     * @return array{kid: string, retired_kid: string|null, next_kid: string} the key now current, the one it retired (none the first time) and the new next one
+     */
+    private function promote(): array
+    {
+        $now = $this->clock->now();
+        $current = SigningKey::query()->where('state', SigningKeyState::Current)->lockForUpdate()->first();
+        $promoted = SigningKey::query()->where('state', SigningKeyState::Next)->lockForUpdate()->first() ?? SigningKey::generate($this->secrets);
+        $next = SigningKey::generate($this->secrets);
+
+        $current?->forceFill(['state' => SigningKeyState::Retired, 'retired_at' => $now])->save();
+        $promoted->forceFill(['state' => SigningKeyState::Current])->save();
+        $next->save();
+
+        SigningKey::query()
+            ->where('state', SigningKeyState::Retired)
+            ->where('retired_at', '<', UtcDateTime::of($now->sub(new DateInterval('PT'.$this->retentionHours().'H'))))
+            ->delete();
+
+        SigningKey::query()->each(fn (SigningKey $key) => $key->encryptAgain($this->secrets));
+
+        return ['kid' => $promoted->kid, 'retired_kid' => $current?->kid, 'next_kid' => $next->kid];
     }
 
     /**
@@ -95,21 +113,30 @@ class SigningKeys
      * it again. A current key is replaced as a rotation would (the next one,
      * already published, takes over), and a current or next key gets a new
      * next one in its place. SETs it signed that are still waiting go out
-     * signed again with the current key (Tokens::withPublishedKeys()).
+     * signed again with the current key (Tokens::withPublishedKeys()). One
+     * change, so revoking the current key isn't a rotation too.
+     *
+     * @param  string|null  $actorId  who revoked it: a person's ID, or null for an operator or the host's code
      */
-    public function revoke(string $kid): void
+    public function revoke(string $kid, ?string $actorId = null): void
     {
-        $this->db->transaction(function () use ($kid) {
+        $this->db->transaction(function () use ($kid, $actorId) {
             $revoked = SigningKey::query()->lockForUpdate()->find($kid)
                 ?? throw new InvalidArgumentException("No signing key has kid {$kid}.");
 
             $revoked->delete();
+            $details = ['kid' => $kid, 'state' => $revoked->state->value];
 
-            match ($revoked->state) {
-                SigningKeyState::Current => $this->rotate(),
-                SigningKeyState::Next => SigningKey::generate($this->secrets)->save(),
-                SigningKeyState::Retired => null,
-            };
+            if ($revoked->state === SigningKeyState::Current) {
+                $kids = $this->promote();
+                $details += ['promoted_kid' => $kids['kid'], 'next_kid' => $kids['next_kid']];
+            } elseif ($revoked->state === SigningKeyState::Next) {
+                $next = SigningKey::generate($this->secrets);
+                $next->save();
+                $details['next_kid'] = $next->kid;
+            }
+
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::SIGNING_KEY_REVOKED, null, $actorId, $details));
         });
     }
 
