@@ -5,6 +5,7 @@ namespace Lanyard\Health;
 use Illuminate\Contracts\Cache\Factory as Caches;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\JsonResponse;
+use Lanyard\Security\Secrets;
 use Lanyard\Signing\SigningKeys;
 use Psr\Clock\ClockInterface;
 use Throwable;
@@ -13,11 +14,11 @@ use Throwable;
  * Whether this node can sign people in, for a load balancer's readiness
  * probe: the database answers a select, the cache stores and returns a key
  * (rate limits and scheduled work on one server depend on it) and there is
- * a current signing key. Any of them failing makes it not ready. The
- * scheduler's heartbeat, which lanyard:sweep leaves each run, is reported
- * as ok or late without deciding it, so one stuck scheduler doesn't take
- * every node out. The body names each check's state and nothing else: no
- * versions, no error text.
+ * a current signing key this node can decrypt (so it has LANYARD_SECRETS).
+ * Any of them failing makes it not ready. The scheduler's heartbeat, which
+ * lanyard:sweep leaves each run, is reported as ok or late without deciding
+ * it, so one stuck scheduler doesn't take every node out. The body names
+ * each check's state and nothing else: no versions, no error text.
  */
 final class Readiness
 {
@@ -30,6 +31,7 @@ final class Readiness
         private readonly DatabaseManager $db,
         private readonly Caches $caches,
         private readonly SigningKeys $signingKeys,
+        private readonly Secrets $secrets,
         private readonly ClockInterface $clock,
     ) {}
 
@@ -39,7 +41,7 @@ final class Readiness
         $checks = [
             'database' => $this->passes(fn () => $this->db->connection()->select('select 1')),
             'cache' => $this->passes($this->cacheRoundTrip(...)),
-            'signing_key' => $this->passes(fn () => $this->signingKeys->current()),
+            'signing_key' => $this->passes(fn () => $this->signingKeys->current()->privateKey($this->secrets)),
         ];
         $ready = ! in_array('failing', $checks, true);
 
@@ -87,6 +89,7 @@ final class Readiness
             return 'late';
         }
 
-        return is_int($at) && $this->clock->now()->getTimestamp() - $at <= self::LATE_AFTER_SECONDS ? 'ok' : 'late';
+        // The Redis store keeps a number unserialized, so it comes back a string.
+        return is_numeric($at) && $this->clock->now()->getTimestamp() - (int) $at <= self::LATE_AFTER_SECONDS ? 'ok' : 'late';
     }
 }

@@ -81,6 +81,26 @@ final class ReadinessTest extends TestCase
         ]);
     }
 
+    public function test_it_is_not_ready_when_the_signing_key_cannot_be_decrypted(): void
+    {
+        PremadeSigningKeys::install();
+        Artisan::call('lanyard:sweep');
+        config(['lanyard.secrets' => null]);
+
+        $this->get('/ready')->assertServiceUnavailable()->assertExactJson([
+            'status' => 'not_ready',
+            'checks' => ['database' => 'ok', 'cache' => 'ok', 'signing_key' => 'failing', 'scheduler' => 'ok'],
+        ]);
+    }
+
+    public function test_a_heartbeat_the_cache_returns_as_a_string_counts(): void
+    {
+        PremadeSigningKeys::install();
+        cache()->forever('lanyard:sweep:heartbeat', (string) now()->getTimestamp());
+
+        $this->assertScheduler('ok', 'Swept just now, read back from Redis as a string');
+    }
+
     public function test_a_late_scheduler_is_reported_and_leaves_it_ready(): void
     {
         PremadeSigningKeys::install();
