@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AccessRequestsController;
 use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AppsController;
+use App\Http\Controllers\Admin\PeopleController;
 use Illuminate\Support\Facades\Route;
 
 // The admin console. Every page wants a second factor and a verification
@@ -16,6 +17,9 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
 
         Route::middleware('admin')->group(function () {
             Route::inertia('/', 'admin/home')->name('home');
+            Route::get('people', [PeopleController::class, 'index'])->name('people');
+            Route::post('people/invite', [PeopleController::class, 'invite'])->name('people.invite');
+            Route::get('people/{person}', [PeopleController::class, 'show'])->name('people.show');
             Route::get('apps', [AppsController::class, 'index'])->name('apps');
             Route::inertia('apps/new', 'admin/apps/create')->name('apps.create');
             Route::post('apps', [AppsController::class, 'store'])->name('apps.store');

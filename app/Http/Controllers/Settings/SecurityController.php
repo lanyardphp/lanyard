@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Inertia\Inertia;
@@ -44,25 +45,36 @@ class SecurityController extends Controller
                 ->values(),
             'devices' => $devices->list($request, $user),
             'sessions' => $sessions->list($request, $user),
-            'activity' => Keyring::activity($user, 20)->map(fn (SecurityEvent $event) => [
-                'id' => $event->id,
-                'type' => $event->type,
-                'severity' => $event->severity->value,
-                'factor' => $event->factor,
-                // What each entry has to say for itself ("Entry Types" in
-                // Keyring's docs): the factors a sign in used, the method
-                // that was added, why a session ended, what risk found...
-                'meta' => Arr::only($event->meta ?? [], ['factors', 'name', 'count', 'remaining', 'reason', 'reasons', 'resource']),
-                // Some entries name the device. The rest have the browser
-                // they came from.
-                'device' => $event->meta['device'] ?? Keyring::describeDevice($event->user_agent),
-                'ip' => $event->ip,
-                'at' => $event->created_at->toIso8601String(),
-            ]),
+            'activity' => self::activity($user),
             'assurance' => $assurance->level()->name,
             // Recovery codes and emailed codes don't count as one.
             'hasSecondFactor' => $user->keyring->hasSecondFactor(),
             'mustChangePassword' => Keyring::requiresPasswordChange($user),
         ]);
+    }
+
+    /**
+     * Keyring's security log for the person, newest first, as a page shows
+     * it: this page, and their page in the admin console.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function activity(User $user): array
+    {
+        return array_values(Keyring::activity($user, 20)->map(fn (SecurityEvent $event) => [
+            'id' => $event->id,
+            'type' => $event->type,
+            'severity' => $event->severity->value,
+            'factor' => $event->factor,
+            // What each entry has to say for itself ("Entry Types" in
+            // Keyring's docs): the factors a sign in used, the method
+            // that was added, why a session ended, what risk found...
+            'meta' => Arr::only($event->meta ?? [], ['factors', 'name', 'count', 'remaining', 'reason', 'reasons', 'resource']),
+            // Some entries name the device. The rest have the browser
+            // they came from.
+            'device' => $event->meta['device'] ?? Keyring::describeDevice($event->user_agent),
+            'ip' => $event->ip,
+            'at' => $event->created_at->toIso8601String(),
+        ])->all());
     }
 }

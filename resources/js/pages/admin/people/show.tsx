@@ -1,0 +1,269 @@
+import type { Session } from '@entity/keyring/react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import Activity, { type ActivityRow } from '@/components/keyring/activity';
+import { ago } from '@/components/keyring/sign-in-methods';
+import Table from '@/components/table';
+import { Badge } from '@/components/ui/badge';
+import { factorName, fullDate } from '@/keyring/format';
+import { Panel, when } from '@/pages/admin/apps';
+import { dateTime } from '@/pages/admin/apps/show';
+import { people } from '@/routes/admin';
+import { show } from '@/routes/admin/apps';
+
+type Props = {
+    person: {
+        id: string;
+        name: string;
+        email: string;
+        verified: boolean;
+        joinedAt: string | null;
+    };
+    groups: { name: string; until: string | null }[];
+    /** The apps they're assigned to themselves, not through a group. */
+    assignments: { app: string; appId: string; until: string | null }[];
+    /** The apps they've signed in to. */
+    grants: {
+        app: string;
+        appId: string;
+        firstSignedInAt: string;
+        lastSignedInAt: string;
+    }[];
+    sessions: Session[];
+    factors: {
+        factor: string;
+        name: string | null;
+        createdAt: string | null;
+        lastUsedAt: string | null;
+    }[];
+    log: ActivityRow[];
+};
+
+function Until({ until }: { until: string | null }) {
+    return (
+        <span className="text-muted-foreground">
+            {until ? `until ${dateTime(until)}` : 'no end'}
+        </span>
+    );
+}
+
+function AppLink({ id, name }: { id: string; name: string }) {
+    return (
+        <Link
+            href={show(id)}
+            className="rounded-sm font-semibold text-ink underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+            {name}
+        </Link>
+    );
+}
+
+/**
+ * One person in the console: their groups and the apps they're assigned
+ * to, the apps they've signed in to, where they're signed in, their
+ * sign-in methods and Keyring's log of their account.
+ */
+export default function Person() {
+    const { person, groups, assignments, grants, sessions, factors, log } =
+        usePage<Props>().props;
+
+    return (
+        <>
+            <Head title={person.name} />
+            <nav
+                aria-label="Breadcrumb"
+                className="text-[13.5px] text-muted-foreground"
+            >
+                <Link
+                    href={people()}
+                    className="text-soft underline underline-offset-3"
+                >
+                    People
+                </Link>{' '}
+                <span aria-hidden="true">/</span> {person.name}
+            </nav>
+
+            <div className="flex flex-col gap-1">
+                <h1 className="text-[34px] leading-[1.08]">{person.name}</h1>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    {person.email}
+                    <Badge variant="outline">
+                        {person.verified ? 'Address verified' : 'Not verified'}
+                    </Badge>
+                    {person.joinedAt && (
+                        <span>
+                            Joined{' '}
+                            {new Date(person.joinedAt).toLocaleDateString([], {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                            })}
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
+                <Panel title="Groups">
+                    {groups.length === 0 ? (
+                        <p className="text-[13.5px] text-soft">In no group.</p>
+                    ) : (
+                        <ul className="flex flex-col gap-1.5 text-[13.5px] text-soft">
+                            {groups.map((group) => (
+                                <li key={group.name}>
+                                    <b className="font-semibold text-ink">
+                                        {group.name}
+                                    </b>{' '}
+                                    <Until until={group.until} />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+                <Panel title="Assigned apps">
+                    {assignments.length === 0 ? (
+                        <p className="text-[13.5px] text-soft">
+                            No app of their own: any they use comes through a
+                            group or is open to everyone.
+                        </p>
+                    ) : (
+                        <ul className="flex flex-col gap-1.5 text-[13.5px] text-soft">
+                            {assignments.map((assignment) => (
+                                <li key={assignment.appId}>
+                                    <AppLink
+                                        id={assignment.appId}
+                                        name={assignment.app}
+                                    />{' '}
+                                    <Until until={assignment.until} />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+                <Panel title="Sign-in methods">
+                    <ul className="flex flex-col gap-1.5 text-[13.5px] text-soft">
+                        <li>
+                            <b className="font-semibold text-ink">Password</b>
+                        </li>
+                        {factors.map((factor, index) => {
+                            const kind = factorName(factor.factor);
+                            // A name that only repeats the kind ("Recovery codes") says nothing more.
+                            const named =
+                                factor.name &&
+                                !factor.name
+                                    .toLowerCase()
+                                    .startsWith(kind.toLowerCase());
+
+                            return (
+                                <li key={index}>
+                                    <b className="font-semibold text-ink">
+                                        {kind.replace(/^./, (first) =>
+                                            first.toUpperCase(),
+                                        )}
+                                    </b>
+                                    {named && ` · ${factor.name}`}
+                                    <span className="text-muted-foreground">
+                                        {factor.createdAt &&
+                                            ` · added ${when(factor.createdAt)}`}
+                                        {` · last used ${ago(factor.lastUsedAt)}`}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </Panel>
+            </div>
+
+            <div className="flex flex-col gap-3">
+                <h2 className="text-xl">Apps signed in to</h2>
+                {grants.length === 0 ? (
+                    <p className="text-[13.5px] text-soft">
+                        They haven’t signed in to an app yet.
+                    </p>
+                ) : (
+                    <Table label="Apps signed in to">
+                        <thead>
+                            <tr>
+                                <th>App</th>
+                                <th>First sign-in</th>
+                                <th>Last sign-in</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {grants.map((grant) => (
+                                <tr key={grant.appId}>
+                                    <td>
+                                        <AppLink
+                                            id={grant.appId}
+                                            name={grant.app}
+                                        />
+                                    </td>
+                                    <td className="font-mono text-xs">
+                                        {dateTime(grant.firstSignedInAt)}
+                                    </td>
+                                    <td className="font-mono text-xs">
+                                        {dateTime(grant.lastSignedInAt)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+                <h2 className="text-xl">Where they’re signed in</h2>
+                {sessions.length === 0 ? (
+                    <p className="text-[13.5px] text-soft">
+                        Signed in nowhere right now.
+                    </p>
+                ) : (
+                    <Table label="Where they’re signed in">
+                        <thead>
+                            <tr>
+                                <th>Browser</th>
+                                <th>IP address</th>
+                                <th>Signed in</th>
+                                <th>Last active</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {sessions.map((session) => (
+                                <tr key={session.id}>
+                                    <td>
+                                        {session.name ?? 'Unknown browser'}
+                                        {session.remembered && (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                · remembered
+                                            </span>
+                                        )}
+                                        {session.current && (
+                                            <>
+                                                {' '}
+                                                <Badge>This session</Badge>
+                                            </>
+                                        )}
+                                    </td>
+                                    <td className="font-mono text-xs">
+                                        {session.ip ?? 'Unknown'}
+                                    </td>
+                                    <td
+                                        className="font-mono text-xs"
+                                        title={fullDate(session.signedInAt)}
+                                    >
+                                        {dateTime(session.signedInAt)}
+                                    </td>
+                                    <td title={fullDate(session.lastActiveAt)}>
+                                        {ago(session.lastActiveAt)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                )}
+            </div>
+
+            <Activity activity={log} person={person.name} />
+        </>
+    );
+}

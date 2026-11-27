@@ -20,6 +20,7 @@ use Lanyard\Clients\Clients;
 use Lanyard\Consent\Consents;
 use Lanyard\Events\LogoutDelivered;
 use Lanyard\Events\LogoutFailed;
+use Lanyard\Events\PersonChanged;
 use Lanyard\Events\SignalReceived;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
@@ -176,6 +177,15 @@ final class AuditLogTest extends TestCase
                 'details' => ['resource' => 'https://wiki.example/mcp', 'scopes' => ['openid', 'mcp:use']]],
             ['actor_id' => $this->adaId, 'action' => 'consent_withdrawn', 'user_id' => $this->adaId, 'client_id' => $agent->id, 'group_id' => null, 'details' => []],
             ['actor_id' => null, 'action' => 'consent_withdrawn', 'user_id' => $this->adaId, 'client_id' => $agent->id, 'group_id' => null, 'details' => []],
+        ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
+    }
+
+    public function test_a_change_the_host_makes_to_a_person_is_one_row_by_whoever_made_it(): void
+    {
+        app(Dispatcher::class)->dispatch(new PersonChanged(PersonChanged::INVITED, null, $this->adaId, ['invitation' => 'a1b2c3d4e5f60718']));
+
+        $this->assertSame([
+            ['actor_id' => $this->adaId, 'action' => 'person_invited', 'user_id' => null, 'client_id' => null, 'group_id' => null, 'details' => ['invitation' => 'a1b2c3d4e5f60718']],
         ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
     }
 

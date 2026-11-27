@@ -21,6 +21,7 @@ use Lanyard\Audit\AuditLog;
 use Lanyard\Audit\ExportFormat;
 use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Events\AdminRoleChanged;
+use Lanyard\Events\PersonChanged;
 use Lanyard\Events\ProviderChanged;
 use Lanyard\Lanyard;
 use Lanyard\Models\Client;
@@ -58,6 +59,7 @@ final class ActivityController extends Controller
         AccessChanged::REQUESTED, AccessChanged::REQUEST_APPROVED, AccessChanged::REQUEST_DENIED,
         AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET,
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
+        PersonChanged::INVITED,
     ];
 
     private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED];

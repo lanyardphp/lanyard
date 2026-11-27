@@ -8,6 +8,7 @@ use Lanyard\Events\ConsentGiven;
 use Lanyard\Events\ConsentWithdrawn;
 use Lanyard\Events\LogoutDelivered;
 use Lanyard\Events\LogoutFailed;
+use Lanyard\Events\PersonChanged;
 use Lanyard\Events\ProviderChanged;
 use Lanyard\Events\RefreshTokenReused;
 use Lanyard\Events\SignalReceived;
@@ -15,8 +16,8 @@ use Lanyard\Events\TokenIssued;
 
 /**
  * What Lanyard's events say, in the audit log, one row each: a governance
- * change (its action is AccessChanged's, ProviderChanged's or
- * AdminRoleChanged's change), an app sign in (a code
+ * change (its action is AccessChanged's, ProviderChanged's,
+ * AdminRoleChanged's or the host's PersonChanged's change), an app sign in (a code
  * redeemed; a refresh or a client's own token is none), a refresh token used
  * twice, a signal received, a logout token delivered or given up on, and
  * consent given or withdrawn. A sign in and consent given are the person's
@@ -49,6 +50,7 @@ final readonly class RecordInAuditLog
             AccessChanged::class => 'accessChanged',
             ProviderChanged::class => 'providerChanged',
             AdminRoleChanged::class => 'adminRoleChanged',
+            PersonChanged::class => 'personChanged',
             TokenIssued::class => 'tokenIssued',
             RefreshTokenReused::class => 'refreshTokenReused',
             SignalReceived::class => 'signalReceived',
@@ -84,6 +86,11 @@ final readonly class RecordInAuditLog
     public function adminRoleChanged(AdminRoleChanged $event): void
     {
         $this->log->record($event->change, $event->actorId, $event->userId, $event->clientId, $event->groupId, ['role' => $event->role, ...$event->details], $event->reason);
+    }
+
+    public function personChanged(PersonChanged $event): void
+    {
+        $this->log->record($event->change, $event->actorId, $event->userId, details: $event->details);
     }
 
     public function tokenIssued(TokenIssued $event): void

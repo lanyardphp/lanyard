@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Admin\ConsoleAuthorizer;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Settings\SecurityController;
+use App\Models\User;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use Inertia\ResponseFactory;
+use Keyring\Models\Authenticator;
+use Keyring\Sessions\Sessions;
+use Lanyard\Access\Live;
+use Lanyard\Access\Models\ClientAssignment;
+use Lanyard\Access\Models\GroupMember;
+use Lanyard\Admin\Ability;
+use Lanyard\Directory\Invitations;
+use Lanyard\Events\PersonChanged;
+use Lanyard\Lanyard;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+/**
+ * The console's people: everyone with an account by name, found by a part
+ * of their name or email address, each with their groups and sign-in
+ * methods. A person's page has their groups, the apps they're assigned to
+ * themselves, the apps they've signed in to, where they're signed in, their
+ * sign-in methods and Keyring's log. Every active role reads it, about
+ * anyone. "Invite person" makes an invitation link as the invite command
+ * does, shown once; the audit log records the invitation, not the address.
+ *
+ * @internal
+ */
+final class PeopleController extends Controller
+{
+    /** How many people the list shows, by name. */
+    private const int SHOWN = 100;
+
+    public function __construct(private readonly ConsoleAuthorizer $authorizer) {}
+
+    public function index(Request $request): Response
+    {
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        // The first SHOWN by name, and a search: pages once a directory outgrows that.
+        $people = User::query()
+            ->with(['authenticators' => fn ($query) => $query->confirmed()])
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%")))
+            ->orderBy('name')->orderBy('id')
+            ->limit(self::SHOWN + 1)
+            ->get();
+        $shown = $people->take(self::SHOWN);
+        $groups = GroupMember::query()->with('group')->whereIn('user_id', array_map('strval', $shown->modelKeys()))
+            ->tap(new Live(Date::now()))->get()->groupBy('user_id');
+
+        return Inertia::render('admin/people', [
+            'search' => $search,
+            'people' => array_values($shown->map(fn (User $person) => [
+                'id' => (string) $person->id,
+                'name' => $person->name,
+                'email' => $person->email,
+                'groups' => array_values($groups->get((string) $person->id, new Collection)->map(fn (GroupMember $membership) => $membership->group->display_name)->sort()->values()->all()),
+                'factors' => self::factors($person->authenticators),
+            ])->all()),
+            'more' => $people->count() > self::SHOWN,
+            'canInvite' => $this->authorizer->allows((string) $request->user()->getAuthIdentifier(), Ability::InvitePeople),
+        ]);
+    }
+
+    public function show(Request $request, string $person, Sessions $sessions): Response
+    {
+        $user = ctype_digit($person) ? User::query()->find((int) $person) : null;
+
+        if ($user === null) {
+            abort(404);
+        }
+
+        $id = (string) $user->id;
+        $now = Date::now();
+        [$grants, $clients] = [Lanyard::table('grants'), Lanyard::table('clients')];
+
+        return Inertia::render('admin/people/show', [
+            'person' => [
+                'id' => $id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'verified' => $user->email_verified_at !== null,
+                'joinedAt' => $user->created_at?->toIso8601String(),
+            ],
+            'groups' => array_values(GroupMember::query()->with('group')->where('user_id', $id)->tap(new Live($now))->get()
+                ->map(fn (GroupMember $membership) => ['name' => $membership->group->display_name, 'until' => $membership->expires_at?->toIso8601String()])
+                ->sortBy('name')->values()->all()),
+            'assignments' => array_values(ClientAssignment::query()->with('client')->where('user_id', $id)->tap(new Live($now))
+                ->whereHas('client', fn (Builder $query) => $query->where('revoked', false))->get()
+                ->map(fn (ClientAssignment $assignment) => ['app' => $assignment->client->name, 'appId' => $assignment->client_id, 'until' => $assignment->expires_at?->toIso8601String()])
+                ->sortBy('app')->values()->all()),
+            // The apps they've signed in to, as their own launcher lists them.
+            'grants' => DB::table("{$grants} as grants")
+                ->join("{$clients} as clients", 'clients.id', '=', 'grants.client_id')
+                ->where('grants.user_id', $id)
+                ->where('clients.revoked', false)
+                ->orderByDesc('grants.updated_at')
+                ->get(['grants.client_id', 'clients.name', 'grants.created_at', 'grants.updated_at'])
+                ->map(fn (object $grant) => [
+                    'app' => $grant->name,
+                    'appId' => $grant->client_id,
+                    'firstSignedInAt' => Date::parse($grant->created_at)->toIso8601String(),
+                    'lastSignedInAt' => Date::parse($grant->updated_at)->toIso8601String(),
+                ]),
+            'sessions' => $sessions->list($request, $user),
+            'factors' => array_values($user->keyring->all()
+                ->reject(fn (Authenticator $authenticator) => $authenticator->isVirtual())
+                ->map(fn (Authenticator $authenticator) => [
+                    'factor' => $authenticator->factor,
+                    'name' => $authenticator->name,
+                    'createdAt' => $authenticator->created_at?->toIso8601String(),
+                    'lastUsedAt' => $authenticator->last_used_at?->toIso8601String(),
+                ])->all()),
+            'log' => SecurityController::activity($user),
+        ]);
+    }
+
+    /**
+     * A link that lets the address make an account, as the invite command
+     * prints, shown in this response alone: the browser is told to keep
+     * none of it. The audit log records an ID of the link, never the address.
+     */
+    public function invite(Request $request, Invitations $invitations, Dispatcher $events, ResponseFactory $inertia): HttpResponse
+    {
+        $email = (string) $request->validate(
+            ['email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')]],
+            ['email.unique' => ':input already has an account.'],
+        )['email'];
+        $link = $invitations->link($email, route('dashboard'));
+
+        $events->dispatch(new PersonChanged(PersonChanged::INVITED, null, (string) $request->user()->getAuthIdentifier(), [
+            'invitation' => substr(hash('sha256', $link), 0, 16),
+        ]));
+
+        $page = new Response('admin/people/invited', $inertia->getShared(), [
+            'email' => $email,
+            'link' => $link,
+            'days' => Invitations::DAYS,
+        ], 'app', $inertia->getVersion(), encryptHistory: true, urlResolver: fn () => route('admin.people', absolute: false));
+
+        $response = $page->toResponse($request);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /**
+     * @param  Collection<int, Authenticator>  $authenticators
+     * @return list<string> the kinds of sign-in method beside a password and recovery codes ("totp", "passkey", …)
+     */
+    private static function factors(Collection $authenticators): array
+    {
+        return array_values($authenticators->pluck('factor')->diff(['password', 'recovery'])->unique()->sort()->values()->all());
+    }
+}

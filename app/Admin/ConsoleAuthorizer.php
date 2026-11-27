@@ -24,8 +24,8 @@ final readonly class ConsoleAuthorizer
      * name, held over the group or app the route names ({group}, {client})
      * and allowed on the person it names ({person}). A route that changes
      * something and isn't here is refused; one that only reads needs an
-     * active role, which reads the whole console, unless it's here too (a
-     * form only some roles may send).
+     * active role, which reads the whole console about anyone, unless it's
+     * here too (a form only some roles may send).
      *
      * @return array<string, Ability>
      */
@@ -43,6 +43,7 @@ final readonly class ConsoleAuthorizer
             'admin.assignments.extend' => Ability::ManageAppAccess,
             'admin.members.extend' => Ability::ManageMembers,
             'admin.activity.export' => Ability::ExportAuditLog,
+            'admin.people.invite' => Ability::InvitePeople,
         ];
     }
 
@@ -100,7 +101,8 @@ final readonly class ConsoleAuthorizer
 
         $ability = self::routes()[(string) $route->getName()]
             ?? ($request->isMethodSafe() ? Ability::ReadConsole : throw new AuthorizationException);
-        $person = $route->parameter('person');
+        // Reading isn't acting on the person: anyone's page, one's own too.
+        $person = $ability === Ability::ReadConsole ? null : $route->parameter('person');
 
         $this->authorize($adminId, $ability, self::over($route), is_string($person) ? $person : null);
     }
