@@ -84,10 +84,13 @@ final readonly class ConsoleAuthorizer
 
     public function __construct(private AdminRoles $roles) {}
 
-    /** Whether the admin, by a role active now, may do this over the group or app, and on the person. */
+    /**
+     * Whether the admin, by a role active now, may do this over the group or
+     * app, and on the person, whose ID must be as stored: "012" isn't 12.
+     */
     public function allows(string $adminId, Ability $ability, ?RoleScope $over = null, ?string $onPerson = null): bool
     {
-        return $this->roles->allows($adminId, $ability, $over, $onPerson);
+        return ($onPerson === null || self::isId($onPerson)) && $this->roles->allows($adminId, $ability, $over, $onPerson);
     }
 
     /** @throws AuthorizationException */
@@ -143,13 +146,24 @@ final readonly class ConsoleAuthorizer
         return false;
     }
 
-    /** @throws AuthorizationException unless the request's route allows the admin */
+    /**
+     * A 404 when the person or group the route names isn't named by its ID
+     * as stored ("012", "12abc").
+     *
+     * @throws AuthorizationException unless the request's route allows the admin
+     */
     public function authorizeRoute(Request $request, string $adminId): void
     {
         $route = $request->route();
 
         if (! $route instanceof Route) {
             throw new AuthorizationException;
+        }
+
+        // A controller casting "012" acts on person 12, whom the check below would never have seen.
+        foreach (['person', 'group'] as $name) {
+            $id = $route->parameter($name);
+            abort_if(is_string($id) && ! self::isId($id), 404);
         }
 
         $ability = self::routes()[(string) $route->getName()]
@@ -165,6 +179,12 @@ final readonly class ConsoleAuthorizer
         }
 
         $this->authorize($adminId, $ability, $over, is_string($person) ? $person : null);
+    }
+
+    /** Whether the string is a numeric ID as stored: what casting it to an int and back gives. */
+    public static function isId(string $id): bool
+    {
+        return (string) (int) $id === $id;
     }
 
     /**

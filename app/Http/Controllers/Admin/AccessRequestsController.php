@@ -51,7 +51,7 @@ final class AccessRequestsController extends Controller
     /** The chips, by their query value; the first is the default. */
     private const array STATES = ['waiting', 'approved', 'declined', 'ended'];
 
-    /** How many requests a chip shows, newest first. */
+    /** How many requests a chip shows, newest first, and how much access ending soon the page lists. */
     private const int SHOWN = 100;
 
     /** How far ahead "Access ending soon" looks, in days. */
@@ -147,6 +147,8 @@ final class AccessRequestsController extends Controller
         return ClientAssignment::query()
             ->whereColumn('client_id', "{$requests}.client_id")
             ->whereColumn('user_id', "{$requests}.user_id")
+            // Given by an approval: assigning someone directly clears it.
+            ->whereNotNull('requested_by')
             ->tap(new Live($now));
     }
 
@@ -205,14 +207,15 @@ final class AccessRequestsController extends Controller
 
     /**
      * People's own assignments and their memberships that end in the next
-     * ENDING_WITHIN_DAYS days, soonest first, each with who gave it and why,
+     * ENDING_WITHIN_DAYS days, the SHOWN soonest, soonest first, each with who gave it and why,
      * and whether the admin may extend it.
      *
      * @return list<array<string, mixed>>
      */
     private function ending(string $adminId, CarbonInterface $now): array
     {
-        $soon = fn (Builder $query) => $query->tap(new Live($now))->where('expires_at', '<=', UtcDateTime::of($now->copy()->addDays(self::ENDING_WITHIN_DAYS)));
+        $soon = fn (Builder $query) => $query->tap(new Live($now))->where('expires_at', '<=', UtcDateTime::of($now->copy()->addDays(self::ENDING_WITHIN_DAYS)))
+            ->orderBy('expires_at')->limit(self::SHOWN);
         $assignments = ClientAssignment::query()->with('client')->whereNotNull('user_id')->tap($soon)
             ->whereHas('client', fn (Builder $query) => $query->where('revoked', false))->get();
         $memberships = GroupMember::query()->with('group')->tap($soon)->get();
@@ -249,7 +252,7 @@ final class AccessRequestsController extends Controller
 
         usort($rows, fn (array $a, array $b) => $a['until'] <=> $b['until']);
 
-        return $rows;
+        return array_slice($rows, 0, self::SHOWN);
     }
 
     /**
@@ -258,7 +261,7 @@ final class AccessRequestsController extends Controller
      */
     private function decidable(Request $request, string $client, string $id): AccessRequest
     {
-        $asked = AccessRequest::query()->with('client')->find((int) $id);
+        $asked = ConsoleAuthorizer::isId($id) ? AccessRequest::query()->with('client')->find((int) $id) : null;
 
         if ($asked === null || $asked->client_id !== $client) {
             abort(404);

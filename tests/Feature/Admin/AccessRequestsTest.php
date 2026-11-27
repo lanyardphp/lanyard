@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Admin\ConsoleAuthorizer;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -15,6 +16,7 @@ use Lanyard\Access\Models\AccessRequest;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Access\RequestState;
+use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
@@ -260,6 +262,58 @@ class AccessRequestsTest extends OidcTestCase
             ->assertRedirect();
 
         $this->assertEquals(now()->addDays(3), GroupMember::query()->where('group_id', $ops->id)->sole()->expires_at);
+    }
+
+    public function test_a_person_group_or_request_named_any_way_but_its_id_is_not_found(): void
+    {
+        $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
+        $staff = app(Groups::class)->create('staff', 'Staff', null);
+        app(Members::class)->add('staff', $admin->email, '+3 days', null);
+        app(Assignments::class)->assignPerson($this->payroll, $admin->email, '+3 days', null);
+        $request = $this->ask($this->dana);
+
+        foreach (["0{$admin->id}", "{$admin->id}abc"] as $person) {
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+                ->patch("/admin/apps/{$this->payroll->id}/people/{$person}/until", ['until' => null])
+                ->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+                ->patch("/admin/groups/{$staff->id}/members/{$person}/until", ['until' => null])
+                ->assertNotFound();
+        }
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+            ->patch("/admin/groups/0{$staff->id}/members/{$this->dana->id}/until", ['until' => null])
+            ->assertNotFound();
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+            ->post("/admin/apps/{$this->payroll->id}/requests/0{$request->id}/approve")
+            ->assertNotFound();
+
+        $this->assertEquals(now()->addDays(3), ClientAssignment::query()->sole()->expires_at);
+        $this->assertEquals(now()->addDays(3), GroupMember::query()->sole()->expires_at);
+        $this->assertSame(RequestState::Pending, $request->fresh()->state);
+        $this->assertFalse(app(ConsoleAuthorizer::class)->allows((string) $admin->id, Ability::ManageAppAccess, RoleScope::client($this->payroll->id), "0{$admin->id}"));
+    }
+
+    public function test_access_given_directly_after_an_approval_ended_leaves_the_request_ended(): void
+    {
+        $request = $this->ask($this->dana);
+        app(AccessRequests::class)->approve($request->id, (string) $this->owner->id, '+1 hour');
+        $this->travel(2)->hours();
+        app(Assignments::class)->assignPerson($this->payroll, $this->dana->email, null, null);
+
+        $this->console()->get(route('admin.requests'))
+            ->assertInertia(fn (Assert $page) => $page->where('counts.approved', 0)->where('counts.ended', 1));
+    }
+
+    public function test_access_ending_soon_shows_the_soonest_hundred(): void
+    {
+        $people = User::factory()->count(101)->create();
+
+        foreach ($people as $i => $person) {
+            app(Assignments::class)->assignPerson($this->payroll, $person->email, '+'.($i + 1).' hours', null);
+        }
+
+        $this->console()->get(route('admin.requests'))
+            ->assertInertia(fn (Assert $page) => $page->has('ending', 100)->where('ending.99.personId', (string) $people[99]->id));
     }
 
     private function ask(User $person, ?string $reason = null): AccessRequest
