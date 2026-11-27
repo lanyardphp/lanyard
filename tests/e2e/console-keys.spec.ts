@@ -77,6 +77,14 @@ test('rotating makes the next key current, and the JWKS gains a key and keeps th
     const next = await kidIn('Next');
     const before = await published();
     expect(before).toEqual(expect.arrayContaining([current, next]));
+    // Published an hour ago, as long as relying parties may cache the
+    // JWKS: the console refuses to promote a younger next key.
+    artisan(
+        'idp',
+        'tinker',
+        '--execute',
+        `DB::table(Lanyard\\Lanyard::table('signing_keys'))->where('kid', '${next}')->update(['created_at' => now()->subHour()]);`,
+    );
 
     await page.getByRole('button', { name: 'Rotate keys…' }).click();
     const dialog = page.getByRole('dialog', {

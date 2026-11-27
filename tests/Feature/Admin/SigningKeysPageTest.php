@@ -42,6 +42,7 @@ class SigningKeysPageTest extends OidcTestCase
         $retired = $this->kid(SigningKeyState::Current);
         $next = $this->kid(SigningKeyState::Next);
         $before = $this->jwksKids();
+        SigningKey::query()->whereKey($next)->update(['created_at' => now()->subHour()]);
 
         $this->console()->post(route('admin.keys.rotate'))->assertRedirect(route('admin.keys'));
 
@@ -52,6 +53,29 @@ class SigningKeysPageTest extends OidcTestCase
         $this->assertContains($retired, $after);
         $this->assertSame([$this->kid(SigningKeyState::Next)], array_values(array_diff($after, $before)), 'One new kid: the new next key');
         $this->assertSame([[(string) $this->owner->id, ProviderChanged::SIGNING_KEY_ROTATED, ['kid' => $next, 'retired_kid' => $retired, 'next_kid' => $this->kid(SigningKeyState::Next)]]], $this->audited());
+    }
+
+    public function test_a_rotation_is_refused_until_the_next_key_has_been_published_for_as_long_as_the_jwks_is_cached(): void
+    {
+        app(SigningKeys::class)->rotate();
+        $current = $this->kid(SigningKeyState::Current);
+        $published = $this->jwksKids();
+        DB::table(self::TABLE)->delete();
+        $this->travel(59)->minutes();
+
+        $this->console()->post(route('admin.keys.rotate'))
+            ->assertRedirect(route('admin.keys'))
+            ->assertSessionHas('inertia.flash_data.toast', [
+                'type' => 'error',
+                'message' => 'Not rotated: the next key was published 59 minutes ago, and relying parties may keep the key set they have for an hour. Rotate again in 1 minute.',
+            ]);
+        $this->assertSame($current, $this->kid(SigningKeyState::Current));
+        $this->assertSame($published, $this->jwksKids());
+        $this->assertSame([], $this->audited());
+
+        $this->travel(1)->minute();
+        $this->console()->post(route('admin.keys.rotate'))->assertRedirect(route('admin.keys'));
+        $this->assertNotSame($current, $this->kid(SigningKeyState::Current));
     }
 
     public function test_the_page_lists_each_published_key_and_offers_an_owner_the_forms(): void
