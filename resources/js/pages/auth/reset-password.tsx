@@ -24,11 +24,12 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                 resetOnSuccess={['password', 'password_confirmation']}
             >
                 {({ processing, errors }) => (
-                    <div className="grid gap-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="email">Email</Label>
+                    <div className="grid gap-3.5">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="email">Work email</Label>
                             <Input
                                 id="email"
+                                className="h-11"
                                 aria-invalid={errors.email ? true : undefined}
                                 aria-describedby={
                                     errors.email ? 'email-error' : undefined
@@ -37,20 +38,19 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 name="email"
                                 autoComplete="email"
                                 value={email}
-                                className="mt-1 block w-full"
                                 readOnly
                             />
                             <InputError
                                 id="email-error"
                                 message={errors.email}
-                                className="mt-2"
                             />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="grid gap-1.5">
                             <Label htmlFor="password">Password</Label>
                             <PasswordInput
                                 id="password"
+                                className="h-11"
                                 aria-invalid={
                                     errors.password ? true : undefined
                                 }
@@ -61,9 +61,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 }
                                 name="password"
                                 autoComplete="new-password"
-                                className="mt-1 block w-full"
                                 autoFocus
-                                placeholder="Password"
                                 passwordrules={passwordRules}
                             />
                             <InputError
@@ -72,12 +70,13 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                             />
                         </div>
 
-                        <div className="grid gap-2">
+                        <div className="grid gap-1.5">
                             <Label htmlFor="password_confirmation">
                                 Confirm password
                             </Label>
                             <PasswordInput
                                 id="password_confirmation"
+                                className="h-11"
                                 aria-invalid={
                                     errors.password_confirmation
                                         ? true
@@ -90,20 +89,18 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 }
                                 name="password_confirmation"
                                 autoComplete="new-password"
-                                className="mt-1 block w-full"
-                                placeholder="Confirm password"
                                 passwordrules={passwordRules}
                             />
                             <InputError
                                 id="password_confirmation-error"
                                 message={errors.password_confirmation}
-                                className="mt-2"
                             />
                         </div>
 
                         <Button
                             type="submit"
-                            className="mt-4 w-full"
+                            size="lg"
+                            className="w-full"
                             disabled={processing}
                             data-test="reset-password-button"
                         >

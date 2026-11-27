@@ -309,6 +309,26 @@ export async function expectAskedForSecondFactor(page: Page): Promise<void> {
     ).toBeVisible();
 }
 
+/**
+ * The sign-in card's parts, as the sign-in page has them: one heading, and
+ * every field and button in the card at least 44 px each way, a target a
+ * thumb can hit.
+ */
+export async function expectSignInParts(page: Page): Promise<void> {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+    const targets = page.locator(
+        'main input:visible:not([type=checkbox]), main button:visible:not([role=checkbox])',
+    );
+    await expect(targets.first()).toBeVisible();
+    for (const target of await targets.all()) {
+        const box = await target.boundingBox();
+        const which = await target.evaluate((element) => element.outerHTML);
+        expect(box?.height, which).toBeGreaterThanOrEqual(44);
+        expect(box?.width, which).toBeGreaterThanOrEqual(44);
+    }
+}
+
 /** Forget the session, as if the browser was closed. Keeps the authenticator. */
 export async function signOut(page: Page): Promise<void> {
     await page.context().clearCookies();

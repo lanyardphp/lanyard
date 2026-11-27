@@ -5,6 +5,7 @@ import {
     emailedLink,
     emailedLinks,
     expectAskedForSecondFactor,
+    expectSignInParts,
     forgetRateLimits,
     mailSentSoFar,
     signInWithPassword,
@@ -48,6 +49,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
                 'Press the button to confirm this email address change.',
             ),
         ).toBeVisible();
+        await expectSignInParts(page);
 
         const [posted] = await Promise.all([
             page.waitForRequest((request) => request.method() === 'POST'),
@@ -83,6 +85,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
             mail,
         ),
     );
+    await expectSignInParts(inbox);
     await inbox
         .getByRole('button', { name: 'This wasn’t me, undo it' })
         .click();
@@ -116,6 +119,7 @@ test('signs a device out from the "this wasn\'t me" link in the new sign-in emai
     const inbox = await (await browser.newContext()).newPage();
     await inbox.goto(link);
     await expect(inbox.getByText(/This signs out .+ and every/)).toBeVisible();
+    await expectSignInParts(inbox);
 
     // Opening it did nothing.
     await page.goto('/settings/security');

@@ -37,7 +37,7 @@ export default function Register({ registration }: Props) {
                 <p className="text-center text-sm text-muted-foreground">
                     If someone invited you, open the link in your invitation
                     email. Already have an account?{' '}
-                    <TextLink href={login()}>Log in</TextLink>
+                    <TextLink href={login()}>Sign in</TextLink>
                 </p>
             </>
         );
@@ -67,15 +67,16 @@ export default function Register({ registration }: Props) {
                 {...store.form()}
                 resetOnSuccess={['password', 'password_confirmation']}
                 disableWhileProcessing
-                className="flex flex-col gap-6"
+                className="flex flex-col gap-5"
             >
                 {({ processing, errors }) => (
                     <>
-                        <div className="grid gap-6">
-                            <div className="grid gap-2">
+                        <div className="grid gap-3.5">
+                            <div className="grid gap-1.5">
                                 <Label htmlFor="name">Name</Label>
                                 <Input
                                     id="name"
+                                    className="h-11"
                                     aria-invalid={
                                         errors.name ? true : undefined
                                     }
@@ -88,19 +89,18 @@ export default function Register({ registration }: Props) {
                                     tabIndex={1}
                                     autoComplete="name"
                                     name="name"
-                                    placeholder="Full name"
                                 />
                                 <InputError
                                     id="name-error"
                                     message={errors.name}
-                                    className="mt-2"
                                 />
                             </div>
 
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="email">Work email</Label>
                                 <Input
                                     id="email"
+                                    className="h-11"
                                     aria-invalid={
                                         errors.email ? true : undefined
                                     }
@@ -112,7 +112,6 @@ export default function Register({ registration }: Props) {
                                     tabIndex={2}
                                     autoComplete="email"
                                     name="email"
-                                    placeholder="email@example.com"
                                 />
                                 <InputError
                                     id="email-error"
@@ -120,26 +119,29 @@ export default function Register({ registration }: Props) {
                                 />
                             </div>
 
-                            <div className="grid gap-2">
+                            <div className="grid gap-1.5">
                                 <Label htmlFor="password">Password</Label>
                                 <PasswordInput
                                     id="password"
+                                    className="h-11"
                                     aria-invalid={
                                         errors.password ? true : undefined
                                     }
                                     aria-describedby={
                                         errors.password
-                                            ? 'password-error'
-                                            : undefined
+                                            ? 'password-hint password-error'
+                                            : 'password-hint'
                                     }
                                     required
                                     tabIndex={3}
                                     autoComplete="new-password"
                                     name="password"
-                                    placeholder="Password"
                                     passwordrules="minlength: 15;"
                                 />
-                                <p className="text-xs text-muted-foreground">
+                                <p
+                                    id="password-hint"
+                                    className="text-[13px] text-muted-foreground"
+                                >
                                     At least 15 characters. A few words you'll
                                     remember work well.
                                 </p>
@@ -149,12 +151,13 @@ export default function Register({ registration }: Props) {
                                 />
                             </div>
 
-                            <div className="grid gap-2">
+                            <div className="grid gap-1.5">
                                 <Label htmlFor="password_confirmation">
                                     Confirm password
                                 </Label>
                                 <PasswordInput
                                     id="password_confirmation"
+                                    className="h-11"
                                     aria-invalid={
                                         errors.password_confirmation
                                             ? true
@@ -169,7 +172,6 @@ export default function Register({ registration }: Props) {
                                     tabIndex={4}
                                     autoComplete="new-password"
                                     name="password_confirmation"
-                                    placeholder="Confirm password"
                                     passwordrules="minlength: 15;"
                                 />
                                 <InputError
@@ -180,26 +182,27 @@ export default function Register({ registration }: Props) {
 
                             <Button
                                 type="submit"
-                                className="mt-2 w-full"
+                                size="lg"
+                                className="w-full"
                                 tabIndex={5}
                                 data-test="register-user-button"
                             >
                                 {processing && <Spinner />}
                                 Create account
                             </Button>
-
-                            <p className="text-center text-xs text-muted-foreground">
-                                We'll email you a link to verify your address.
-                                You can sign in once you've followed it.
-                            </p>
                         </div>
 
-                        <div className="text-center text-sm text-muted-foreground">
+                        <p className="text-center text-[13px] text-muted-foreground">
+                            We'll email you a link to verify your address. You
+                            can sign in once you've followed it.
+                        </p>
+
+                        <p className="border-t pt-5 text-center text-[13px] text-muted-foreground">
                             Already have an account?{' '}
                             <TextLink href={login()} tabIndex={6}>
-                                Log in
+                                Sign in
                             </TextLink>
-                        </div>
+                        </p>
                     </>
                 )}
             </Form>

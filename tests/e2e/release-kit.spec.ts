@@ -59,7 +59,7 @@ test('the README’s first run, in the browser: the invitation, registering, the
     await page.goto(invitation);
     await expect(page).toHaveURL(`${KIT}/register`);
     await page.getByLabel('Name').fill('You');
-    await page.getByLabel('Email address').fill(YOU.email);
+    await page.getByLabel('Work email').fill(YOU.email);
     await page.getByLabel('Password', { exact: true }).fill(YOU.password);
     await page.getByLabel('Confirm password').fill(YOU.password);
     await page.getByRole('button', { name: 'Create account' }).click();

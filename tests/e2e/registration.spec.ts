@@ -6,6 +6,7 @@ import {
     emailedLink,
     expectAskedForSecondFactor,
     expectEmailed,
+    expectSignInParts,
     forgetRateLimits,
     mailSentSoFar,
     signInWithPassword,
@@ -21,7 +22,7 @@ const verificationLink =
 async function register(page: Page, email: string): Promise<void> {
     await page.goto('/register');
     await page.getByLabel('Name').fill('New Person');
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -125,6 +126,7 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByRole('button', { name: 'Resend verification email' }),
         ).toBeVisible();
+        await expectSignInParts(page);
 
         const link = await emailedLink(verificationLink, mail);
         await page.goto(link);
@@ -133,6 +135,7 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByText(`Press the button to confirm that ${email}`),
         ).toBeVisible();
+        await expectSignInParts(page);
         await page.goto('/dashboard');
         await expect(page).toHaveURL(/\/email\/verify$/);
 

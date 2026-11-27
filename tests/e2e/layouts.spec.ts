@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors } from './helpers';
+import { createUser, expectSignInParts, signInWithTwoFactors } from './helpers';
 
 /** The ridge field: the logo's arches drawn behind the sign-in card. */
 const ridgeField = (page: Page) => page.locator('[data-slot="ridge-field"]');
@@ -18,6 +18,31 @@ test('only the sign-in page stands on the ridge field', async ({ page }) => {
         page.getByRole('heading', { name: 'Forgot password' }),
     ).toBeVisible();
     await expect(ridgeField(page)).toHaveCount(0);
+});
+
+test('the other sign-in pages are made of the sign-in page’s parts', async ({
+    page,
+}) => {
+    await page.goto('/login');
+    await page.getByLabel('Work email').fill('someone@keyring.test');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expectSignInParts(page);
+
+    await page.goto('/register');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+    await page.goto('/forgot-password');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'sign in' })).toBeVisible();
+
+    await page.goto('/reset-password/token?email=someone%40keyring.test');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toHaveValue(
+        'someone@keyring.test',
+    );
 });
 
 test('the person header says which page is open', async ({ page }) => {
