@@ -33,7 +33,27 @@ final readonly class ConsoleAuthorizer
     {
         return [
             'admin.apps.create' => Ability::RegisterApps,
+            'admin.apps.store' => Ability::RegisterApps,
+            'admin.apps.access' => Ability::ManageAppAccess,
+            'admin.apps.settings' => Ability::ChangeAppSettings,
+            'admin.apps.secret' => Ability::ChangeAppSettings,
+            'admin.apps.retire' => Ability::RetireApps,
         ];
+    }
+
+    /**
+     * The ability each of an app's settings (Clients::applySettings()) needs
+     * over it: who may use it and whether it takes requests an access
+     * admin's, whether people are asked to consent an app admin's over every
+     * app, every other an app admin's over it.
+     */
+    public static function settingNeeds(string $setting): Ability
+    {
+        return match ($setting) {
+            'access', 'requestable' => Ability::ManageAppAccess,
+            'first_party' => Ability::MakeAppFirstParty,
+            default => Ability::ChangeAppSettings,
+        };
     }
 
     public function __construct(private AdminRoles $roles) {}
@@ -49,6 +69,18 @@ final readonly class ConsoleAuthorizer
     {
         if (! $this->allows($adminId, $ability, $over, $onPerson)) {
             throw new AuthorizationException;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings  the settings to change, by Clients::applySettings()'s names
+     *
+     * @throws AuthorizationException unless the admin may change every one of them on the app
+     */
+    public function authorizeSettings(string $adminId, string $clientId, array $settings): void
+    {
+        foreach (array_keys($settings) as $setting) {
+            $this->authorize($adminId, self::settingNeeds($setting), RoleScope::client($clientId));
         }
     }
 

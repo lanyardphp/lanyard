@@ -164,6 +164,8 @@ class ConsoleGuardTest extends TestCase
 
             $role = $ability->heldBy(Role::AppAdmin, RoleScope::everything()) ? Role::AppAdmin : Role::AccessAdmin;
             $elsewhere = $role === Role::AccessAdmin && in_array('group', $route['parameters'], true) ? RoleScope::group(2) : RoleScope::client('another-app');
+            // A new admin each time: the last one's session would sign the next one out.
+            $this->flushSession();
 
             $this->actingAs($this->activeAdmin($role, $elsewhere))->withAssurance(Assurance::AAL2)
                 ->call($route['method'], $route['uri'])

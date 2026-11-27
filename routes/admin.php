@@ -16,6 +16,13 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::inertia('/', 'admin/home')->name('home');
             Route::get('apps', [AppsController::class, 'index'])->name('apps');
             Route::inertia('apps/new', 'admin/apps/create')->name('apps.create');
+            Route::post('apps', [AppsController::class, 'store'])->name('apps.store');
+            // An app's ID is a UUID, or the URL of its metadata document.
+            Route::get('apps/{client}', [AppsController::class, 'show'])->where('client', '.+')->name('apps.show');
+            Route::patch('apps/{client}/access', [AppsController::class, 'updateAccess'])->where('client', '.+')->name('apps.access');
+            Route::patch('apps/{client}/settings', [AppsController::class, 'updateSettings'])->where('client', '.+')->name('apps.settings');
+            Route::post('apps/{client}/secret', [AppsController::class, 'rotateSecret'])->where('client', '.+')->name('apps.secret');
+            Route::post('apps/{client}/retire', [AppsController::class, 'retire'])->where('client', '.+')->name('apps.retire');
             Route::get('agents', [AppsController::class, 'agents'])->name('agents');
         });
     });

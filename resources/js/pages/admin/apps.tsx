@@ -7,9 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { apps } from '@/routes/admin';
-import { create } from '@/routes/admin/apps';
+import { create, show } from '@/routes/admin/apps';
 
-type App = {
+export type App = {
     id: string;
     name: string;
     /** Its redirect URI's host, or "agent · host" for one known by its metadata document. */
@@ -46,7 +46,7 @@ const KINDS = [
 ];
 
 /** "10:02" today, else "2 Oct": when something happened, in the viewer's zone. */
-function when(at: string): string {
+export function when(at: string): string {
     const date = new Date(at);
 
     return date.toDateString() === new Date().toDateString()
@@ -165,14 +165,15 @@ function AppsTable({ label, apps }: { label: string; apps: App[] }) {
                                         {app.name.charAt(0).toUpperCase()}
                                     </span>
                                     <div>
-                                        <div
+                                        <Link
+                                            href={show(app.id)}
                                             className={cn(
-                                                'font-semibold text-ink',
+                                                'block rounded-sm font-semibold text-ink underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                                                 off,
                                             )}
                                         >
                                             {app.name}
-                                        </div>
+                                        </Link>
                                         {app.host && (
                                             <div className="text-[12.5px] text-muted-foreground">
                                                 {app.host}
@@ -232,7 +233,8 @@ function AppsTable({ label, apps }: { label: string; apps: App[] }) {
     );
 }
 
-function Panel({
+/** A grey panel named by its heading, as the Main artboard's "Waiting for you". */
+export function Panel({
     title,
     aside,
     children,
