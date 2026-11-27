@@ -19,8 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { today, untilEndOfDay } from '@/components/until-field';
 import { useInitials } from '@/hooks/use-initials';
-import { Panel, when } from '@/pages/admin/apps';
-import { dateTime } from '@/pages/admin/apps/show';
+import { Panel, dateTime, when } from '@/components/console';
 import { requests as requestsPage } from '@/routes/admin';
 
 type State = 'waiting' | 'approved' | 'declined' | 'ended';

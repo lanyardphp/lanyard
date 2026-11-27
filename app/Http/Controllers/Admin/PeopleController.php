@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +17,14 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Inertia\ResponseFactory;
+use Keyring\Events\SessionsRevoked;
 use Keyring\Models\Authenticator;
 use Keyring\Sessions\Sessions;
 use Lanyard\Access\Live;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\Ability;
+use Lanyard\Contracts\HostSessions;
 use Lanyard\Directory\Invitations;
 use Lanyard\Events\PersonChanged;
 use Lanyard\Lanyard;
@@ -33,8 +36,10 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  * methods. A person's page has their groups, the apps they're assigned to
  * themselves, the apps they've signed in to, where they're signed in, their
  * sign-in methods and Keyring's log. Every active role reads it, about
- * anyone. "Invite person" makes an invitation link as the invite command
- * does, shown once; the audit log records the invitation, not the address.
+ * anyone. An access admin ends one of their sessions, or every one (one
+ * over a group, its members'). "Invite person" makes an invitation link as
+ * the invite command does, shown once; the audit log records the
+ * invitation, not the address.
  *
  * @internal
  */
@@ -77,12 +82,7 @@ final class PeopleController extends Controller
 
     public function show(Request $request, string $person, Sessions $sessions): Response
     {
-        $user = ctype_digit($person) ? User::query()->find((int) $person) : null;
-
-        if ($user === null) {
-            abort(404);
-        }
-
+        $user = self::person($person);
         $id = (string) $user->id;
         $now = Date::now();
         [$grants, $clients] = [Lanyard::table('grants'), Lanyard::table('clients')];
@@ -125,7 +125,37 @@ final class PeopleController extends Controller
                     'lastUsedAt' => $authenticator->last_used_at?->toIso8601String(),
                 ])->all()),
             'log' => SecurityController::activity($user),
+            'canEndSessions' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::EndSessions, $id),
         ]);
+    }
+
+    /**
+     * One of their sessions ends, wherever "remember me" has carried it
+     * since, as when they end it themselves: Keyring announces it, which
+     * ends its IdP session and tells each app it signed them in to.
+     */
+    public function endSession(Request $request, string $person, string $session, Sessions $sessions, Dispatcher $events): RedirectResponse
+    {
+        $user = self::person($person);
+        $sessions->revoke($user, $sessions->find($user, $session) ?? abort(404));
+
+        $events->dispatch(new SessionsRevoked($user, 1));
+        $events->dispatch(new PersonChanged(PersonChanged::SESSIONS_ENDED, (string) $user->id, (string) $request->user()->getAuthIdentifier(), ['sessions' => 'one']));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} is signed out of that browser."]);
+
+        return to_route('admin.people.show', $user->id);
+    }
+
+    /** Every session of theirs ends, and their "remember me" and trusted devices with them (HostSessions::signOutEverywhere()). */
+    public function endSessions(Request $request, string $person, HostSessions $sessions, Dispatcher $events): RedirectResponse
+    {
+        $user = self::person($person);
+        $sessions->signOutEverywhere((string) $user->id);
+
+        $events->dispatch(new PersonChanged(PersonChanged::SESSIONS_ENDED, (string) $user->id, (string) $request->user()->getAuthIdentifier(), ['sessions' => 'all']));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} is signed out everywhere."]);
+
+        return to_route('admin.people.show', $user->id);
     }
 
     /**
@@ -155,6 +185,11 @@ final class PeopleController extends Controller
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    public static function person(string $id): User
+    {
+        return (ctype_digit($id) ? User::query()->find((int) $id) : null) ?? abort(404);
     }
 
     /**

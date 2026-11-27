@@ -23,6 +23,8 @@ use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\RoleScope;
+use Lanyard\Assurance\AcrLevels;
+use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\People;
 
 /**
@@ -31,14 +33,15 @@ use Lanyard\Contracts\People;
  * with when each membership ends, and its apps. Every active role reads
  * them. An access admin over everything, or an owner, creates, renames and
  * deletes groups, through Groups; an access admin over the group adds and
- * removes its members, through Members. Each records the change in the
+ * removes its members, through Members, and sets its minimum level, which
+ * "Apply now" holds its members to at once. Each records the change in the
  * audit log with the admin as actor.
  *
  * @internal
  */
 final class GroupsController extends Controller
 {
-    public function __construct(private readonly ConsoleAuthorizer $authorizer, private readonly Groups $groups) {}
+    public function __construct(private readonly ConsoleAuthorizer $authorizer, private readonly Groups $groups, private readonly Assurance $assurance) {}
 
     public function index(Request $request): Response
     {
@@ -84,6 +87,8 @@ final class GroupsController extends Controller
                 ->sortBy('app')->values()->all()),
             'canManage' => $this->authorizer->allows($adminId, Ability::ManageGroups),
             'canManageMembers' => $canManageMembers,
+            'canChangeMinimum' => $this->authorizer->allows($adminId, Ability::ChangeGroupMinimum, RoleScope::group($group->id)),
+            'levels' => AcrLevels::of($this->assurance)->all(),
         ]);
     }
 
@@ -125,6 +130,26 @@ final class GroupsController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$group->display_name} is deleted."]);
 
         return to_route('admin.groups');
+    }
+
+    /**
+     * The least level its members sign in to every app at, one the provider
+     * declares, or none of its own; with "Apply now" they're signed out of
+     * every app they're signed in to (Groups::applySettings()).
+     */
+    public function setMinimum(Request $request, string $group): RedirectResponse
+    {
+        $group = self::group($group);
+        $given = $request->validate(['min_acr' => ['nullable', 'string'], 'apply_now' => ['boolean']]);
+
+        ['signed_out' => $signedOut] = $this->groups->applySettings($group->name, ['min_acr' => $given['min_acr'] ?? null], $request->boolean('apply_now'), (string) $request->user()->getAuthIdentifier());
+
+        $apps = count($signedOut);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $request->boolean('apply_now')
+            ? 'Saved, and its members are signed out of '.($apps === 1 ? '1 app' : "{$apps} apps").'.'
+            : 'Saved.']);
+
+        return to_route('admin.groups.show', $group->id);
     }
 
     /**

@@ -9,7 +9,6 @@ import { Tab, Tabs } from '@/components/link-tabs';
 import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogClose,
@@ -23,7 +22,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import UntilField, { untilEndOfDay } from '@/components/until-field';
 import WireStrip from '@/components/wire-strip';
-import { type App, Panel, when } from '@/pages/admin/apps';
+import {
+    CheckboxField,
+    Code,
+    Panel,
+    dateTime,
+    when,
+} from '@/components/console';
+import type { App } from '@/pages/admin/apps';
 import { apps, requests } from '@/routes/admin';
 import type { RouteFormDefinition } from '@/wayfinder';
 import { show } from '@/routes/admin/apps';
@@ -89,25 +95,6 @@ const TABS = [
     { tab: 'signals', label: 'Logout and signals' },
     { tab: 'activity', label: 'Activity' },
 ] as const;
-
-/** A date and time, "27 Nov, 10:02", in the viewer's zone. */
-export function dateTime(at: string): string {
-    return new Date(at).toLocaleString([], {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-    });
-}
-
-function Code({ children }: { children: ReactNode }) {
-    return (
-        <code className="rounded-[5px] bg-ground-2 px-1.5 py-px font-mono text-[12.5px] text-soft">
-            {children}
-        </code>
-    );
-}
 
 /**
  * One app in the console: its kind, level and signals in the header, then
@@ -650,40 +637,6 @@ function SignInForm({ app, levels, can }: Props) {
                 )}
             </Form>
         </Card>
-    );
-}
-
-function CheckboxField({
-    name,
-    label,
-    defaultChecked = false,
-    children,
-}: {
-    name: string;
-    label: string;
-    defaultChecked?: boolean;
-    children: ReactNode;
-}) {
-    return (
-        <div className="flex items-start gap-3">
-            <Checkbox
-                id={name}
-                name={name}
-                value="1"
-                defaultChecked={defaultChecked}
-                className="mt-0.5"
-                aria-describedby={`${name}-hint`}
-            />
-            <div className="grid gap-1.5">
-                <Label htmlFor={name}>{label}</Label>
-                <p
-                    id={`${name}-hint`}
-                    className="text-[13px] text-muted-foreground"
-                >
-                    {children}
-                </p>
-            </div>
-        </div>
     );
 }
 

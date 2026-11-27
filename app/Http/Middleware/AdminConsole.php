@@ -43,6 +43,8 @@ final readonly class AdminConsole
         ],
         'Access' => [
             ['Requests', 'admin.requests', Ability::ReadConsole],
+            ['Minimum levels', 'admin.minimums', Ability::ReadConsole],
+            ['Lockouts', 'admin.lockouts', Ability::ReadConsole],
         ],
         'Activity' => [
             ['Activity', 'admin.activity', Ability::ReadConsole],

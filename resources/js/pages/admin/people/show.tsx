@@ -1,12 +1,23 @@
 import type { Session } from '@entity/keyring/react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import PeopleController from '@/actions/App/Http/Controllers/Admin/PeopleController';
 import Activity, { type ActivityRow } from '@/components/keyring/activity';
 import { ago } from '@/components/keyring/sign-in-methods';
 import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import { factorName, fullDate } from '@/keyring/format';
-import { Panel, when } from '@/pages/admin/apps';
-import { dateTime } from '@/pages/admin/apps/show';
+import { Panel, dateTime, when } from '@/components/console';
 import { people } from '@/routes/admin';
 import { show } from '@/routes/admin/apps';
 
@@ -36,6 +47,8 @@ type Props = {
         lastUsedAt: string | null;
     }[];
     log: ActivityRow[];
+    /** Never one's own, and only an owner an admin's. */
+    canEndSessions: boolean;
 };
 
 function Until({ until }: { until: string | null }) {
@@ -59,12 +72,21 @@ function AppLink({ id, name }: { id: string; name: string }) {
 
 /**
  * One person in the console: their groups and the apps they're assigned
- * to, the apps they've signed in to, where they're signed in, their
- * sign-in methods and Keyring's log of their account.
+ * to, the apps they've signed in to, where they're signed in (each of
+ * which an access admin may end), their sign-in methods and Keyring's log
+ * of their account.
  */
 export default function Person() {
-    const { person, groups, assignments, grants, sessions, factors, log } =
-        usePage<Props>().props;
+    const {
+        person,
+        groups,
+        assignments,
+        grants,
+        sessions,
+        factors,
+        log,
+        canEndSessions,
+    } = usePage<Props>().props;
 
     return (
         <>
@@ -211,7 +233,12 @@ export default function Person() {
             </div>
 
             <div className="flex flex-col gap-3">
-                <h2 className="text-xl">Where they’re signed in</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-xl">Where they’re signed in</h2>
+                    {canEndSessions && sessions.length > 0 && (
+                        <SignOutEverywhere person={person} />
+                    )}
+                </div>
                 {sessions.length === 0 ? (
                     <p className="text-[13.5px] text-soft">
                         Signed in nowhere right now.
@@ -224,6 +251,11 @@ export default function Person() {
                                 <th>IP address</th>
                                 <th>Signed in</th>
                                 <th>Last active</th>
+                                {canEndSessions && (
+                                    <th>
+                                        <span className="sr-only">Actions</span>
+                                    </th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>
@@ -256,6 +288,38 @@ export default function Person() {
                                     <td title={fullDate(session.lastActiveAt)}>
                                         {ago(session.lastActiveAt)}
                                     </td>
+                                    {canEndSessions && (
+                                        <td className="text-right">
+                                            <Form
+                                                {...PeopleController.endSession.form(
+                                                    {
+                                                        person: person.id,
+                                                        session: session.id,
+                                                    },
+                                                )}
+                                                options={{
+                                                    preserveScroll: true,
+                                                }}
+                                            >
+                                                {({ processing }) => (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        type="submit"
+                                                        disabled={processing}
+                                                    >
+                                                        End session
+                                                        <span className="sr-only">
+                                                            {' '}
+                                                            on{' '}
+                                                            {session.name ??
+                                                                'an unknown browser'}
+                                                        </span>
+                                                    </Button>
+                                                )}
+                                            </Form>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>
@@ -265,5 +329,44 @@ export default function Person() {
 
             <Activity activity={log} person={person.name} />
         </>
+    );
+}
+
+/** Every session ends, and with them "remember me" and the devices they trusted. */
+function SignOutEverywhere({ person }: { person: Props['person'] }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline">Sign out everywhere…</Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogTitle>Sign {person.name} out everywhere?</DialogTitle>
+                <DialogDescription>
+                    Every browser they’re signed in on is signed out, and of
+                    each app it signed them in to. No browser stays remembered
+                    or trusted, and an email change they started is cancelled.
+                </DialogDescription>
+                <Form
+                    {...PeopleController.endSessions.form(person.id)}
+                    options={{ preserveScroll: true }}
+                    onSuccess={() => setOpen(false)}
+                >
+                    {({ processing }) => (
+                        <DialogFooter className="gap-2">
+                            <DialogClose asChild>
+                                <Button variant="outline" type="button">
+                                    Cancel
+                                </Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={processing}>
+                                Sign out everywhere
+                            </Button>
+                        </DialogFooter>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
     );
 }

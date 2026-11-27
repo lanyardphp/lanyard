@@ -17,8 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import UntilField, { untilEndOfDay } from '@/components/until-field';
-import { Panel } from '@/pages/admin/apps';
-import { dateTime } from '@/pages/admin/apps/show';
+import { CheckboxField, Panel, dateTime } from '@/components/console';
 import { groups } from '@/routes/admin';
 import { show as app } from '@/routes/admin/apps';
 import { show as person } from '@/routes/admin/people';
@@ -45,6 +44,10 @@ type Props = {
     apps: { app: string; appId: string; until: string | null }[];
     canManage: boolean;
     canManageMembers: boolean;
+    /** An access admin over the group, or over every group. */
+    canChangeMinimum: boolean;
+    /** The levels the provider declares, weakest first. */
+    levels: string[];
 };
 
 type Member = Props['members'][number];
@@ -63,12 +66,19 @@ function Until({ until }: { until: string | null }) {
 /**
  * One group in the console: its members with when each membership ends,
  * the apps it's assigned to and its minimum level. An access admin over
- * the group adds and removes members here; one over everything, or an
- * owner, renames or deletes it.
+ * the group adds and removes members and sets its minimum level here; one
+ * over everything, or an owner, renames or deletes it.
  */
 export default function Show() {
-    const { group, members, apps, canManage, canManageMembers } =
-        usePage<Props>().props;
+    const {
+        group,
+        members,
+        apps,
+        canManage,
+        canManageMembers,
+        canChangeMinimum,
+        levels,
+    } = usePage<Props>().props;
 
     return (
         <>
@@ -124,6 +134,9 @@ export default function Show() {
                             ? `Its members sign in to every app at ${group.minAcr} or above.`
                             : 'None of its own: its members sign in at the level each app asks for.'}
                     </p>
+                    {canChangeMinimum && (
+                        <MinimumLevel group={group} levels={levels} />
+                    )}
                 </Panel>
                 {canManage && <Rename group={group} />}
             </div>
@@ -192,6 +205,59 @@ export default function Show() {
                 />
             )}
         </>
+    );
+}
+
+/** The level its members sign in to every app at; "Apply now" signs them out of each, so they meet it at once. */
+function MinimumLevel({ group, levels }: { group: Group; levels: string[] }) {
+    return (
+        <Form
+            {...GroupsController.setMinimum.form(group.id)}
+            options={{ preserveScroll: true }}
+            aria-label={`Minimum level for ${group.displayName}`}
+            className="flex flex-col gap-4"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <div className="grid gap-2">
+                        <Label htmlFor="min_acr">Minimum level</Label>
+                        <select
+                            id="min_acr"
+                            name="min_acr"
+                            defaultValue={group.minAcr ?? ''}
+                            aria-invalid={errors.min_acr ? true : undefined}
+                            aria-describedby={
+                                errors.min_acr ? 'min_acr-error' : undefined
+                            }
+                            className="h-9 rounded-md border border-input bg-field px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-foreground aria-invalid:ring-1 aria-invalid:ring-foreground"
+                        >
+                            <option value="">None of its own</option>
+                            {levels.map((level) => (
+                                <option key={level} value={level}>
+                                    {level}
+                                </option>
+                            ))}
+                        </select>
+                        <InputError
+                            id="min_acr-error"
+                            message={errors.min_acr}
+                        />
+                    </div>
+                    <CheckboxField name="apply_now" label="Apply now">
+                        Signs its members out of every app they’re signed in to,
+                        so each signs in again at this level. Otherwise it
+                        applies at their next sign-in.
+                    </CheckboxField>
+                    <Button
+                        type="submit"
+                        disabled={processing}
+                        className="self-start"
+                    >
+                        Save
+                    </Button>
+                </>
+            )}
+        </Form>
     );
 }
 
