@@ -12,15 +12,22 @@ const options: { value: Appearance; icon: LucideIcon; label: string }[] = [
 
 /**
  * Light, dark or the system's setting, as a pill of three icon buttons;
- * the pressed one fills ink.
+ * the pressed one fills ink. The headers carry one named "Theme"; a page
+ * that repeats it gives its own a name of its own.
  */
-export default function ThemeSwitch({ className }: { className?: string }) {
+export default function ThemeSwitch({
+    label = 'Theme',
+    className,
+}: {
+    label?: string;
+    className?: string;
+}) {
     const { appearance, updateAppearance } = useAppearance();
 
     return (
         <div
             role="group"
-            aria-label="Theme"
+            aria-label={label}
             className={cn(
                 'inline-flex rounded-full border border-line bg-paper p-0.5',
                 className,

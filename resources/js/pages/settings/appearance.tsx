@@ -7,7 +7,6 @@ import {
     InsetCardHeader,
     InsetCardTitle,
 } from '@/components/ui/inset-card';
-import { edit as editAppearance } from '@/routes/appearance';
 
 export default function Appearance() {
     return (
@@ -28,18 +27,9 @@ export default function Appearance() {
                     </div>
                 </InsetCardHeader>
                 <InsetCardBody className="p-4">
-                    <ThemeSwitch />
+                    <ThemeSwitch label="Appearance" />
                 </InsetCardBody>
             </InsetCard>
         </>
     );
 }
-
-Appearance.layout = {
-    breadcrumbs: [
-        {
-            title: 'Appearance settings',
-            href: editAppearance(),
-        },
-    ],
-};

@@ -1,14 +1,12 @@
-import type { InertiaLinkProps } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
-
-export type BreadcrumbItem = {
+/** One link in the admin nav, with an optional count beside it. */
+export type AdminNavItem = {
     title: string;
-    href: NonNullable<InertiaLinkProps['href']>;
+    href: string;
+    count?: number | string;
 };
 
-export type NavItem = {
+/** A titled group of admin nav links (Directory, Apps, Access, …). */
+export type AdminNavGroup = {
     title: string;
-    href: NonNullable<InertiaLinkProps['href']>;
-    icon?: LucideIcon | null;
-    isActive?: boolean;
+    items: AdminNavItem[];
 };

@@ -39,7 +39,10 @@ test('a wrong current password stays on the security page', async ({
     const user = createUser({ twoFactor: true });
     await signInAndOpenSettings(page, user);
 
-    await page.getByRole('link', { name: 'Security' }).click();
+    await page
+        .getByRole('navigation', { name: 'Settings' })
+        .getByRole('link', { name: 'Security' })
+        .click();
     await expect(page).toHaveURL(/\/settings\/security/);
 
     // The form opens from the password's row among the sign-in methods.
@@ -185,7 +188,10 @@ test('the security page names the session’s assurance in a neutral tag', async
 }) => {
     const user = createUser({ twoFactor: true });
     await signInAndOpenSettings(page, user);
-    await page.getByRole('link', { name: 'Security' }).click();
+    await page
+        .getByRole('navigation', { name: 'Settings' })
+        .getByRole('link', { name: 'Security' })
+        .click();
     await expect(page).toHaveURL(/\/settings\/security/);
 
     // Two factors is an "on" tag: link-blue words on the wash, no border.

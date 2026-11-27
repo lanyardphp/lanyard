@@ -12,7 +12,6 @@ import SignedIn from '@/components/keyring/signed-in';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
-import { edit } from '@/routes/security';
 
 type Props = {
     authenticators: AuthenticatorRow[];
@@ -139,12 +138,3 @@ export default function Security({
         </>
     );
 }
-
-Security.layout = {
-    breadcrumbs: [
-        {
-            title: 'Security settings',
-            href: edit(),
-        },
-    ],
-};

@@ -1,16 +1,11 @@
-import { AppContent } from '@/components/app-content';
+import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/app-header';
-import { AppShell } from '@/components/app-shell';
-import type { AppLayoutProps } from '@/types';
 
-export default function AppHeaderLayout({
-    children,
-    breadcrumbs,
-}: AppLayoutProps) {
+export default function AppHeaderLayout({ children }: { children: ReactNode }) {
     return (
-        <AppShell variant="header">
-            <AppHeader breadcrumbs={breadcrumbs} />
-            <AppContent variant="header">{children}</AppContent>
-        </AppShell>
+        <div className="flex min-h-svh w-full flex-col">
+            <AppHeader />
+            <main className="flex flex-1 flex-col">{children}</main>
+        </div>
     );
 }

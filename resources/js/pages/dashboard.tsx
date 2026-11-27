@@ -7,7 +7,6 @@ import StatusMessage from '@/components/status-message';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
-import { dashboard } from '@/routes';
 import { accessRequests } from '@/routes/lanyard';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -463,12 +462,3 @@ export default function Dashboard() {
         </>
     );
 }
-
-Dashboard.layout = {
-    breadcrumbs: [
-        {
-            title: 'Dashboard',
-            href: dashboard(),
-        },
-    ],
-};

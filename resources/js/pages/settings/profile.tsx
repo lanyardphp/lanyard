@@ -13,7 +13,6 @@ import {
     InsetCardTitle,
 } from '@/components/ui/inset-card';
 import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { Auth } from '@/types';
 
@@ -205,12 +204,3 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
         </>
     );
 }
-
-Profile.layout = {
-    breadcrumbs: [
-        {
-            title: 'Profile settings',
-            href: edit(),
-        },
-    ],
-};

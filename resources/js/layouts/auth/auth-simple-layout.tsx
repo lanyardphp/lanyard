@@ -1,47 +1,53 @@
-import { Link, usePage } from '@inertiajs/react';
-import AppLogoIcon from '@/components/app-logo-icon';
-import { home } from '@/routes';
+import RidgeField from '@/components/ridge-field';
+import TenantMark from '@/components/tenant-mark';
+import ThemeSwitch from '@/components/theme-switch';
 import type { AuthLayoutProps } from '@/types';
 
 /**
- * entity/ui's sign-in screen: a soft blue backdrop, the logo and name above
- * a raised card. Pages that draw their own heading (the challenge) leave
- * the title out.
+ * The sign-in pages: whose sign-in this is and the theme switch above a
+ * paper card, the host and "Runs on Lanyard" below it. The sign-in page
+ * itself stands on the ridge field. Pages that draw their own heading (the
+ * challenge) leave the title out.
  */
 export default function AuthSimpleLayout({
     children,
     title,
     description,
+    ridge = false,
 }: AuthLayoutProps) {
-    const { name } = usePage().props;
-
     return (
-        <div className="flex min-h-svh flex-col items-center justify-center bg-auth-backdrop px-4 py-10 sm:px-6">
-            <div className="flex w-full max-w-[400px] flex-col gap-6">
-                <Link
-                    href={home()}
-                    className="flex items-center gap-2.5 self-center rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-                >
-                    <AppLogoIcon className="size-8 text-foreground" />
-                    {name}
-                </Link>
+        <div className="relative flex min-h-svh flex-col overflow-hidden">
+            {ridge && <RidgeField />}
 
-                <main className="rounded-2xl bg-card p-6 text-card-foreground shadow-dialog sm:p-8">
+            <header className="relative flex items-center justify-between gap-3 px-4 py-5 sm:px-6">
+                <TenantMark />
+                <ThemeSwitch />
+            </header>
+
+            <main className="relative grid flex-1 place-items-center px-4 pt-6 pb-10">
+                <div className="w-full max-w-[400px] rounded-card border border-line bg-paper px-6 pt-8 pb-7 text-card-foreground shadow-float sm:px-7">
                     {title && (
-                        <div className="mb-6 space-y-1.5 text-center">
-                            <h1 className="text-xl font-medium tracking-tight">
+                        <div className="mb-6 space-y-2 text-center">
+                            <h1 className="text-[28px] leading-tight font-medium">
                                 {title}
                             </h1>
                             {description && (
-                                <p className="text-sm text-balance text-muted-foreground">
+                                <p className="text-[15px] text-balance text-muted-foreground">
                                     {description}
                                 </p>
                             )}
                         </div>
                     )}
                     {children}
-                </main>
-            </div>
+                </div>
+            </main>
+
+            <footer className="relative flex flex-wrap justify-center gap-x-5 gap-y-2 px-6 pt-4 pb-6 text-[13px] text-muted-foreground">
+                <span className="font-mono text-xs">
+                    {typeof window === 'undefined' ? '' : window.location.host}
+                </span>
+                <span>Runs on Lanyard</span>
+            </footer>
         </div>
     );
 }

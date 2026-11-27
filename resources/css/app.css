@@ -254,8 +254,6 @@
     --elevation-danger:
         inset 0 1px 0 0 rgb(255 255 255 / 0.18), 0 0 0 1px oklch(55% 0.19 31.5),
         0 1px 2px 0 oklch(34% 0.09 31.6 / 0.3);
-
-    --auth-glow: var(--color-accent-300);
 }
 
 .dark {
@@ -303,18 +301,6 @@
     --elevation-danger:
         inset 0 1px 0 0 rgb(255 255 255 / 0.16), 0 0 0 0.5px oklch(63% 0.19 29),
         0 1px 2px 0 rgb(0 0 0 / 0.5);
-
-    --auth-glow: var(--color-accent-800);
-}
-
-/* The sign-in pages' backdrop: blue at the top, fading to the page. */
-@utility bg-auth-backdrop {
-    background-color: var(--background);
-    background-image: radial-gradient(
-        125% 125% at 50% 90%,
-        var(--background) 40%,
-        var(--auth-glow) 100%
-    );
 }
 
 @layer base {
