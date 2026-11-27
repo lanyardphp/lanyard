@@ -114,7 +114,8 @@ return [
 
     // The audit log (Lanyard\Audit\AuditLog): governance changes, app sign
     // ins and what Lanyard sent and received, with who did each, by ID. How
-    // many days a row is kept; lanyard:prune deletes older ones.
+    // many days a row is kept; lanyard:prune deletes older ones. Null or 0
+    // keeps every row.
     'audit' => [
         'keep_for' => 365,
     ],

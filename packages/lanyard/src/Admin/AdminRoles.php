@@ -108,6 +108,28 @@ final readonly class AdminRoles
     }
 
     /**
+     * Revoke every role the person is eligible for (Subjects::forget()), each
+     * with its row, as revoke() does.
+     *
+     * @param  string|null  $actorId  who removed them: a person's ID, or null for an operator or the host's code
+     */
+    public function revokeAllOf(string $userId, ?string $actorId): void
+    {
+        $this->revokeEach($this->table()->where('user_id', $userId), $actorId);
+    }
+
+    /**
+     * Revoke everyone's role over the scope (Groups::delete()), each with its
+     * row, as revoke() does.
+     *
+     * @param  string|null  $actorId  who removed it: a person's ID, or null for an operator or the host's code
+     */
+    public function revokeAllOver(RoleScope $scope, ?string $actorId): void
+    {
+        $this->revokeEach($this->table()->where(['scope_type' => $scope->type, 'scope_id' => $scope->id]), $actorId);
+    }
+
+    /**
      * The person takes a role they're eligible for, for $minutes (at most
      * lanyard.admin.max_activation), with a reason. One active already gets
      * the new end and reason. The console asks for a fresh verification first.
@@ -267,6 +289,13 @@ final readonly class AdminRoles
 
             return $ended;
         });
+    }
+
+    private function revokeEach(Builder $rows, ?string $actorId): void
+    {
+        foreach ($rows->orderBy('id')->get() as $row) {
+            $this->revoke((string) $row->user_id, Role::from((string) $row->role), RoleScope::stored((string) $row->scope_type, (string) $row->scope_id), $actorId);
+        }
     }
 
     /** The row as it is now: an activation whose time is up ended first. */
