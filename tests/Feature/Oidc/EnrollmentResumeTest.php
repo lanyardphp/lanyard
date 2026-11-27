@@ -187,8 +187,13 @@ class EnrollmentResumeTest extends OidcTestCase
         return $this->actingAs(User::factory()->create())->withAssurance(Assurance::AAL1);
     }
 
+    /**
+     * The starter takes a code only in its own 30 seconds, so the clock
+     * stands still: a code made at the end of a step would fail in the next.
+     */
     private function addAuthenticatorApp(): TestResponse
     {
+        $this->freezeSecond();
         $secret = $this->postJson(route('keyring.authenticators.store', 'totp'))->assertOk()->json('enrollment.secret');
 
         return $this->postJson(route('keyring.authenticators.confirm', 'totp'), ['code' => $this->totpCode($secret)]);
