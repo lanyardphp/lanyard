@@ -14,6 +14,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
 use Keyring\Facades\Keyring;
@@ -60,6 +61,10 @@ class KeyringServiceProvider extends ServiceProvider
         // Two factors once someone has set one up, and a passkey or security
         // key whenever they have one.
         Keyring::require(Requirement::aal2()->ifEnrolled()->noDowngrade());
+
+        // Someone offboarded in the console can't sign in, and a session they
+        // still have ends at its next request.
+        Keyring::allowSignInWhen(fn (Model $user) => $user->getAttribute('disabled_at') === null);
 
         // Everyone needs a second factor: until they've set one up, every page
         // sends them to the "enrollment_url" in config/keyring.php.

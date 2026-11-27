@@ -28,6 +28,9 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::delete('people/{person}/sessions/{session}', [PeopleController::class, 'endSession'])->name('sessions.destroy');
             Route::delete('people/{person}/sessions', [PeopleController::class, 'endSessions'])->name('sessions.destroy-all');
             Route::post('people/{person}/unlock', [LockoutsController::class, 'unlock'])->name('people.unlock');
+            // Offboarding and letting someone sign in again want a verification from the last 5 minutes.
+            Route::post('people/{person}/offboard', [PeopleController::class, 'offboard'])->middleware('keyring.fresh:5m')->name('people.offboard');
+            Route::post('people/{person}/enable', [PeopleController::class, 'enable'])->middleware('keyring.fresh:5m')->name('people.enable');
             Route::get('lockouts', [LockoutsController::class, 'index'])->name('lockouts');
             Route::get('minimum-levels', [MinimumLevelsController::class, 'index'])->name('minimums');
             Route::get('groups', [GroupsController::class, 'index'])->name('groups');

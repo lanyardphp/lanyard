@@ -2,6 +2,7 @@ import type { Session } from '@entity/keyring/react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import PeopleController from '@/actions/App/Http/Controllers/Admin/PeopleController';
+import InputError from '@/components/input-error';
 import Activity, { type ActivityRow } from '@/components/keyring/activity';
 import { ago } from '@/components/keyring/sign-in-methods';
 import Table from '@/components/table';
@@ -16,6 +17,8 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { factorName, fullDate } from '@/keyring/format';
 import { Panel, dateTime, when } from '@/components/console';
 import { people } from '@/routes/admin';
@@ -28,6 +31,8 @@ type Props = {
         email: string;
         verified: boolean;
         joinedAt: string | null;
+        /** When they were offboarded; they can't sign in while it's set. */
+        disabledAt: string | null;
     };
     groups: { name: string; until: string | null }[];
     /** The apps they're assigned to themselves, not through a group. */
@@ -49,6 +54,8 @@ type Props = {
     log: ActivityRow[];
     /** Never one's own, and only an owner an admin's. */
     canEndSessions: boolean;
+    /** Offboarding, and letting them sign in again: an access admin over everything, or an owner. */
+    canOffboard: boolean;
 };
 
 function Until({ until }: { until: string | null }) {
@@ -86,6 +93,7 @@ export default function Person() {
         factors,
         log,
         canEndSessions,
+        canOffboard,
     } = usePage<Props>().props;
 
     return (
@@ -111,6 +119,11 @@ export default function Person() {
                     <Badge variant="outline">
                         {person.verified ? 'Address verified' : 'Not verified'}
                     </Badge>
+                    {person.disabledAt && (
+                        <Badge variant="outline">
+                            Can’t sign in since {dateTime(person.disabledAt)}
+                        </Badge>
+                    )}
                     {person.joinedAt && (
                         <span>
                             Joined{' '}
@@ -328,7 +341,155 @@ export default function Person() {
             </div>
 
             <Activity activity={log} person={person.name} />
+
+            {canOffboard &&
+                (person.disabledAt ? (
+                    <Enable person={person} />
+                ) : (
+                    <Offboard person={person} />
+                ))}
         </>
+    );
+}
+
+/** They can't sign in, and lose every session, token, group, app, consent, admin role and waiting request. */
+function Offboard({ person }: { person: Props['person'] }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <section
+            aria-label={`Offboard ${person.name}`}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line px-5 py-4"
+        >
+            <div className="flex max-w-[52ch] flex-col gap-1">
+                <h2 className="text-[17px]">Offboard {person.name}</h2>
+                <p className="text-[13.5px] text-muted-foreground">
+                    For someone who has left: they can’t sign in, and lose
+                    everything they were given here.
+                </p>
+            </div>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogTrigger asChild>
+                    <Button variant="outline">Offboard…</Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogTitle>Offboard {person.name}?</DialogTitle>
+                    <DialogDescription>
+                        They can’t sign in from now on, and are signed out
+                        everywhere, of every app too. They leave every group,
+                        lose every app given to them, what they allowed apps and
+                        any admin role, and their waiting requests are declined.
+                        Letting them sign in again gives none of it back.
+                    </DialogDescription>
+                    <Form
+                        {...PeopleController.offboard.form(person.id)}
+                        options={{ preserveScroll: true }}
+                        onSuccess={() => setOpen(false)}
+                        className="flex flex-col gap-4"
+                    >
+                        {({ processing, errors }) => (
+                            <>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="offboard-reason">
+                                        Reason
+                                    </Label>
+                                    <Input
+                                        id="offboard-reason"
+                                        name="reason"
+                                        required
+                                        maxLength={500}
+                                        autoComplete="off"
+                                        aria-invalid={
+                                            errors.reason ? true : undefined
+                                        }
+                                        aria-describedby={
+                                            errors.reason
+                                                ? 'offboard-reason-hint offboard-reason-error'
+                                                : 'offboard-reason-hint'
+                                        }
+                                    />
+                                    <p
+                                        id="offboard-reason-hint"
+                                        className="text-[13px] text-muted-foreground"
+                                    >
+                                        Kept in the audit log.
+                                    </p>
+                                    <InputError
+                                        id="offboard-reason-error"
+                                        message={errors.reason}
+                                    />
+                                </div>
+                                <DialogFooter className="gap-2">
+                                    <DialogClose asChild>
+                                        <Button variant="outline" type="button">
+                                            Cancel
+                                        </Button>
+                                    </DialogClose>
+                                    <Button
+                                        variant="outline"
+                                        type="submit"
+                                        disabled={processing}
+                                    >
+                                        Offboard {person.name}
+                                    </Button>
+                                </DialogFooter>
+                            </>
+                        )}
+                    </Form>
+                </DialogContent>
+            </Dialog>
+        </section>
+    );
+}
+
+/** They may sign in again, with nothing offboarding took given back. */
+function Enable({ person }: { person: Props['person'] }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <section
+            aria-label={`Let ${person.name} sign in again`}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line px-5 py-4"
+        >
+            <div className="flex max-w-[52ch] flex-col gap-1">
+                <h2 className="text-[17px]">{person.name} can’t sign in</h2>
+                <p className="text-[13.5px] text-muted-foreground">
+                    They were offboarded. Letting them sign in again gives back
+                    no group, app or role.
+                </p>
+            </div>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogTrigger asChild>
+                    <Button variant="outline">Let them sign in again…</Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogTitle>Let {person.name} sign in again?</DialogTitle>
+                    <DialogDescription>
+                        They can sign in with the sign-in methods they had, and
+                        use only what’s open to everyone until someone gives
+                        them more.
+                    </DialogDescription>
+                    <Form
+                        {...PeopleController.enable.form(person.id)}
+                        options={{ preserveScroll: true }}
+                        onSuccess={() => setOpen(false)}
+                    >
+                        {({ processing }) => (
+                            <DialogFooter className="gap-2">
+                                <DialogClose asChild>
+                                    <Button variant="outline" type="button">
+                                        Cancel
+                                    </Button>
+                                </DialogClose>
+                                <Button type="submit" disabled={processing}>
+                                    Let them sign in
+                                </Button>
+                            </DialogFooter>
+                        )}
+                    </Form>
+                </DialogContent>
+            </Dialog>
+        </section>
     );
 }
 

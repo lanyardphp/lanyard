@@ -59,7 +59,7 @@ final class ActivityController extends Controller
         AccessChanged::REQUESTED, AccessChanged::REQUEST_APPROVED, AccessChanged::REQUEST_DENIED,
         AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET,
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
-        PersonChanged::INVITED, PersonChanged::UNLOCKED,
+        PersonChanged::INVITED, PersonChanged::UNLOCKED, PersonChanged::OFFBOARDED, PersonChanged::ENABLED,
     ];
 
     private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED, PersonChanged::SESSIONS_ENDED];

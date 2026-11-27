@@ -123,7 +123,7 @@ class PeopleTest extends OidcTestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/people/show')
-                ->where('person', ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'verified' => true, 'joinedAt' => '2026-11-27T10:00:00+00:00'])
+                ->where('person', ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'verified' => true, 'joinedAt' => '2026-11-27T10:00:00+00:00', 'disabledAt' => null])
                 ->where('groups', [['name' => 'Staff', 'until' => '2026-12-31T23:59:59+00:00']])
                 ->where('assignments', [['app' => 'Payroll', 'appId' => $payroll->id, 'until' => null]])
                 ->where('grants', [['app' => 'Payroll', 'appId' => $payroll->id, 'firstSignedInAt' => '2026-11-20T09:00:00+00:00', 'lastSignedInAt' => '2026-11-27T09:30:00+00:00']]))

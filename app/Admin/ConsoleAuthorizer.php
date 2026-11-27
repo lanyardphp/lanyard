@@ -62,6 +62,8 @@ final readonly class ConsoleAuthorizer
             'admin.sessions.destroy' => Ability::EndSessions,
             'admin.sessions.destroy-all' => Ability::EndSessions,
             'admin.people.unlock' => Ability::UnlockAccounts,
+            'admin.people.offboard' => Ability::OffboardPeople,
+            'admin.people.enable' => Ability::OffboardPeople,
         ];
     }
 

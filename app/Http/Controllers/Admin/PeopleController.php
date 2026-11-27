@@ -24,10 +24,12 @@ use Lanyard\Access\Live;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\Ability;
+use Lanyard\Admin\AdminRoles;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Directory\Invitations;
 use Lanyard\Events\PersonChanged;
 use Lanyard\Lanyard;
+use Lanyard\People\Offboarding;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -37,9 +39,10 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  * themselves, the apps they've signed in to, where they're signed in, their
  * sign-in methods and Keyring's log. Every active role reads it, about
  * anyone. An access admin ends one of their sessions, or every one (one
- * over a group, its members'). "Invite person" makes an invitation link as
- * the invite command does, shown once; the audit log records the
- * invitation, not the address.
+ * over a group, its members'), and one over everything offboards them with
+ * a reason, or lets someone offboarded sign in again. "Invite person" makes
+ * an invitation link as the invite command does, shown once; the audit log
+ * records the invitation, not the address.
  *
  * @internal
  */
@@ -94,6 +97,7 @@ final class PeopleController extends Controller
                 'email' => $user->email,
                 'verified' => $user->email_verified_at !== null,
                 'joinedAt' => $user->created_at?->toIso8601String(),
+                'disabledAt' => $user->disabled_at?->toIso8601String(),
             ],
             'groups' => array_values(GroupMember::query()->with('group')->where('user_id', $id)->tap(new Live($now))->get()
                 ->map(fn (GroupMember $membership) => ['name' => $membership->group->display_name, 'until' => $membership->expires_at?->toIso8601String()])
@@ -126,6 +130,7 @@ final class PeopleController extends Controller
                 ])->all()),
             'log' => SecurityController::activity($user),
             'canEndSessions' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::EndSessions, $id),
+            'canOffboard' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::OffboardPeople, $id),
         ]);
     }
 
@@ -154,6 +159,40 @@ final class PeopleController extends Controller
 
         $events->dispatch(new PersonChanged(PersonChanged::SESSIONS_ENDED, (string) $user->id, (string) $request->user()->getAuthIdentifier(), ['sessions' => 'all']));
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} is signed out everywhere."]);
+
+        return to_route('admin.people.show', $user->id);
+    }
+
+    /**
+     * They can't sign in from now on (users.disabled_at, which Keyring asks),
+     * then Lanyard offboards them: signed out everywhere, and every token,
+     * group, app, consent, admin role and waiting request of theirs taken,
+     * each in the audit log by the admin, the reason on its own row. Asked
+     * again, it finishes what a failure left.
+     */
+    public function offboard(Request $request, string $person, Offboarding $offboarding): RedirectResponse
+    {
+        $user = self::person($person);
+        $given = $request->validate(['reason' => ['required', 'string', 'max:'.AdminRoles::REASON_MAX_LENGTH]])['reason'];
+        $reason = AdminRoles::reason(is_string($given) ? $given : '');
+
+        $user->forceFill(['disabled_at' => $user->disabled_at ?? Date::now()])->save();
+        $offboarding->offboard((string) $user->id, (string) $request->user()->getAuthIdentifier(), $reason);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} is offboarded and can’t sign in."]);
+
+        return to_route('admin.people.show', $user->id);
+    }
+
+    /** Someone offboarded may sign in again, with nothing offboarding took given back. */
+    public function enable(Request $request, string $person, Dispatcher $events): RedirectResponse
+    {
+        $user = self::person($person);
+        // One statement, so of two at once only one lets them back and writes the row.
+        $enabled = User::query()->whereKey($user->id)->whereNotNull('disabled_at')->update(['disabled_at' => null]) === 1;
+        abort_unless($enabled, 404);
+
+        $events->dispatch(new PersonChanged(PersonChanged::ENABLED, (string) $user->id, (string) $request->user()->getAuthIdentifier()));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$user->name} can sign in again."]);
 
         return to_route('admin.people.show', $user->id);
     }
