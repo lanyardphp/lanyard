@@ -10,6 +10,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
 - The audit log also records clients registered and their settings changed, security event streams set or removed, signing keys rotated or revoked and signal senders saved or removed, through the new `ProviderChanged` event; the API calls behind them take who made the change (`?string $actorId = null`).
 - `Clients::applySettings()` and `Groups::applySettings()` change several settings in one transaction, with "apply now"; `lanyard:client`, `lanyard:client-settings` and `lanyard:group` use them.
+- `Clients::retire()` retires a client for good: every code and token that works there revoked, its resources given up, a logout token for each live session there, its stream removed with what it was still owed, and its ID never registered again. `Clients::rotateSecret()` makes a confidential client a new secret, shown once, and `Clients::all()` lists clients by kind.
 - Admin roles held just in time: an owner, an app admin or an access admin, over everything or one group or app, made eligible with `lanyard:admin` (or `Lanyard\Admin\AdminRoles`), activated for at most four hours with a reason, ended at their time, and checked by `AdminRoles::allows()`. `lanyard:break-glass` makes an eligible owner one for an hour from the shell. Each change is in the audit log.
 
 ### `lanyard/keyring`

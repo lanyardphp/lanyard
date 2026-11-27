@@ -126,6 +126,21 @@ final readonly class Revocations
         $this->revoke(RefreshToken::query()->whereIn('resource', $resources));
     }
 
+    /**
+     * Every code and token that works at the client, chains whole: anyone's
+     * issued to it, its own, and those bound to one of its resources at
+     * whichever client (an agent's). It was retired (Clients::retire()),
+     * which holds its lock.
+     */
+    public function allAt(Client $client): void
+    {
+        $workingAt = $this->workingAt($client);
+
+        $this->codes(AuthCode::query()->where($workingAt));
+        $this->revoke(AccessToken::query()->where($workingAt));
+        $this->revoke(RefreshToken::query()->where($workingAt));
+    }
+
     /** The client's refresh tokens, once it may no longer refresh: none comes back to life if it may again. */
     public function refreshTokensAt(Client $client): void
     {
@@ -214,7 +229,7 @@ final readonly class Revocations
      * MySQL from using the client_id and resource indexes, so every token
      * would be read, while a removal holds the client locked (Removals).
      *
-     * @return Closure(Builder<AccessToken>|Builder<RefreshToken>): void for where(): issued to the client, or bound to one of its resources
+     * @return Closure(Builder<AccessToken>|Builder<AuthCode>|Builder<RefreshToken>): void for where(): issued to the client, or bound to one of its resources
      */
     private function workingAt(Client $client): Closure
     {

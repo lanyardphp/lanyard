@@ -389,6 +389,25 @@ final class MetadataDocumentsTest extends TestCase
         $this->assertTrue(Client::query()->sole()->revoked);
     }
 
+    public function test_a_document_client_retired_while_its_document_is_fetched_again_stays_retired(): void
+    {
+        $fetches = 0;
+        Http::fake([self::URL => function () use (&$fetches) {
+            if (++$fetches === 2) {
+                app(Clients::class)->retire(Client::query()->sole());
+            }
+
+            return Http::response(self::document());
+        }]);
+        $this->assertNotNull($this->find());
+
+        $this->travel(self::MAXIMUM + 1)->seconds();
+
+        $this->assertNull($this->find());
+        Http::assertSentCount(2);
+        $this->assertTrue(Client::query()->sole()->revoked);
+    }
+
     public function test_it_never_touches_a_client_it_didnt_store_and_registration_refuses_a_url_as_id(): void
     {
         Http::fake();

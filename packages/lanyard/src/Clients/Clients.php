@@ -2,11 +2,14 @@
 
 namespace Lanyard\Clients;
 
+use Carbon\CarbonInterval;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -19,6 +22,7 @@ use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\Client;
 use Lanyard\Models\Stream;
 use Lanyard\OAuth\Revocations;
+use Lanyard\SecurityEvents\SecurityEvents;
 use Lanyard\SecurityEvents\Streams;
 use Lanyard\Support\UtcDateTime;
 use Lanyard\Tables;
@@ -49,7 +53,20 @@ class Clients
         private readonly MetadataDocumentFetches $fetches,
         private readonly ClaimGroups $claimGroups,
         private readonly RaisedMinimums $minimums,
+        private readonly SecurityEvents $securityEvents,
     ) {}
+
+    /**
+     * Every client stored, by name, retired ones and those known by a
+     * metadata document included, or only those of one kind: for an admin
+     * to look through, never to sign anyone in (find()).
+     *
+     * @return Collection<int, Client>
+     */
+    public function all(?ClientKind $kind = null): Collection
+    {
+        return Client::query()->when($kind, fn ($clients, ClientKind $kind) => $kind->narrow($clients))->orderBy('name')->orderBy('id')->get();
+    }
 
     /**
      * The client with this ID, unless it's revoked: one an operator
@@ -136,7 +153,8 @@ class Clients
      * replaced when the registration lists them (Resources::set()), and a
      * new client has none otherwise, nor does one registered again as public. Its sector can't change once someone
      * has signed in to it: everyone the client knows would become someone
-     * else to it. What its own client credentials did under a registration
+     * else to it. A retired client's ID is refused: it never comes back
+     * (retire()). What its own client credentials did under a registration
      * that no longer holds goes in the same transaction
      * (narrowClientCredentials()): its client credentials tokens, and a
      * stream it made with one.
@@ -189,6 +207,10 @@ class Clients
      */
     private function store(ClientRegistration $registration, ?Client $locked, array $document = [], ?string $actorId = null): RegistrationOutcome
     {
+        if ($locked?->revoked) {
+            throw ValidationException::withMessages(['id' => "\"{$locked->name}\" was retired, and a retired client never comes back: register a new one, with a new ID (id)."]);
+        }
+
         $client = $locked ?? (new Client)->forceFill(['id' => $registration->id]);
         $registered = $client->exists;
         $before = clone $client;
@@ -202,7 +224,7 @@ class Clients
 
         $client->forceFill([
             'name' => $registration->name,
-            ...$this->secrets($client, $registration),
+            ...$this->secrets($client, $registration->secret, $registration->keepPreviousSecretFor),
             'redirect_uris' => $registration->redirectUris,
             'post_logout_redirect_uris' => $registration->postLogoutRedirectUris,
             'backchannel_logout_uri' => $registration->backchannelLogoutUri,
@@ -453,6 +475,9 @@ class Clients
         } catch (UniqueConstraintViolationException) {
             // Another request stored it first, from the same document.
             return Client::query()->whereKey($id)->where('metadata_document', true)->first();
+        } catch (ValidationException) {
+            // Retired while its document was fetched (store()).
+            return null;
         }
     }
 
@@ -651,6 +676,83 @@ class Clients
     }
 
     /**
+     * A new secret for a confidential client, made here and handed back
+     * once: only its hash is stored, and the rest of its registration stays
+     * as it is. The one it replaces keeps working for $keepPreviousFor, as
+     * a registration's does (up to lanyard.previous_secret_max_hours), or
+     * stops at once, in one transaction that locks the client first; a
+     * secret that stops takes the client credentials tokens and a stream
+     * the client made itself with it (narrowClientCredentials()).
+     *
+     * @param  string|null  $actorId  who asked for it: a person's ID, or null for an operator or the host's code
+     * @return string the new secret, which nobody can read again
+     *
+     * @throws ValidationException for a client without a secret, a retired one, or an overlap out of bounds
+     */
+    public function rotateSecret(Client $client, ?CarbonInterval $keepPreviousFor = null, ?string $actorId = null): string
+    {
+        $this->registrations->checkPreviousSecretWindow($keepPreviousFor);
+        $secret = Str::random(48);
+
+        $this->db->transaction(function () use ($client, $keepPreviousFor, $actorId, $secret) {
+            $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
+
+            if ($locked->revoked || ! $locked->confidential()) {
+                throw ValidationException::withMessages(['secret' => $locked->revoked
+                    ? "\"{$locked->name}\" is retired: it has no secret to make anew (secret)."
+                    : "\"{$locked->name}\" is a public client: it has no secret to make anew (secret)."]);
+            }
+
+            $before = clone $locked;
+            $now = $this->clock->now();
+            $locked->forceFill($this->secrets($locked, $secret, $keepPreviousFor))->save();
+            $this->narrowClientCredentials($locked, $before, array_diff($before->workingSecrets($now), $locked->workingSecrets($now)) !== [], $actorId);
+
+            $until = $locked->previous_secret_expires_at;
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_SECRET_ROTATED, $locked->id, $actorId, [
+                'previous_secret_until' => $until === null ? null : UtcDateTime::of($until)->format(DATE_ATOM),
+            ]));
+        });
+
+        return $secret;
+    }
+
+    /**
+     * Retire the client, for good: it is revoked, so it signs nobody in, is
+     * found nowhere and its ID is never registered again (a new client takes
+     * its place), and everything that worked there stops, in one transaction
+     * that locks it first: every code and token that works at it revoked
+     * (Revocations::allAt()), its resources given up, with what agents were
+     * allowed there (Resources::set()), so a new client may own them and
+     * revives nothing, a logout token owed for each live IdP session it is
+     * in (SecurityEvents::clientRetired()), and its stream removed with the
+     * SETs still owed on it (Streams::remove()). Its assignments, grants,
+     * the consents people gave it and audit rows stay. A client known by its
+     * metadata document is never fetched again.
+     *
+     * @param  string|null  $actorId  who retired it: a person's ID, or null for an operator or the host's code
+     *
+     * @throws ValidationException when it was retired already
+     */
+    public function retire(Client $client, ?string $actorId = null): void
+    {
+        $this->db->transaction(function () use ($client, $actorId) {
+            $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
+
+            if ($locked->revoked) {
+                throw ValidationException::withMessages(['client' => "\"{$locked->name}\" is already retired (client)."]);
+            }
+
+            $locked->forceFill(['revoked' => true, 'revoked_at' => UtcDateTime::now($this->clock)])->save();
+            $this->revocations->allAt($locked);
+            $this->resources->set($locked, [], $actorId);
+            $this->securityEvents->clientRetired($locked);
+            $this->streams->remove($locked, $actorId);
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_RETIRED, $locked->id, $actorId, ['name' => $locked->name]));
+        });
+    }
+
+    /**
      * Forget the secrets clients replaced once they stop working.
      *
      * @return int how many
@@ -663,26 +765,26 @@ class Clients
 
     /**
      * The client's secret, hashed. The one it replaces keeps working for as
-     * long as the registration asks, and no longer than that; registering
-     * the same secret again changes nothing. A public client has none, so
-     * any it had stop at once.
+     * long as the registration asks ($keepPreviousFor), and no longer than
+     * that; registering the same secret again changes nothing. A public
+     * client has none, so any it had stop at once.
      *
      * @return array<string, mixed>
      */
-    private function secrets(Client $client, ClientRegistration $registration): array
+    private function secrets(Client $client, #[SensitiveParameter] ?string $secret, ?CarbonInterval $keepPreviousFor): array
     {
-        if ($registration->secret === null) {
+        if ($secret === null) {
             return ['secret' => null, 'previous_secret' => null, 'previous_secret_expires_at' => null];
         }
 
-        if ($client->secret !== null && $this->hasher->check($registration->secret, $client->secret)) {
+        if ($client->secret !== null && $this->hasher->check($secret, $client->secret)) {
             return [];
         }
 
-        $overlap = $client->secret === null ? null : $registration->keepPreviousSecretFor;
+        $overlap = $client->secret === null ? null : $keepPreviousFor;
 
         return [
-            'secret' => $this->hasher->make($registration->secret),
+            'secret' => $this->hasher->make($secret),
             'previous_secret' => $overlap === null ? null : $client->secret,
             'previous_secret_expires_at' => $overlap === null ? null : UtcDateTime::of($this->clock->now()->add($overlap)),
         ];

@@ -30,7 +30,8 @@ use SensitiveParameter;
  * @property list<string> $scopes
  * @property string|null $sector
  * @property bool $require_pkce
- * @property bool $revoked
+ * @property bool $revoked retired (Clients::retire()), or revoked by hand before there was a way to retire one
+ * @property CarbonInterface|null $revoked_at when it was retired
  * @property ClientAccess $access everyone, or only those assigned to it (Lanyard\Access\Access answers who)
  * @property bool $requestable whether someone it doesn't admit may ask to use it (Lanyard\Access\AccessRequests)
  * @property string|null $min_acr the least level anyone signs in to it at, one the host declares (Clients::setMinimumAcr())
@@ -60,7 +61,8 @@ class Client extends Model
 
     /**
      * Those still clients: a revoked one is found nowhere, signs nobody in,
-     * is told nothing and can't be asked for.
+     * can't be asked for and is told nothing, but for the logout tokens it
+     * was owed when it was retired (SendLogoutToken).
      *
      * @param  Builder<self>  $query
      */
@@ -117,6 +119,7 @@ class Client extends Model
             'scopes' => 'array',
             'require_pkce' => 'boolean',
             'revoked' => 'boolean',
+            'revoked_at' => UtcDateTime::class,
             'access' => ClientAccess::class,
             'requestable' => 'boolean',
             'claim_map' => 'array',

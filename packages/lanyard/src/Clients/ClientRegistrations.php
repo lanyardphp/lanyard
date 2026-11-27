@@ -121,7 +121,7 @@ final readonly class ClientRegistrations
     {
         $public = $registration->public;
         $offered = $this->scopes->names();
-        $maxOverlapHours = (int) $this->config->get('lanyard.previous_secret_max_hours');
+        [$overlapRule, $overlapMessage] = $this->previousSecretWindowRule();
         $httpsRequired = $this->https->applies();
 
         $redirect = self::redirectUriRules($httpsRequired);
@@ -156,7 +156,7 @@ final readonly class ClientRegistrations
             'pkce_optional' => $public ? ['declined'] : [],
             'id' => ['filled', 'uuid'],
             'secret' => $public ? ['missing'] : ['required', 'string', 'min:40', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'keep_previous_secret_for' => $public ? ['missing'] : ['integer', 'min:1', 'max:'.Duration::fromHours($maxOverlapHours)->seconds],
+            'keep_previous_secret_for' => $public ? ['missing'] : $overlapRule,
             'min_acr' => [new DeclaredLevel($this->assurance)],
             'initiate_login_uri' => $this->initiateLoginUriRules($registration->redirectUris),
             'resources' => $public ? ['array', 'list', 'max:0'] : ['array', 'list'],
@@ -176,7 +176,7 @@ final readonly class ClientRegistrations
             // Introspection, which tells a resource's client who a token is
             // for, takes a confidential client (IntrospectionController).
             'resources.max' => 'A public client (public) can\'t own a resource (resources): only a confidential client can ask who a token is for.',
-            'keep_previous_secret_for' => "The previous secret can keep working for between a second and {$maxOverlapHours} hours (lanyard.previous_secret_max_hours).",
+            'keep_previous_secret_for' => $overlapMessage,
             'initiate_login_uri' => self::INITIATE_LOGIN_URI_RULE,
             'resources.*' => self::RESOURCE_RULE,
         ], [
@@ -186,6 +186,39 @@ final readonly class ClientRegistrations
         $this->mappedClaims->check($registration->claimMap ?? []);
 
         return $registration;
+    }
+
+    /**
+     * How long a replaced secret keeps working next to the new one
+     * (Clients::rotateSecret()), held to the rule a registration's
+     * keepPreviousSecretFor is; null for not at all.
+     *
+     * @throws ValidationException when it's under a second or past lanyard.previous_secret_max_hours
+     */
+    public function checkPreviousSecretWindow(?CarbonInterval $keepFor): void
+    {
+        if ($keepFor === null) {
+            return;
+        }
+
+        [$rule, $message] = $this->previousSecretWindowRule();
+
+        $this->validation->make(
+            ['keep_previous_secret_for' => (int) $keepFor->totalSeconds],
+            ['keep_previous_secret_for' => $rule],
+            ['keep_previous_secret_for' => $message],
+        )->validate();
+    }
+
+    /** @return array{list<string>, string} the rule for how long a replaced secret keeps working, in seconds, and why one is refused */
+    private function previousSecretWindowRule(): array
+    {
+        $maxHours = (int) $this->config->get('lanyard.previous_secret_max_hours');
+
+        return [
+            ['integer', 'min:1', 'max:'.Duration::fromHours($maxHours)->seconds],
+            "The previous secret can keep working for between a second and {$maxHours} hours (lanyard.previous_secret_max_hours).",
+        ];
     }
 
     /**

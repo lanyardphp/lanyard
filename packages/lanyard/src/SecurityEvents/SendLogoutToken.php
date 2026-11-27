@@ -89,7 +89,9 @@ class SendLogoutToken implements ShouldQueue
             return;
         }
 
-        $uri = Client::query()->notRevoked()->whereKey($delivery->client_id)->value('backchannel_logout_uri');
+        // A retired client too: retiring it owes it a logout token for each
+        // live session there (Clients::retire()), and owes it nothing after.
+        $uri = Client::query()->whereKey($delivery->client_id)->value('backchannel_logout_uri');
 
         if (! is_string($uri) || $uri === '') {
             $deliveries->done($delivery);
