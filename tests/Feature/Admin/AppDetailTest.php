@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
@@ -15,6 +16,7 @@ use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
 use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
+use Lanyard\Models\RefreshToken;
 use Lanyard\Models\Stream;
 use Lanyard\SecurityEvents\Streams;
 use Lanyard\Subjects\Subjects;
@@ -156,6 +158,40 @@ class AppDetailTest extends OidcTestCase
         $this->assertTrue($payroll->first_party);
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'client_minimum_set', 'client_id' => $payroll->id, 'actor_id' => (string) $admin->id]);
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'client_settings_changed', 'client_id' => $payroll->id, 'actor_id' => (string) $admin->id]);
+    }
+
+    public function test_saving_the_sign_in_form_changes_only_what_the_admin_changed_there(): void
+    {
+        $loaded = ['min_acr' => '', 'initiate_login_uri' => '', 'refresh_tokens' => '0', 'third_party' => '0'];
+        // After the form loaded, another admin turns refresh tokens on and someone gets one.
+        app(Clients::class)->applySettings($this->client, ['refresh_tokens' => true]);
+        $this->assertArrayHasKey('refresh_token', $this->signedIn()->exchange($this->codeFor())->assertOk()->json());
+        $this->flushSession();
+
+        $this->console()->patch(route('admin.apps.settings', $this->client->id), ['min_acr' => 'aal2', 'initiate_login_uri' => '', 'third_party' => '0', 'loaded' => $loaded])
+            ->assertRedirect(route('admin.apps.show', ['client' => $this->client->id, 'tab' => 'sign-in']));
+
+        $app = $this->client->fresh();
+        $this->assertSame('aal2', $app->min_acr);
+        $this->assertTrue($app->handlesGrant('refresh_token'));
+        $this->assertTrue(RefreshToken::query()->where('client_id', $app->id)->where('revoked', false)->exists());
+    }
+
+    public function test_a_retired_app_refuses_changes_to_who_may_use_it_and_its_settings(): void
+    {
+        app(Clients::class)->retire($this->payroll);
+        $audited = DB::table('lanyard_audit_events')->count();
+
+        $this->console()->patch(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '1'])
+            ->assertSessionHasErrors('client');
+        $this->console()->patch(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'refresh_tokens' => '1'])
+            ->assertSessionHasErrors('client');
+
+        $payroll = $this->payroll->fresh();
+        $this->assertSame(ClientAccess::Assigned, $payroll->access);
+        $this->assertNull($payroll->min_acr);
+        $this->assertFalse($payroll->handlesGrant('refresh_token'));
+        $this->assertDatabaseCount('lanyard_audit_events', $audited);
     }
 
     public function test_an_app_admin_over_the_app_is_refused_making_it_first_or_third_party(): void

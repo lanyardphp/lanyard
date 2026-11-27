@@ -7,9 +7,11 @@ import { agents, dashboard } from '@/routes';
 import { edit as editSecurity } from '@/routes/security';
 
 const items = [
-    { title: 'Your apps', href: dashboard() },
-    { title: 'Security', href: editSecurity() },
-    { title: 'Agents', href: agents() },
+    { title: 'Your apps', href: dashboard(), prefetch: true },
+    // Security asks for a recent sign-in: prefetching it on hover could start
+    // that step-up and replace the page the person was meant to return to.
+    { title: 'Security', href: editSecurity(), prefetch: false },
+    { title: 'Agents', href: agents(), prefetch: true },
 ];
 
 /**
@@ -29,11 +31,11 @@ export function AppHeader() {
                 aria-label="Account"
                 className="order-last flex w-full flex-wrap gap-x-6 md:order-none md:w-auto"
             >
-                {items.map(({ title, href }) => (
+                {items.map(({ title, href, prefetch }) => (
                     <Link
                         key={title}
                         href={href}
-                        prefetch
+                        prefetch={prefetch}
                         aria-current={isCurrentUrl(href) ? 'page' : undefined}
                         className="-mb-px inline-flex h-12 items-center border-b-2 border-transparent text-[15px] font-medium text-soft transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:border-signal aria-[current=page]:text-ink md:h-16"
                     >

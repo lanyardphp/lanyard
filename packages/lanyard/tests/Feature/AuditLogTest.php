@@ -290,6 +290,18 @@ final class AuditLogTest extends TestCase
         $this->assertSame([], $this->rows());
     }
 
+    public function test_a_keep_for_left_null_or_0_keeps_every_row(): void
+    {
+        app(AuditLog::class)->record('old', null);
+        $this->travel(3650)->days();
+
+        foreach ([null, 0] as $keepFor) {
+            config(['lanyard.audit.keep_for' => $keepFor]);
+            $this->assertSame(0, Artisan::call('lanyard:prune'));
+            $this->assertSame(['old'], array_column($this->rows(), 'action'));
+        }
+    }
+
     /** @return list<array<string, mixed>> each row as stored, its details decoded, oldest first */
     private function rows(): array
     {
