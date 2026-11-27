@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALICE, APP_A, IDP, artisan, signInOnIdp } from './sso';
+import { ALICE, APP_A, IDP, artisan, logOutOfIdp, signInOnIdp } from './sso';
 
 /**
  * The console's apps list and Agents. Beside bin/sso-demo's app A and app
@@ -61,6 +61,7 @@ test.afterAll(async () => {
     // grants goes back, for the specs after.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');
+    await logOutOfIdp(page, 'Two-Factor User');
     await page.close();
 });
 

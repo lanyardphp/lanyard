@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALICE, IDP, SECOND, artisan, signInOnIdp } from './sso';
+import { ALICE, IDP, SECOND, artisan, logOutOfIdp, signInOnIdp } from './sso';
 
 /**
  * The admin console's shell. Someone never made an admin gets a 403;
@@ -19,6 +19,7 @@ test('someone never made an admin gets a 403 from the console', async ({
     const response = await page.goto(`${IDP}/admin`);
 
     expect(response?.status()).toBe(403);
+    await logOutOfIdp(page, 'Second User');
 });
 
 test('an owner with no role active is sent to activate one', async ({
@@ -41,6 +42,7 @@ test('an owner with no role active is sent to activate one', async ({
     await expect(
         page.getByRole('navigation', { name: 'Admin' }).getByRole('link'),
     ).toHaveCount(0);
+    await logOutOfIdp(page, 'Two-Factor User');
 });
 
 test('a break-glass owner gets the console, with the role’s end and the banner', async ({
@@ -95,4 +97,5 @@ test('a break-glass owner gets the console, with the role’s end and the banner
         artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
         artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');
     }
+    await logOutOfIdp(page, 'Two-Factor User');
 });

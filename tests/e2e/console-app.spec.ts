@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { ALICE, IDP, artisan, signInOnIdp } from './sso';
+import { ALICE, IDP, artisan, logOutOfIdp, signInOnIdp } from './sso';
 
 /**
  * One app in the console, from registering it to retiring it: its secret
@@ -36,6 +36,7 @@ test.afterAll(async () => {
     // grants goes back, for the specs after.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');
+    await logOutOfIdp(page, ADMIN);
     await page.close();
 });
 
