@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectBothThemes } from './helpers';
 import {
     ALICE,
     APP_A,
@@ -44,6 +45,26 @@ test('someone without access to app B gets the IdP’s page, whose way back give
         'The identity provider said: access_denied',
     );
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+});
+
+/**
+ * The no-access page in both themes (expectBothThemes), with its form:
+ * app B takes requests (bin/sso-demo). Nothing is asked for.
+ */
+test('the no-access page follows the system’s theme or the appearance cookie, without a script', async ({
+    page,
+}) => {
+    await page.goto(APP_B);
+    await page.getByRole('link', { name: 'Sign in' }).click();
+    await signInOnIdp(page, SECOND);
+    await expect(
+        page.getByRole('heading', { name: 'You can’t use App B' }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Ask for access' }),
+    ).toBeVisible();
+
+    await expectBothThemes(page);
 });
 
 /** App B as bin/sso-demo registers it. */

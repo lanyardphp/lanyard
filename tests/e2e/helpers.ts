@@ -330,6 +330,62 @@ export async function expectSignInParts(page: Page): Promise<void> {
     }
 }
 
+/**
+ * One of the starter's copies of Lanyard's pages (consent, no access, sign
+ * out, error) in both themes, reloaded for each: the system's theme unless
+ * the appearance cookie says otherwise, with no script; app.css's ground and
+ * ink; the webfonts loaded from this origin, which the page's own policy
+ * allows (nothing refused); and the sign-in card's parts.
+ */
+export async function expectBothThemes(page: Page): Promise<void> {
+    const refused: string[] = [];
+    page.on('console', (message) => {
+        if (message.text().includes('Content Security Policy')) {
+            refused.push(message.text());
+        }
+    });
+    const url = new URL(page.url()).origin;
+    const light = { ground: 'rgb(245, 246, 248)', ink: 'rgb(17, 19, 24)' };
+    const dark = { ground: 'rgb(13, 15, 20)', ink: 'rgb(232, 234, 238)' };
+
+    for (const [system, cookie, theme] of [
+        ['light', null, light],
+        ['dark', null, dark],
+        ['light', 'dark', dark],
+        ['dark', 'light', light],
+    ] as const) {
+        const which = `${system} system, appearance cookie ${cookie}`;
+        await page.context().clearCookies({ name: 'appearance' });
+        if (cookie) {
+            await page
+                .context()
+                .addCookies([{ name: 'appearance', value: cookie, url }]);
+        }
+        await page.emulateMedia({ colorScheme: system });
+        await page.reload();
+
+        await expect(page.locator('body'), which).toHaveCSS(
+            'background-color',
+            theme.ground,
+        );
+        await expect(page.getByRole('heading', { level: 1 }), which).toHaveCSS(
+            'color',
+            theme.ink,
+        );
+        await expectSignInParts(page);
+        const loaded = await page.evaluate(async () => {
+            await document.fonts.ready;
+            return [...document.fonts]
+                .filter((font) => font.status === 'loaded')
+                .map((font) => font.family.replaceAll('"', ''));
+        });
+        expect(loaded, which).toEqual(
+            expect.arrayContaining(['Geist', 'Funnel Display']),
+        );
+    }
+    expect(refused).toEqual([]);
+}
+
 /** Forget the session, as if the browser was closed. Keeps the authenticator. */
 export async function signOut(page: Page): Promise<void> {
     await page.context().clearCookies();

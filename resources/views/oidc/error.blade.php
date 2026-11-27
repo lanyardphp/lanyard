@@ -5,5 +5,7 @@
 @section('content')
     <h1>That didn’t work</h1>
     <p>{{ $reason }}</p>
-    <p><a href="{{ url('/') }}">Go to {{ config('app.name') }}</a></p>
+    <div class="actions">
+        <a href="{{ url('/') }}">Go to {{ config('app.name') }}</a>
+    </div>
 @endsection
