@@ -11,6 +11,7 @@ use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
+use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\AdminRoles;
@@ -272,6 +273,26 @@ class AccessChangesTest extends OidcTestCase
         $this->console()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com'])->assertNotFound();
         $this->console()->delete(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertNotFound();
         $this->assertSame(1, DB::table('lanyard_client_assignments')->count());
+    }
+
+    public function test_an_owner_named_any_way_but_their_id_keeps_their_groups_and_apps(): void
+    {
+        app(Members::class)->add('staff', 'sam@example.com', null, null);
+        app(Assignments::class)->assignPerson($this->payroll, 'sam@example.com', null, null);
+        $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
+
+        foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+                ->delete("/admin/groups/{$this->staff->id}/members/{$person}")
+                ->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+                ->delete("/admin/apps/{$this->payroll->id}/people/{$person}")
+                ->assertNotFound();
+        }
+
+        $this->assertTrue(GroupMember::query()->where('user_id', (string) $this->owner->id)->exists());
+        $this->assertTrue(ClientAssignment::query()->where('user_id', (string) $this->owner->id)->whereNull('ended_at')->exists());
+        $this->assertDatabaseMissing(self::TABLE, ['action' => 'member_removed']);
     }
 
     private function console(): static

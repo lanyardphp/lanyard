@@ -187,6 +187,25 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->assertDatabaseMissing(self::TABLE, ['action' => 'sessions_ended']);
     }
 
+    public function test_an_owner_or_oneself_named_any_way_but_the_id_keeps_their_sessions_and_locks(): void
+    {
+        $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
+        $handle = app(Sessions::class)->handle($this->registerSession($this->owner, '203.0.113.9'));
+        $this->lock($this->owner, 'password', 'password');
+        $this->lock($admin, 'password', 'password');
+
+        foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->delete("/admin/people/{$person}/sessions/{$handle}")->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->delete("/admin/people/{$person}/sessions")->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->post("/admin/people/{$person}/unlock")->assertNotFound();
+        }
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)->post("/admin/people/0{$admin->id}/unlock")->assertNotFound();
+
+        $this->assertCount(1, app(Sessions::class)->active($this->owner));
+        $this->assertSame(2, FailureCount::query()->whereNotNull('locked_at')->count());
+        $this->assertDatabaseMissing(self::TABLE, ['action' => 'sessions_ended']);
+    }
+
     private function registerSession(User $user, string $ip): RegisteredSession
     {
         $request = Request::create('/', server: ['REMOTE_ADDR' => $ip]);

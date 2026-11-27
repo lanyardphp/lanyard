@@ -151,6 +151,18 @@ class OffboardingTest extends OidcTestCase
         $this->assertSame([], app(AdminRoles::class)->of((string) $appAdmin->id), 'An offboarded admin may take no role.');
     }
 
+    public function test_an_owner_named_any_way_but_their_id_is_not_offboarded(): void
+    {
+        $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
+
+        foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
+            $this->as($admin)->post("/admin/people/{$person}/offboard", ['reason' => 'Left the company'])->assertNotFound();
+        }
+
+        $this->assertNull($this->owner->refresh()->disabled_at);
+        $this->assertDatabaseMissing(self::TABLE, ['action' => 'person_offboarded']);
+    }
+
     private function registerSession(User $user): void
     {
         $request = Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.9']);
