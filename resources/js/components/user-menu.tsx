@@ -7,13 +7,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useInitials } from '@/hooks/use-initials';
-import { cn } from '@/lib/utils';
 
 /**
- * The signed-in person's menu (settings, log out) behind their initials;
- * the admin header shows their name beside them.
+ * The signed-in person's menu (settings, log out) behind their initials
+ * and name; on a phone the name is left to screen readers.
  */
-export default function UserMenu({ withName = false }: { withName?: boolean }) {
+export default function UserMenu() {
     const { auth } = usePage().props;
     const getInitials = useInitials();
 
@@ -23,26 +22,17 @@ export default function UserMenu({ withName = false }: { withName?: boolean }) {
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger
-                aria-label={withName ? undefined : auth.user.name}
-                className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-full text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                    withName &&
-                        'h-9.5 rounded-md border border-line bg-paper pr-2.5 pl-1 hover:bg-ground-2 max-sm:pr-1',
-                )}
-            >
+            <DropdownMenuTrigger className="flex h-9.5 cursor-pointer items-center gap-2.5 rounded-md border border-line bg-paper pr-2.5 pl-1 text-sm font-medium text-ink hover:bg-ground-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:pr-1">
                 <Avatar
                     aria-hidden="true"
-                    className="size-8 rounded-full border border-hairline"
+                    className="size-7 rounded-full border border-hairline"
                 >
                     <AvatarImage src={auth.user.avatar} alt="" />
                     <AvatarFallback className="bg-ground-2 text-xs font-semibold text-ink">
                         {getInitials(auth.user.name)}
                     </AvatarFallback>
                 </Avatar>
-                {withName && (
-                    <span className="max-sm:sr-only">{auth.user.name}</span>
-                )}
+                <span className="max-sm:sr-only">{auth.user.name}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-56" align="end">
                 <UserMenuContent user={auth.user} />

@@ -37,7 +37,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 </span>
                 <div className="flex-1" />
                 <ThemeSwitch />
-                <UserMenu withName />
+                <UserMenu />
             </header>
             <div className="flex flex-1 items-start">
                 <AdminNav />
