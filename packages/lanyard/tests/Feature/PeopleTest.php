@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Lanyard\Contracts\People;
+use Lanyard\Contracts\SignInGate;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\Fixtures\UserByUuid;
 use Lanyard\Tests\TestCase;
@@ -17,6 +18,11 @@ use Lanyard\Tests\TestCase;
 /** The host's people through its user provider: findMany() finds whom find() finds. */
 final class PeopleTest extends TestCase
 {
+    public function test_with_no_adapter_that_knows_who_is_turned_away_everyone_may_sign_in(): void
+    {
+        $this->assertTrue(app(SignInGate::class)->allowsSignIn(User::fixture('Ada')));
+    }
+
     public function test_people_are_found_by_the_auth_identifier_even_when_it_isnt_the_primary_key(): void
     {
         config(['auth.providers.users.model' => UserByUuid::class]);

@@ -16,6 +16,7 @@ use Keyring\Login\Detours as KeyringDetours;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
+use Lanyard\Contracts\SignInGate;
 use Lanyard\Events\SignalReceived;
 use Lanyard\Keyring\Listeners\EndIdpSessions;
 use Lanyard\Keyring\Listeners\RecordInSecurityLog;
@@ -28,13 +29,14 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
 /**
- * Keyring as Lanyard's host: its sessions, assurance and people behind
- * Lanyard's contracts, single logout from every way a Keyring session ends
- * (on any registry driver), the authorize request carried on to after
- * Keyring's detours and after a dead session, Lanyard's events in
- * Keyring's security log, each the person's and off their activity list,
- * a password change required on a reported credential compromise, and
- * Keyring's credential changes reported as CAEP credential-change.
+ * Keyring as Lanyard's host: its sessions, assurance, people and who it
+ * lets sign in behind Lanyard's contracts, single logout from every way a
+ * Keyring session ends (on any registry driver), the authorize request
+ * carried on to after Keyring's detours and after a dead session,
+ * Lanyard's events in Keyring's security log, each the person's and off
+ * their activity list, a password change required on a reported
+ * credential compromise, and Keyring's credential changes reported as CAEP
+ * credential-change.
  */
 final class KeyringServiceProvider extends PackageServiceProvider
 {
@@ -49,6 +51,7 @@ final class KeyringServiceProvider extends PackageServiceProvider
         $this->app->bindIf(HostSessions::class, KeyringSessions::class);
         $this->app->bindIf(Assurance::class, KeyringAssurance::class);
         $this->app->bindIf(People::class, KeyringPeople::class);
+        $this->app->bindIf(SignInGate::class, KeyringPeople::class);
 
         // An app that binds its own extends this one.
         $this->app->bindIf(KeyringDetours::class, Detours::class);

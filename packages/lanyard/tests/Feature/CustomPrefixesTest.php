@@ -18,7 +18,7 @@ final class CustomPrefixesTest extends TestCase
 {
     private const array TABLES = ['access_requests', 'access_tokens', 'auth_codes', 'client_assignments', 'client_claim_groups', 'clients', 'grants',
         'group_members', 'groups', 'received_signals', 'refresh_tokens', 'security_events', 'session_clients', 'sessions', 'signal_senders', 'signing_keys', 'subjects', 'event_deliveries', 'streams',
-        'client_resources', 'consents', 'audit_events'];
+        'client_resources', 'consents', 'audit_events', 'admin_roles'];
 
     public function test_the_endpoints_live_under_the_configured_prefix_with_lanyard_names_and_discovery_under_the_issuer(): void
     {

@@ -7,7 +7,8 @@
 # their fixed IDs with a fresh secret each, written into each app's env file,
 # each for a group of the demo's people, with a security event stream each
 # and app A's MCP server as a resource; the demo agent (its client ID
-# metadata document served by the relying party) and a demo signal sender.
+# metadata document served by the relying party), a demo signal sender, and
+# the TOTP person's eligibility for the console's owner role.
 # Demo only: seeding refuses to run outside local development (DatabaseSeeder::ENVIRONMENTS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -107,6 +108,10 @@ php artisan lanyard:signal-sender add https://demo-sender.example --no-interacti
     --jwks="$(cat tests/e2e/fixtures/signal-sender.jwks.json)" --email-subjects \
     --event=https://schemas.openid.net/secevent/caep/event-type/session-revoked \
     --event=https://schemas.openid.net/secevent/risc/event-type/credential-compromise
+
+# The TOTP person may take the owner role in the admin console: they
+# activate it there, with a reason, for up to 4 hours at a time.
+php artisan lanyard:admin grant 2fa@keyring.test owner --no-interaction
 
 (cd "$sp" && php artisan migrate:fresh --seed --force --no-interaction \
     && php artisan migrate:fresh --seed --force --no-interaction --env=b)

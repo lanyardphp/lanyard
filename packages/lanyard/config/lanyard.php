@@ -119,6 +119,12 @@ return [
         'keep_for' => 365,
     ],
 
+    // Admin roles (Lanyard\Admin\AdminRoles), held just in time: the
+    // longest an eligible person may activate one for, in minutes (4 hours).
+    'admin' => [
+        'max_activation' => 240,
+    ],
+
     // Security event tokens pushed by registered signal senders
     // (lanyard:signal-sender): how long, in seconds, one is accepted after
     // its iat (24 hours). Its jti is kept that long, so a replay does
