@@ -247,7 +247,7 @@ function Letter({
                                 className="fill-signal"
                             />
                             <path
-                                d="M4.2 7.2l1.9 1.9 3.7-3.9"
+                                d="M4.2 7l1.9 1.9 3.7-3.9"
                                 fill="none"
                                 strokeWidth="1.6"
                                 strokeLinecap="round"
