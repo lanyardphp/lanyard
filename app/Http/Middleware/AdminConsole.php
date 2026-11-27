@@ -33,6 +33,10 @@ final readonly class AdminConsole
         'Console' => [
             ['Overview', 'admin.home', Ability::ReadConsole],
         ],
+        'Apps' => [
+            ['Apps', 'admin.apps', Ability::ReadConsole],
+            ['Agents', 'admin.agents', Ability::ReadConsole],
+        ],
     ];
 
     public function __construct(

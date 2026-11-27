@@ -79,6 +79,12 @@ function AdminNav() {
     const { adminNav = [] } = usePage().props;
     const { isMobile, setOpenMobile } = useSidebar();
     const { isCurrentOrParentUrl } = useCurrentUrl();
+    // The deepest link the page is under: /admin/apps/new is under Apps,
+    // not Overview's /admin.
+    const current = adminNav
+        .flatMap((group) => group.items.map((item) => item.href))
+        .filter((href) => isCurrentOrParentUrl(href))
+        .sort((a, b) => b.length - a.length)[0];
 
     return (
         <Sidebar
@@ -97,7 +103,7 @@ function AdminNav() {
                                     <Link
                                         href={item.href}
                                         aria-current={
-                                            isCurrentOrParentUrl(item.href)
+                                            item.href === current
                                                 ? 'page'
                                                 : undefined
                                         }

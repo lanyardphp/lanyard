@@ -24,13 +24,16 @@ final readonly class ConsoleAuthorizer
      * name, held over the group or app the route names ({group}, {client})
      * and allowed on the person it names ({person}). A route that changes
      * something and isn't here is refused; one that only reads needs an
-     * active role, which reads the whole console.
+     * active role, which reads the whole console, unless it's here too (a
+     * form only some roles may send).
      *
      * @return array<string, Ability>
      */
     public static function routes(): array
     {
-        return [];
+        return [
+            'admin.apps.create' => Ability::RegisterApps,
+        ];
     }
 
     public function __construct(private AdminRoles $roles) {}

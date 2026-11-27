@@ -132,7 +132,10 @@ class ConsoleGuardTest extends TestCase
                 ->component('admin/home')
                 ->where('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
                 ->where('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
-                ->where('adminNav', [['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]]]));
+                ->where('adminNav', [
+                    ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
+                    ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
+                ]));
     }
 
     public function test_every_route_that_changes_something_is_in_the_ability_map(): void
