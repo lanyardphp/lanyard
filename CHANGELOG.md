@@ -13,6 +13,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - With `BREACHED_PASSWORD_CHECK=true`, the check at sign in asks the `UncompromisedVerifier` bound when someone signs in, so one bound in another provider's `boot()` is used too.
 - Its tests run on PHPUnit 13, and ParaTest is a dev dependency, so `php artisan test --parallel` runs them in parallel.
 - Lanyard's design: a cool ground with ink and paper, one blue for what's verified, current or focused; Geist, Funnel Display for headings and JetBrains Mono, served from the app's own origin; Lanyard's mark and favicon in place of the key. A test holds the colours to WCAG AA contrast in both themes.
+- Buttons are 38 px with a 44 px size for touch; fields, checkboxes and every control show keyboard focus as a blue outline; status tags come in two kinds, plain and "on". New components for the pages to come: a table that scrolls in its own labelled region, tabs and filter chips as links marked with `aria-current`, a dark "on the wire" strip, a textarea and a copy button. Settings uses the tabs, and its theme switch is a pill of three icon buttons. With reduced motion, one rule finishes every transition and animation at once.
 
 ## 0.1.0 (2026-11-24)
 

@@ -256,7 +256,7 @@ export default function Dashboard() {
                                                 className="group flex items-center justify-between gap-4 px-4 py-3 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                                             >
                                                 {app.name}
-                                                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
+                                                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                                             </a>
                                         </li>
                                     ))}
@@ -384,7 +384,7 @@ export default function Dashboard() {
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {tour(demoSettings).map((step) => {
                         const card = (
-                            <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99] motion-reduce:transition-none motion-reduce:group-active:scale-100">
+                            <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99]">
                                 <div className="flex min-h-9 items-center justify-between gap-2 px-3 pt-1.5 pb-0.5">
                                     <h3 className="text-sm font-medium">
                                         {step.title}
@@ -418,7 +418,7 @@ export default function Dashboard() {
                                             <>
                                                 {step.where}
                                                 {step.href && (
-                                                    <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                                                    <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                                                 )}
                                             </>
                                         )}

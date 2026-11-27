@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import AppearanceTabs from '@/components/appearance-tabs';
+import ThemeSwitch from '@/components/theme-switch';
 import {
     InsetCard,
     InsetCardBody,
@@ -28,7 +28,7 @@ export default function Appearance() {
                     </div>
                 </InsetCardHeader>
                 <InsetCardBody className="p-4">
-                    <AppearanceTabs />
+                    <ThemeSwitch />
                 </InsetCardBody>
             </InsetCard>
         </>

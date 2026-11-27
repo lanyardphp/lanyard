@@ -208,7 +208,7 @@ export default function Challenge(props: ChallengeProps) {
                                                     </span>
                                                 </span>
                                                 <ChevronRight
-                                                    className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                                                    className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5"
                                                     aria-hidden="true"
                                                 />
                                             </button>

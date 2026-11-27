@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -40,6 +41,30 @@ class TokenContrastTest extends TestCase
         $ratio = $this->contrast($this->token($theme, $foreground), $this->token($theme, $background));
 
         $this->assertGreaterThanOrEqual($minimum, $ratio, sprintf('--%s on --%s in %s is %.2f:1.', $foreground, $background, $theme, $ratio));
+    }
+
+    /** An "on" status tag: link-blue text on the wash, which the tag lays over paper (ui/badge.tsx). */
+    #[TestWith([':root'])]
+    #[TestWith(['.dark'])]
+    public function test_an_on_tag_keeps_its_text_readable(string $theme)
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2).'/resources/css/app.css');
+        preg_match('/^'.preg_quote($theme, '/').' \{$(.*?)^\}$/ms', $css, $block);
+        preg_match('/(?<![\w-])--wash:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\);/', $block[1] ?? '', $wash);
+
+        $this->assertCount(5, $wash, "{$theme} sets no rgba --wash.");
+
+        $alpha = (float) $wash[4];
+        $paper = array_map(hexdec(...), str_split(substr($this->token($theme, 'paper'), 1), 2));
+        $blend = '#'.implode('', array_map(
+            fn (string $colour, int|float $under): string => sprintf('%02x', (int) round($alpha * (int) $colour + (1 - $alpha) * $under)),
+            [$wash[1], $wash[2], $wash[3]],
+            $paper,
+        ));
+
+        $ratio = $this->contrast($this->token($theme, 'link'), $blend);
+
+        $this->assertGreaterThanOrEqual(4.5, $ratio, sprintf('--link on --wash over --paper in %s is %.2f:1.', $theme, $ratio));
     }
 
     private function token(string $theme, string $name): string

@@ -53,7 +53,7 @@ export default function CodeInput({
                 {value[index]}
                 {active && value.length < length && (
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="h-6 w-0.5 animate-caret-blink rounded-full bg-ring motion-reduce:animate-none" />
+                        <span className="h-6 w-0.5 animate-caret-blink rounded-full bg-ring" />
                     </span>
                 )}
             </div>

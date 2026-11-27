@@ -1,8 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowUpRight,
-    Check,
-    Copy,
     Fingerprint,
     History,
     MapPin,
@@ -11,10 +9,10 @@ import {
     Smartphone,
 } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
+import CopyButton from '@/components/copy-button';
 import RowIcon from '@/components/keyring/row-icon';
 import { Button } from '@/components/ui/button';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
-import { useClipboard } from '@/hooks/use-clipboard';
 import { dashboard, login, register } from '@/routes';
 
 type Props = {
@@ -308,8 +306,6 @@ function Credential({
     /** How it's shown, when that isn't how it's copied. */
     shown?: string;
 }) {
-    const [copied, copy] = useClipboard();
-
     return (
         <div className="flex items-center gap-3 py-1.5 pr-1.5 pl-4">
             <dt className="w-16 shrink-0 text-xs text-muted-foreground sm:w-20">
@@ -319,16 +315,11 @@ function Credential({
                 <span className="min-w-0 flex-1 font-mono text-[0.8125rem] wrap-anywhere whitespace-pre-line">
                     {shown}
                 </span>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0"
-                    aria-label={`Copy ${label.toLowerCase()}`}
-                    onClick={() => void copy(value)}
-                >
-                    {copied === value ? <Check /> : <Copy />}
-                </Button>
+                <CopyButton
+                    value={value}
+                    label={label.toLowerCase()}
+                    className="shrink-0"
+                />
             </dd>
         </div>
     );
