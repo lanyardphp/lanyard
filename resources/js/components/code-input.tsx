@@ -46,7 +46,7 @@ export default function CodeInput({
                 data-active={active || undefined}
                 className={cn(
                     'relative flex aspect-[5/6] max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg bg-field text-xl font-medium tabular-nums shadow-field transition-[box-shadow] duration-150 sm:text-2xl',
-                    invalid && 'ring-1 ring-destructive',
+                    invalid && 'ring-1 ring-foreground',
                     'data-[active]:ring-2 data-[active]:ring-ring',
                 )}
             >

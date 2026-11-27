@@ -1,5 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors, type TestUser } from './helpers';
+import {
+    createUser,
+    requirePasswordChange,
+    signInWithPassword,
+    signInWithTwoFactors,
+    type TestUser,
+} from './helpers';
 
 /**
  * Sign in and reach Settings the way a person does: one full page load (the
@@ -140,4 +146,75 @@ test('with reduced motion the settings pages finish every transition at once', a
         'transition-duration',
         '1e-05s',
     );
+});
+
+const INK = 'rgb(17, 19, 24)';
+
+test('a refused field says so in ink words beside a glyph, tied to the field', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInAndOpenSettings(page, user);
+
+    const name = page.getByLabel('Name');
+    await name.fill('x'.repeat(300));
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await expect(name).toHaveAccessibleDescription(
+        /must not be greater than 255/,
+    );
+
+    const error = page.locator(
+        `[id="${await name.getAttribute('aria-describedby')}"]`,
+    );
+    await expect(error).toHaveText(/must not be greater than 255/);
+    await expect(error.locator('svg')).toBeVisible();
+    await expect(error).toHaveCSS('color', INK);
+});
+
+/** No shield or padlock glyphs, red or not. */
+async function expectNoShieldsOrPadlocks(page: Page) {
+    await expect(
+        page.locator('svg[class*="lucide-shield"], svg[class*="lucide-lock"]'),
+    ).toHaveCount(0);
+}
+
+test('the security page names the session’s assurance in a neutral tag', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInAndOpenSettings(page, user);
+    await page.getByRole('link', { name: 'Security' }).click();
+    await expect(page).toHaveURL(/\/settings\/security/);
+
+    // Two factors is an "on" tag: link-blue words on the wash, no border.
+    const tag = page.getByText('Two factors (AAL2)', { exact: true });
+    await expect(tag).toHaveCSS('color', 'rgb(30, 102, 216)');
+    await expect(tag).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    await expectNoShieldsOrPadlocks(page);
+});
+
+test('one factor gets a plain tag and the notices are ink, not amber or red', async ({
+    page,
+}) => {
+    const user = createUser();
+    requirePasswordChange(user);
+    await signInWithPassword(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/settings\/security/);
+
+    // A plain tag: muted words inside a line border.
+    const tag = page.getByText('One factor (AAL1)', { exact: true });
+    await expect(tag).toHaveCSS('color', 'rgb(91, 97, 112)');
+    await expect(tag).toHaveCSS('border-top-color', 'rgb(217, 221, 227)');
+
+    for (const title of [
+        'Choose a new password to carry on',
+        'Add a second factor to carry on',
+    ]) {
+        const notice = page.getByRole('alert').filter({ hasText: title });
+        await expect(notice).toHaveCSS('color', INK);
+        await expect(notice.locator('svg').first()).toHaveCSS('color', INK);
+    }
+    await expectNoShieldsOrPadlocks(page);
 });

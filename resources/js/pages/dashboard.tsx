@@ -183,7 +183,7 @@ export default function Dashboard() {
             <Head title="Dashboard" />
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
                 {keyringAlerts.length > 0 && (
-                    <Alert variant="destructive">
+                    <Alert>
                         <TriangleAlert />
                         <AlertTitle>Was this you?</AlertTitle>
                         <AlertDescription>
@@ -210,7 +210,7 @@ export default function Dashboard() {
                 )}
 
                 {replaceRecoveryCodes && (
-                    <Alert variant="warning">
+                    <Alert>
                         <TriangleAlert />
                         <AlertTitle>Make new recovery codes</AlertTitle>
                         <AlertDescription>
@@ -393,7 +393,7 @@ export default function Dashboard() {
                                         <Badge
                                             variant={
                                                 step.setting.on
-                                                    ? 'success'
+                                                    ? 'default'
                                                     : 'secondary'
                                             }
                                             title={step.setting.name}

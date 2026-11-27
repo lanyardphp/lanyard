@@ -99,10 +99,6 @@
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
 
-    --color-destructive: var(--destructive);
-    --color-destructive-hover: var(--destructive-hover);
-    --color-destructive-foreground: var(--destructive-foreground);
-
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
@@ -212,9 +208,6 @@
     --muted-foreground: var(--muted-ink);
     --accent: var(--ground-2);
     --accent-foreground: var(--ink);
-    --destructive: var(--ink);
-    --destructive-hover: var(--soft);
-    --destructive-foreground: var(--ink);
     --border: var(--hairline);
     --input: var(--field-line);
     --ring: var(--signal);

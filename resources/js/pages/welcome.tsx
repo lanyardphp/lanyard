@@ -1,11 +1,11 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowUpRight,
+    ChevronsUp,
     Fingerprint,
     History,
     MapPin,
     MonitorSmartphone,
-    ShieldCheck,
     Smartphone,
 } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -41,7 +41,7 @@ const tryThis = [
         text: 'An authenticator app, a security key or a passkey, with recovery codes as a way back in. An emailed code is on offer too, as an extra step that isn’t a second factor.',
     },
     {
-        icon: ShieldCheck,
+        icon: ChevronsUp,
         title: 'Step-up',
         text: 'Security settings ask you to verify again after 15 minutes, with the strongest proof the account has.',
     },

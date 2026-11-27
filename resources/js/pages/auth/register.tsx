@@ -76,6 +76,12 @@ export default function Register({ registration }: Props) {
                                 <Label htmlFor="name">Name</Label>
                                 <Input
                                     id="name"
+                                    aria-invalid={
+                                        errors.name ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.name ? 'name-error' : undefined
+                                    }
                                     type="text"
                                     required
                                     autoFocus
@@ -85,6 +91,7 @@ export default function Register({ registration }: Props) {
                                     placeholder="Full name"
                                 />
                                 <InputError
+                                    id="name-error"
                                     message={errors.name}
                                     className="mt-2"
                                 />
@@ -94,6 +101,12 @@ export default function Register({ registration }: Props) {
                                 <Label htmlFor="email">Email address</Label>
                                 <Input
                                     id="email"
+                                    aria-invalid={
+                                        errors.email ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
                                     type="email"
                                     required
                                     tabIndex={2}
@@ -101,13 +114,24 @@ export default function Register({ registration }: Props) {
                                     name="email"
                                     placeholder="email@example.com"
                                 />
-                                <InputError message={errors.email} />
+                                <InputError
+                                    id="email-error"
+                                    message={errors.email}
+                                />
                             </div>
 
                             <div className="grid gap-2">
                                 <Label htmlFor="password">Password</Label>
                                 <PasswordInput
                                     id="password"
+                                    aria-invalid={
+                                        errors.password ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.password
+                                            ? 'password-error'
+                                            : undefined
+                                    }
                                     required
                                     tabIndex={3}
                                     autoComplete="new-password"
@@ -119,7 +143,10 @@ export default function Register({ registration }: Props) {
                                     At least 15 characters. A few words you'll
                                     remember work well.
                                 </p>
-                                <InputError message={errors.password} />
+                                <InputError
+                                    id="password-error"
+                                    message={errors.password}
+                                />
                             </div>
 
                             <div className="grid gap-2">
@@ -128,6 +155,16 @@ export default function Register({ registration }: Props) {
                                 </Label>
                                 <PasswordInput
                                     id="password_confirmation"
+                                    aria-invalid={
+                                        errors.password_confirmation
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.password_confirmation
+                                            ? 'password_confirmation-error'
+                                            : undefined
+                                    }
                                     required
                                     tabIndex={4}
                                     autoComplete="new-password"
@@ -136,6 +173,7 @@ export default function Register({ registration }: Props) {
                                     passwordrules="minlength: 15;"
                                 />
                                 <InputError
+                                    id="password_confirmation-error"
                                     message={errors.password_confirmation}
                                 />
                             </div>

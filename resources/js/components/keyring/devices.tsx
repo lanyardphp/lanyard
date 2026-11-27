@@ -52,9 +52,7 @@ export default function Devices({ devices }: { devices: DeviceRow[] }) {
                                     {device.name ?? device.description}
                                 </span>
                                 {device.current && <Badge>This device</Badge>}
-                                {device.trusted && (
-                                    <Badge variant="success">Trusted</Badge>
-                                )}
+                                {device.trusted && <Badge>Trusted</Badge>}
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 {[

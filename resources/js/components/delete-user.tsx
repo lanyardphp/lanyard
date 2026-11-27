@@ -40,7 +40,7 @@ export default function DeleteUser() {
                     <DialogTrigger asChild>
                         <Button
                             variant="outline"
-                            className="shrink-0 self-start text-destructive-foreground sm:self-auto"
+                            className="shrink-0 self-start sm:self-auto"
                             data-test="delete-user-button"
                         >
                             Delete account
@@ -79,7 +79,7 @@ export default function DeleteUser() {
                                         </DialogClose>
 
                                         <Button
-                                            variant="destructive"
+                                            variant="outline"
                                             disabled={processing}
                                             asChild
                                         >

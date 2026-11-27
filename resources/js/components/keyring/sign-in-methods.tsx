@@ -13,9 +13,9 @@ import { router } from '@inertiajs/react';
 import {
     Fingerprint,
     KeyRound,
+    LifeBuoy,
     Mail,
     Plus,
-    ShieldCheck,
     Smartphone,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -76,7 +76,7 @@ const factorInfo: Record<
         icon: Mail,
         note: 'An extra step, not a second factor',
     },
-    recovery: { label: 'Recovery codes', icon: ShieldCheck },
+    recovery: { label: 'Recovery codes', icon: LifeBuoy },
 };
 
 const timeAgo = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
@@ -295,7 +295,7 @@ export default function SignInMethods({
                                         onSelect={() => void add('recovery')}
                                         onPointerLeave={keepFocus}
                                     >
-                                        <ShieldCheck />
+                                        <LifeBuoy />
                                         Recovery codes
                                     </DropdownMenuItem>
                                 </>
@@ -479,7 +479,7 @@ function AuthenticatorItem({
                             <Badge variant="secondary">Default</Badge>
                         )}
                         {authenticator.replace && (
-                            <Badge variant="warning">Make a new set</Badge>
+                            <Badge variant="outline">Make a new set</Badge>
                         )}
                     </p>
                 )}
@@ -528,10 +528,7 @@ function AuthenticatorItem({
                             )}
                         </>
                     )}
-                    <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => void remove()}
-                    >
+                    <DropdownMenuItem onSelect={() => void remove()}>
                         Remove
                     </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -579,7 +576,7 @@ function AuthenticatorItem({
                             >
                                 Cancel
                             </Button>
-                            <Button type="submit" variant="destructive">
+                            <Button type="submit" variant="outline">
                                 Remove
                             </Button>
                         </DialogFooter>

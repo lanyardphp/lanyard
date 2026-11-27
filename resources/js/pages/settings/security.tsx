@@ -1,6 +1,6 @@
 import type { Session } from '@entity/keyring/react';
 import { Head, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { CircleAlert, KeyRound } from 'lucide-react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import Activity, { type ActivityRow } from '@/components/keyring/activity';
@@ -37,15 +37,13 @@ const assuranceLabels: Record<Props['assurance'], string> = {
     AAL3: 'Attested security key (AAL3)',
 };
 
-// Two factors or more is where this app wants everyone.
-const assuranceTones: Record<
-    Props['assurance'],
-    'success' | 'warning' | 'destructive'
-> = {
-    None: 'destructive',
-    AAL1: 'warning',
-    AAL2: 'success',
-    AAL3: 'success',
+// Two factors or more is where this app wants everyone, so those get an
+// "on" tag; less is a plain tag. The words say which, never a colour.
+const assuranceTags: Record<Props['assurance'], 'default' | 'outline'> = {
+    None: 'outline',
+    AAL1: 'outline',
+    AAL2: 'default',
+    AAL3: 'default',
 };
 
 // Shown in the notices below instead of as a toast.
@@ -80,26 +78,18 @@ export default function Security({
             <h1 className="sr-only">Security settings</h1>
 
             <InsetCard aria-labelledby="security-summary">
-                <div className="flex items-start gap-3 p-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-raised text-primary shadow-raised dark:text-accent-200">
-                        <ShieldCheck className="size-4.5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0 space-y-1">
-                        <h2
-                            id="security-summary"
-                            className="text-base font-medium"
-                        >
-                            Security
-                        </h2>
-                        <p className="text-[13px] leading-5 text-muted-foreground">
-                            How you sign in, where you’re signed in and what’s
-                            happened on your account lately.
-                        </p>
-                    </div>
+                <div className="space-y-1 p-3">
+                    <h2 id="security-summary" className="text-base font-medium">
+                        Security
+                    </h2>
+                    <p className="text-[13px] leading-5 text-muted-foreground">
+                        How you sign in, where you’re signed in and what’s
+                        happened on your account lately.
+                    </p>
                 </div>
                 <InsetCardBody className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
                     This session:
-                    <Badge variant={assuranceTones[assurance]}>
+                    <Badge variant={assuranceTags[assurance]}>
                         {assuranceLabels[assurance]}
                     </Badge>
                 </InsetCardBody>
@@ -109,8 +99,8 @@ export default function Security({
                 these is true (keyring.password_change_url and
                 keyring.enrollment_url), so the page says why. */}
             {mustChangePassword && (
-                <Alert variant="destructive">
-                    <ShieldAlert />
+                <Alert>
+                    <CircleAlert />
                     <AlertTitle>Choose a new password to carry on</AlertTitle>
                     <AlertDescription>
                         Your password may be known to someone else, so the rest
@@ -121,7 +111,7 @@ export default function Security({
             )}
 
             {!hasSecondFactor && (
-                <Alert variant="warning">
+                <Alert>
                     <KeyRound />
                     <AlertTitle>Add a second factor to carry on</AlertTitle>
                     <AlertDescription>

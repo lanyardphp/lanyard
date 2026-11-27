@@ -1,9 +1,9 @@
 import {
+    CircleAlert,
     KeyRound,
     LogIn,
     LogOut,
     Mail,
-    ShieldAlert,
     type LucideIcon,
 } from 'lucide-react';
 import { ago } from '@/components/keyring/sign-in-methods';
@@ -259,17 +259,17 @@ function iconFor(type: string): LucideIcon {
         return KeyRound;
     }
 
-    return ShieldAlert;
+    return CircleAlert;
 }
 
-/** How each of Keyring's four severities is shown. Info has no badge. */
-const severities: Record<
-    string,
-    { label: string; variant: 'default' | 'warning' | 'destructive' }
-> = {
-    notice: { label: 'Notice', variant: 'default' },
-    warning: { label: 'Warning', variant: 'warning' },
-    critical: { label: 'Critical', variant: 'destructive' },
+/**
+ * Keyring's four severities, as words in a plain tag (never red or amber).
+ * Info has no tag.
+ */
+const severities: Record<string, string> = {
+    notice: 'Notice',
+    warning: 'Warning',
+    critical: 'Critical',
 };
 
 /**
@@ -305,7 +305,7 @@ export default function Activity({ activity }: { activity: ActivityRow[] }) {
                                 className={
                                     event.severity === 'warning' ||
                                     event.severity === 'critical'
-                                        ? 'mt-0.5 size-4 shrink-0 text-destructive-foreground'
+                                        ? 'mt-0.5 size-4 shrink-0 text-foreground'
                                         : 'mt-0.5 size-4 shrink-0 text-muted-foreground'
                                 }
                                 aria-hidden="true"
@@ -314,8 +314,8 @@ export default function Activity({ activity }: { activity: ActivityRow[] }) {
                                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                                     {title}
                                     {severity && (
-                                        <Badge variant={severity.variant}>
-                                            {severity.label}
+                                        <Badge variant="outline">
+                                            {severity}
                                         </Badge>
                                     )}
                                 </p>

@@ -10,12 +10,12 @@ import {
     KeyRound,
     LifeBuoy,
     Mail,
-    ShieldCheck,
     Smartphone,
     Usb,
     type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import InputError from '@/components/input-error';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { codeLength, factors } from '@/keyring/factors';
@@ -86,7 +86,7 @@ export default function Challenge(props: ChallengeProps) {
     const challenge = useChallenge(props, factors);
     const [showAlternatives, setShowAlternatives] = useState(false);
     const Factor = challenge.Component;
-    const Icon = factorIcons[props.factor] ?? ShieldCheck;
+    const Icon = factorIcons[props.factor] ?? KeyRound;
     const title =
         props.purpose === 'login' ? 'Verify it’s you' : 'Confirm it’s you';
     const description =
@@ -126,9 +126,9 @@ export default function Challenge(props: ChallengeProps) {
                         challenge={challenge}
                     />
                 ) : (
-                    <p className="text-sm text-destructive-foreground">
-                        This page doesn't know the "{props.factor}" factor yet.
-                    </p>
+                    <InputError
+                        message={`This page doesn't know the "${props.factor}" factor yet.`}
+                    />
                 )}
 
                 {props.canTrustDevice && (
@@ -173,8 +173,7 @@ export default function Challenge(props: ChallengeProps) {
                             >
                                 {props.alternatives.map((option) => {
                                     const OptionIcon =
-                                        factorIcons[option.factor] ??
-                                        ShieldCheck;
+                                        factorIcons[option.factor] ?? KeyRound;
 
                                     return (
                                         <li

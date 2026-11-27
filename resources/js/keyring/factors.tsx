@@ -43,6 +43,14 @@ function Password({ challenge }: { challenge: Challenge }) {
                 <Label htmlFor="password">Password</Label>
                 <PasswordInput
                     id="password"
+                    aria-invalid={
+                        challenge.form.errors.password ? true : undefined
+                    }
+                    aria-describedby={
+                        challenge.form.errors.password
+                            ? 'password-error'
+                            : undefined
+                    }
                     autoComplete="current-password"
                     autoFocus
                     required
@@ -51,7 +59,10 @@ function Password({ challenge }: { challenge: Challenge }) {
                         challenge.form.setData('password', event.target.value)
                     }
                 />
-                <InputError message={challenge.form.errors.password} />
+                <InputError
+                    id="password-error"
+                    message={challenge.form.errors.password}
+                />
             </div>
             <SubmitButton challenge={challenge}>Continue</SubmitButton>
         </form>
@@ -102,7 +113,11 @@ function Code({ challenge }: { challenge: Challenge }) {
                         autoFocus
                         required
                         aria-invalid={form.errors.code ? true : undefined}
-                        aria-describedby="code-hint"
+                        aria-describedby={
+                            form.errors.code
+                                ? 'code-hint code-error'
+                                : 'code-hint'
+                        }
                         value={form.data.code}
                         onChange={(event) =>
                             form.setData('code', event.target.value)
@@ -112,7 +127,7 @@ function Code({ challenge }: { challenge: Challenge }) {
                         Dashes or not. {props.authenticator.remaining ?? 0}{' '}
                         left.
                     </p>
-                    <InputError message={form.errors.code} />
+                    <InputError id="code-error" message={form.errors.code} />
                 </div>
                 <SubmitButton challenge={challenge}>Verify</SubmitButton>
             </form>

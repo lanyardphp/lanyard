@@ -14,6 +14,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - Its tests run on PHPUnit 13, and ParaTest is a dev dependency, so `php artisan test --parallel` runs them in parallel.
 - Lanyard's design: a cool ground with ink and paper, one blue for what's verified, current or focused; Geist, Funnel Display for headings and JetBrains Mono, served from the app's own origin; Lanyard's mark and favicon in place of the key. A test holds the colours to WCAG AA contrast in both themes.
 - Buttons are 38 px with a 44 px size for touch; fields, checkboxes and every control show keyboard focus as a blue outline; status tags come in two kinds, plain and "on". New components for the pages to come: a table that scrolls in its own labelled region, tabs and filter chips as links marked with `aria-current`, a dark "on the wire" strip, a textarea and a copy button. Settings uses the tabs, and its theme switch is a pill of three icon buttons. With reduced motion, one rule finishes every transition and animation at once.
+- Nothing is red, amber or green any more. A refused field says why in ink words after a glyph, and is marked `aria-invalid` and described by that message; notices are ink on paper; the security page's assurance is a plain tag for one factor and an "on" tag for two; buttons for actions that can't be undone are outline buttons whose confirmation says what happens. Shield icons are gone.
 
 ## 0.1.0 (2026-11-24)
 
