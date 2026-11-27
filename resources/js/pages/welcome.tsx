@@ -27,7 +27,6 @@ type Props = {
 };
 
 const docs = 'https://github.com/entity/keyring/tree/main/docs';
-const repository = 'https://github.com/entity/keyring-example';
 
 const tryThis = [
     {
@@ -130,16 +129,6 @@ export default function Welcome({ demoAccounts }: Props) {
                                         rel="noreferrer"
                                     >
                                         Keyring docs
-                                        <ArrowUpRight />
-                                    </a>
-                                </Button>
-                                <Button asChild variant="ghost">
-                                    <a
-                                        href={repository}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        This app’s code
                                         <ArrowUpRight />
                                     </a>
                                 </Button>

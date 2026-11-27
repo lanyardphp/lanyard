@@ -100,9 +100,12 @@ test('the conformance bridge gives up on a sign-in that never sticks', async ({
     );
     const passwordOnly: SignInPages = {
         async signIn(page, { email, password }) {
-            await page.getByLabel('Email address').fill(email);
+            await page.getByLabel('Work email').fill(email);
+            await page.getByRole('button', { name: 'Continue' }).click();
             await page.getByLabel('Password', { exact: true }).fill(password);
-            await page.getByRole('button', { name: 'Log in' }).click();
+            await page
+                .getByRole('button', { name: 'Sign in', exact: true })
+                .click();
         },
         confirm: () =>
             Promise.reject(new Error('Nothing asks for a step-up here.')),

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
+import { NeedsRecentCheck, NoSessionYet } from '@/components/session-glyph';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { codeLength, factors } from '@/keyring/factors';
@@ -78,43 +79,80 @@ function prompt(challenge: ChallengeState): React.ReactNode {
     }
 }
 
-/**
- * Keyring renders this page for the second step of signing in
- * (purpose "login") and for step-up confirmation (purpose "confirm").
- */
-export default function Challenge(props: ChallengeProps) {
-    const challenge = useChallenge(props, factors);
-    const [showAlternatives, setShowAlternatives] = useState(false);
-    const Factor = challenge.Component;
-    const Icon = factorIcons[props.factor] ?? KeyRound;
-    const title =
-        props.purpose === 'login' ? 'Verify it’s you' : 'Confirm it’s you';
-    const description =
-        props.purpose === 'confirm' && confirmCopy[props.factor] ? (
-            confirmCopy[props.factor]
-        ) : props.purpose === 'confirm' ? (
+/** The heading and what to do under it, for what the page is asked for. */
+function heading(
+    challenge: ChallengeState,
+    app: string | null,
+): { title: string; description: React.ReactNode } {
+    const { props } = challenge;
+
+    if (props.purpose === 'login') {
+        return { title: 'Verify it’s you', description: prompt(challenge) };
+    }
+
+    // An app's authorize request asked for a check (max_age, prompt=login or
+    // a level the session hasn't reached).
+    if (app) {
+        return {
+            title: `${app} needs a recent check`,
+            description: (
+                <>
+                    {app} asks you to confirm it’s you again.{' '}
+                    {prompt(challenge)}
+                </>
+            ),
+        };
+    }
+
+    return {
+        title: 'Confirm it’s you',
+        description: confirmCopy[props.factor] ?? (
             <>
                 This changes how you sign in, so we need to check it’s really
                 you. {prompt(challenge)}
             </>
-        ) : (
-            prompt(challenge)
-        );
+        ),
+    };
+}
+
+/**
+ * Keyring renders this page for the second step of signing in
+ * (purpose "login") and for step-up confirmation (purpose "confirm"); the
+ * starter adds the app the authorize request behind either is for.
+ */
+export default function Challenge({
+    app = null,
+    ...props
+}: ChallengeProps & { app?: string | null }) {
+    const challenge = useChallenge(props, factors);
+    const [showAlternatives, setShowAlternatives] = useState(false);
+    const Factor = challenge.Component;
+    const { title, description } = heading(challenge, app);
 
     return (
         <>
             <Head title={title} />
 
-            <div className="grid gap-6">
-                <header className="flex flex-col items-center gap-4 text-center">
-                    <span className="flex size-12 items-center justify-center rounded-full bg-linear-to-b from-accent-400 to-accent-700 text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25),0_0_0_4px_var(--color-accent-0),0_0_0_5px_var(--color-accent-50),0_2px_4px_0_rgb(0_0_0/0.15)] dark:shadow-[inset_0_1px_0_0_rgb(255_255_255/0.2),0_0_0_4px_rgb(255_255_255/0.04),0_0_0_4.5px_var(--color-deep-gray-600),0_2px_4px_0_rgb(0_0_0/0.5)]">
-                        <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="space-y-1.5">
-                        <h1 className="text-xl font-medium tracking-tight">
+            <div className="grid gap-4.5">
+                <header className="grid gap-4.5">
+                    {props.purpose === 'login' ? (
+                        <NoSessionYet className="size-10" />
+                    ) : (
+                        <NeedsRecentCheck />
+                    )}
+                    <div className="grid gap-2">
+                        <h1 className="text-[23px] leading-[1.15] font-medium">
                             {title}
                         </h1>
-                        <p className="text-sm text-balance text-muted-foreground">
+                        {props.purpose === 'login' && app && (
+                            <p className="text-[14.5px] text-muted-foreground">
+                                to continue to{' '}
+                                <b className="font-semibold text-foreground">
+                                    {app}
+                                </b>
+                            </p>
+                        )}
+                        <p className="text-[14.5px] leading-normal text-muted-foreground">
                             {description}
                         </p>
                     </div>
@@ -150,7 +188,7 @@ export default function Challenge(props: ChallengeProps) {
                 )}
 
                 {props.alternatives.length > 0 && (
-                    <div className="-mx-6 -mb-6 rounded-b-2xl border-t bg-tint px-6 py-4 sm:-mx-8 sm:-mb-8 sm:px-8">
+                    <div className="-mx-6 -mb-7 rounded-b-card border-t border-hairline bg-ground-2 px-6 py-4 sm:-mx-7 sm:px-7">
                         <p className="text-center text-[13px] text-muted-foreground">
                             Can’t use this?{' '}
                             <button
@@ -169,7 +207,7 @@ export default function Challenge(props: ChallengeProps) {
                         {showAlternatives && (
                             <ul
                                 id="alternatives"
-                                className="mt-4 grid gap-1 rounded-xl bg-card p-1 shadow-card"
+                                className="mt-4 grid gap-1 rounded-xl border border-line bg-paper p-1"
                             >
                                 {props.alternatives.map((option) => {
                                     const OptionIcon =
@@ -188,7 +226,7 @@ export default function Challenge(props: ChallengeProps) {
                                                     challenge.switchTo(option)
                                                 }
                                             >
-                                                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-tint text-muted-foreground shadow-raised">
+                                                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ground-2 text-muted-foreground">
                                                     <OptionIcon
                                                         className="size-4"
                                                         aria-hidden="true"

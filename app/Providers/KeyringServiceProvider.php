@@ -147,13 +147,27 @@ class KeyringServiceProvider extends ServiceProvider
 
         // Keyring's pages already match the starter kit's names (auth/login,
         // auth/challenge...). Step-up confirmation reuses the challenge page.
-        Keyring::page('confirm', 'auth/challenge');
+        // Signing in or confirming for an authorize request names its app:
+        // an operator's by its name, an agent known by its metadata document
+        // by that document's host, as the consent page does (the name in a
+        // document is the agent's own say).
+        $app = function (): ?string {
+            $client = app(AuthenticationRequests::class)->clientFor(request());
+
+            return $client === null ? null : ($client->metadataDocumentHost() ?? $client->name);
+        };
+        Keyring::page('challenge', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
+        Keyring::page('confirm', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
 
         // Signing in for an authorize request with a login_hint starts with
-        // that email address filled in (OIDC Core 3.1.2.1).
+        // that email address filled in (OIDC Core 3.1.2.1). The page says
+        // how to get an account: by invitation only, unless anyone or an
+        // allowed domain may register.
         Keyring::page('login', fn (array $props) => Inertia::render('auth/login', [
             ...$props,
             'email' => app(AuthenticationRequests::class)->loginHintFor(request()),
+            'app' => $app(),
+            'registration' => app(WhoMayRegister::class)->forPage(request()),
         ]));
 
         // Registering takes an invitation unless config/registration.php says

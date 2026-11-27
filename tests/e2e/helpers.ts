@@ -277,9 +277,10 @@ export async function signInWithPassword(
     password: string,
 ): Promise<void> {
     await page.goto('/login');
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 /**

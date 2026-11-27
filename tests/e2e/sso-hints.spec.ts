@@ -13,10 +13,10 @@ test('an authorize request with a login_hint starts the login form with that ema
     await page.goto(authorize.toString());
 
     await expect(page).toHaveURL(new RegExp(`^${IDP}/login`));
-    await expect(page.getByLabel('Email address')).toHaveValue(ALICE.email);
+    await expect(page.getByLabel('Work email')).toHaveValue(ALICE.email);
 
     await page.getByLabel('Password', { exact: true }).fill(ALICE.password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await answerTotp(page, ALICE.totpSecret);
 
     await expect(page).toHaveURL(`${APP_A}/`);

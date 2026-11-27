@@ -24,6 +24,34 @@ test('signs in with a password and an authenticator app', async ({ page }) => {
     await expect(page).toHaveURL(/\/dashboard/);
 });
 
+test('asks for the email first and sends nothing until the password', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    const sent: string[] = [];
+    page.on('request', (request) => {
+        if (request.method() !== 'GET') {
+            sent.push(request.url());
+        }
+    });
+
+    await page.goto('/login');
+    const password = page.getByLabel('Password', { exact: true });
+    await expect(password).toHaveCount(0);
+
+    await page.getByLabel('Work email').fill(user.email);
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // The same form, now with the password, and still nothing sent.
+    await expect(password).toBeFocused();
+    await expect(page.getByLabel('Work email')).toHaveValue(user.email);
+    expect(sent).toEqual([]);
+
+    await password.fill(user.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).toHaveURL(/\/login\/challenge/);
+});
+
 test('refuses a wrong authenticator code', async ({ page }) => {
     const user = createUser({ twoFactor: true });
     await signInWithPassword(page, user.email, user.password);

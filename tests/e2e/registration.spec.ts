@@ -57,9 +57,10 @@ test('registering signs nobody in, and the emailed link and the password verify 
         page.getByText('Sign in to finish verifying your email address.'),
     ).toBeVisible();
 
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // In, and like everyone else sent to add a second factor first.
     await expectAskedForSecondFactor(page);
