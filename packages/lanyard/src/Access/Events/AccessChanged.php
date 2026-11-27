@@ -23,11 +23,15 @@ final readonly class AccessChanged implements ShouldDispatchAfterCommit
 
     public const string MEMBER_REMOVED = 'member_removed';
 
+    public const string MEMBER_EXPIRY_SET = 'member_expiry_set';
+
     public const string CLIENT_ACCESS_SET = 'client_access_set';
 
     public const string ASSIGNED = 'assigned';
 
     public const string UNASSIGNED = 'unassigned';
+
+    public const string ASSIGNMENT_EXPIRY_SET = 'assignment_expiry_set';
 
     public const string CLIENT_REQUESTABLE_SET = 'client_requestable_set';
 

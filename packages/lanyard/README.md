@@ -194,8 +194,8 @@ The commands call these classes, which a host's own admin pages can take from th
 | Class | Methods |
 |---|---|
 | `Lanyard\Access\Groups` | `create()`, `rename()`, `setMinimumAcr()`, `applySettings()`, `delete()`, `all()`, `named()`, `clientsOf()` |
-| `Lanyard\Access\Members` | `add()`, `remove()`, `of()` |
-| `Lanyard\Access\Assignments` | `setAccess()`, `replaceGroups()`, `assignGroup()`, `assignPerson()`, `unassignGroup()`, `unassignPerson()`, `of()` |
+| `Lanyard\Access\Members` | `add()`, `setExpiry()`, `remove()`, `of()` |
+| `Lanyard\Access\Assignments` | `setAccess()`, `replaceGroups()`, `assignGroup()`, `assignPerson()`, `setPersonExpiry()`, `unassignGroup()`, `unassignPerson()`, `of()` |
 | `Lanyard\Access\AccessRequests` | `setRequestable()`, `request()`, `approve()`, `deny()`, `hasPending()`, `listPending()` |
 | `Lanyard\Access\ClaimGroups` | `set()`, `claimFor()`, `of()` |
 | `Lanyard\Access\RaisedMinimums` | `applyAt()`, `applyToMembersOf()`, `applyEverywhere()` |
@@ -275,7 +275,7 @@ It's off by default. The core adds a `groups` scope ("See which of your groups t
 
 ### Events
 
-- `Lanyard\Access\Events\AccessChanged` for every change through the classes above, dispatched once it commits: `change` (one of its constants: `group_created`, `group_renamed`, `group_deleted`, `member_added`, `member_removed`, `client_access_set`, `assigned`, `unassigned`, `client_requestable_set`, `requested`, `request_approved`, `request_denied`, `client_minimum_set`, `group_minimum_set`, `client_claim_mapped`, `claim_group_added`, `claim_group_removed`), `userId` (whom it's about; null for a group or a client as a whole), `actorId` and `details`. IDs and strings only, never a request's reason. [lanyard/keyring](../keyring) writes the ones about a person to that person's security log, and Lanyard's audit log records every one ("Audit log", below).
+- `Lanyard\Access\Events\AccessChanged` for every change through the classes above, dispatched once it commits: `change` (one of its constants: `group_created`, `group_renamed`, `group_deleted`, `member_added`, `member_removed`, `member_expiry_set`, `client_access_set`, `assigned`, `unassigned`, `assignment_expiry_set`, `client_requestable_set`, `requested`, `request_approved`, `request_denied`, `client_minimum_set`, `group_minimum_set`, `client_claim_mapped`, `claim_group_added`, `claim_group_removed`), `userId` (whom it's about; null for a group or a client as a whole), `actorId` and `details`. IDs and strings only, never a request's reason. [lanyard/keyring](../keyring) writes the ones about a person to that person's security log, and Lanyard's audit log records every one ("Audit log", below).
 - `Lanyard\Events\AdminRoleChanged` for a change to who may take an admin role or to an activation ("Admin roles", below), dispatched inside the change's transaction: `change` (`admin_role_granted`, `admin_role_revoked`, `admin_role_activated`, `admin_role_ended`, `break_glass_activated`), `userId`, `role`, `clientId` and `groupId` (what the role is narrowed to, both null for everything), `actorId`, `reason` and `details` (`active_until`, `minutes`, `ended`).
 - `Lanyard\Events\ProviderChanged` for a change to the provider's own setup, dispatched once it commits: `change` (`client_registered`, `client_settings_changed`, `client_secret_rotated`, `client_retired`, `stream_set`, `stream_removed`, `signing_key_rotated`, `signing_key_revoked`, `signal_sender_saved`, `signal_sender_removed`), `clientId`, `actorId` and `details` (names, kids and setting values, never a secret).
 - The security events behind the sign-outs, in `security_events`: `access.removed` (`SecurityEvents::ACCESS_REMOVED`) and `minimum.raised` (`SecurityEvents::MINIMUM_RAISED`), each for one person at one client, and `client.retired` (`SecurityEvents::CLIENT_RETIRED`) for everyone at a retired one. `LogoutDelivered` and `LogoutFailed` name the one a logout token was for (`securityEventId`).

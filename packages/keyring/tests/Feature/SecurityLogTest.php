@@ -217,6 +217,29 @@ final class SecurityLogTest extends TestCase
         $this->assertSame(['signed_out'], Keyring::activity($ada)->pluck('type')->all());
     }
 
+    public function test_a_new_end_for_a_persons_access_is_theirs_by_id_and_off_their_activity_list(): void
+    {
+        $this->freezeSecond();
+        $ada = User::fixture('Ada');
+        $operator = (string) User::fixture('Op')->getKey();
+        $client = $this->registerApp('app');
+        app(Groups::class)->create('staff', null, null);
+        app(Members::class)->add('staff', $ada->email, '+1 hour', null);
+        app(Assignments::class)->assignPerson($client, $ada->email, '+1 hour', null);
+        app(SecurityLog::class)->record('signed_out', $ada);
+
+        app(Members::class)->setExpiry('staff', $ada->email, '+1 day', $operator);
+        app(Assignments::class)->setPersonExpiry($client, $ada->email, null, $operator);
+
+        $entries = SecurityEvent::query()->whereIn('type', ['lanyard.access.member_expiry_set', 'lanyard.access.assignment_expiry_set'])->orderBy('id')->get();
+        $this->assertEquals([
+            ['group_id' => DB::table(Lanyard::table('groups'))->value('id'), 'group' => 'staff', 'expires_at' => now()->addDay()->toIso8601ZuluString(), 'by' => $operator],
+            ['client_id' => $client->id, 'expires_at' => null, 'by' => $operator],
+        ], $entries->pluck('meta')->all());
+        $this->assertTrue($entries->every(fn (SecurityEvent $entry) => $entry->authenticatable?->is($ada) === true));
+        $this->assertSame(['signed_out'], Keyring::activity($ada)->pluck('type')->all());
+    }
+
     public function test_a_force_delete_takes_lanyards_entries_about_the_person_with_it(): void
     {
         $user = User::fixture('Ada');
