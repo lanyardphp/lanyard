@@ -34,6 +34,16 @@ function php(code: string): string {
     });
 }
 
+/** A link that lets this address alone make an account, as `php artisan invite` prints it. */
+export function invitationLink(email: string): string {
+    const printed = execFileSync('php', ['artisan', 'invite', email], {
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+    });
+
+    return printed.match(/^http\S+/m)?.[0] ?? '';
+}
+
 /**
  * A new user in the test database, so tests don't share codes or lockouts.
  * They're made by the factory, so their address is verified: an account

@@ -9,14 +9,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Groups;
 use Lanyard\Admin\Ability;
+use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
 use Lanyard\Contracts\SignInGate;
+use Lanyard\Subjects\Subjects;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
+use UnexpectedValueException;
 
 /**
  * Admin roles held just in time (Lanyard\Admin\AdminRoles): eligibility
@@ -30,6 +33,8 @@ final class AdminRolesTest extends TestCase
     use SignsIn;
 
     private const string TABLE = 'lanyard_audit_events';
+
+    private const string ROLES = 'lanyard_admin_roles';
 
     private const string REASON = 'Ticket 4411: add the payroll app';
 
@@ -329,6 +334,59 @@ final class AdminRolesTest extends TestCase
             [$this->owner, 'admin_role_revoked', $this->ada, $this->payroll, null, ['role' => 'access-admin', 'active_until' => '2026-11-27T11:00:00Z'], null],
             [null, 'admin_role_revoked', $this->grace, null, null, ['role' => 'app-admin'], null],
         ], $this->rows());
+    }
+
+    public function test_forgetting_a_person_revokes_every_role_of_theirs_with_a_row_each(): void
+    {
+        $this->roles->grant($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), $this->owner);
+        $this->roles->activate($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), 60, self::REASON);
+        $this->roles->grant($this->ada, Role::AppAdmin, RoleScope::everything(), $this->owner);
+        $this->roles->grant($this->grace, Role::AppAdmin, RoleScope::everything(), $this->owner);
+        DB::table(self::TABLE)->delete();
+
+        app(Subjects::class)->forget($this->ada);
+
+        $this->assertSame([], DB::table(self::ROLES)->where('user_id', $this->ada)->get()->all());
+        $this->assertCount(1, $this->roles->of($this->grace));
+        $this->assertSame([
+            [null, 'admin_role_revoked', $this->ada, null, $this->staff, ['role' => 'access-admin', 'active_until' => '2026-11-27T11:00:00Z'], null],
+            [null, 'admin_role_revoked', $this->ada, null, null, ['role' => 'app-admin'], null],
+        ], $this->rows());
+    }
+
+    public function test_deleting_a_group_revokes_every_role_over_it_with_a_row_each(): void
+    {
+        $this->roles->grant($this->ada, Role::AccessAdmin, RoleScope::group($this->engineering), $this->owner);
+        $this->roles->grant($this->grace, Role::AccessAdmin, RoleScope::group($this->engineering), $this->owner);
+        $this->roles->grant($this->grace, Role::AccessAdmin, RoleScope::group($this->staff), $this->owner);
+        DB::table(self::TABLE)->delete();
+
+        app(Groups::class)->delete('engineering', $this->owner);
+
+        $this->assertSame([], $this->roles->of($this->ada));
+        $this->assertSame([$this->staff], array_map(fn (AdminRole $role) => $role->scope->groupId(), $this->roles->of($this->grace)));
+        $this->assertSame([
+            [$this->owner, 'admin_role_revoked', $this->ada, null, $this->engineering, ['role' => 'access-admin'], null],
+            [$this->owner, 'admin_role_revoked', $this->grace, null, $this->engineering, ['role' => 'access-admin'], null],
+        ], array_values(array_filter($this->rows(), fn (array $row) => $row[1] === 'admin_role_revoked')));
+    }
+
+    public function test_a_role_row_of_a_scope_type_it_doesnt_know_is_refused_never_read_as_everything(): void
+    {
+        DB::table(self::ROLES)->insert([
+            'user_id' => $this->ada,
+            'role' => Role::Owner->value,
+            'scope_type' => 'department',
+            'scope_id' => '7',
+            'break_glass' => false,
+            'created_at' => now(),
+            'activated_at' => now(),
+            'active_until' => now()->addHour(),
+            'active_reason' => self::REASON,
+        ]);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->roles->allows($this->ada, Ability::GrantRoles);
     }
 
     public function test_someone_the_host_no_longer_lets_sign_in_is_refused_a_grant_an_activation_and_break_glass(): void

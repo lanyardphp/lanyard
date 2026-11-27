@@ -5,6 +5,7 @@ namespace Lanyard\Subjects;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\DatabaseManager;
 use Lanyard\Access\Access;
+use Lanyard\Admin\AdminRoles;
 use Lanyard\Models\Client;
 use Lanyard\Support\Base64Url;
 use Lanyard\Tables;
@@ -19,7 +20,7 @@ use RuntimeException;
  */
 final readonly class Subjects
 {
-    public function __construct(private DatabaseManager $db, private Tables $tables, private ClockInterface $clock, private Access $access) {}
+    public function __construct(private DatabaseManager $db, private Tables $tables, private ClockInterface $clock, private Access $access, private AdminRoles $adminRoles) {}
 
     /**
      * The user's subject in the client's sector, made on their first sign in
@@ -100,7 +101,8 @@ final readonly class Subjects
 
     /**
      * The user is gone: so is who they were to every client, every client
-     * they had signed in to, and their access (Access::forget()).
+     * they had signed in to, their access (Access::forget()) and their admin
+     * roles (AdminRoles::revokeAllOf()).
      */
     public function forget(string $userId): void
     {
@@ -108,6 +110,7 @@ final readonly class Subjects
             $this->db->table($this->tables->name('subjects'))->where('user_id', $userId)->delete();
             $this->db->table($this->tables->name('grants'))->where('user_id', $userId)->delete();
             $this->access->forget($userId);
+            $this->adminRoles->revokeAllOf($userId, null);
         });
     }
 
