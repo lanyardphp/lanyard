@@ -136,6 +136,7 @@ class ConsoleGuardTest extends TestCase
                     ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
                     ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
                     ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests']]],
+                    ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
                 ]));
     }
 

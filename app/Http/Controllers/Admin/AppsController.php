@@ -459,8 +459,7 @@ final class AppsController extends Controller
 
         return array_map(fn (AuditEvent $event) => [
             'at' => $event->occurredAt->format(DATE_ATOM),
-            // ponytail: the action's own words, until the Activity page names each.
-            'action' => Str::of($event->action)->replace('_', ' ')->replaceStart('client ', 'app ')->ucfirst()->toString(),
+            'action' => ActivityController::label($event->action),
             'actor' => $event->actorId === null ? null : (string) ($names[$event->actorId] ?? $event->actorId),
         ], $events);
     }

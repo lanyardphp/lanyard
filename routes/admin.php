@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AccessRequestsController;
+use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AppsController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,5 +32,8 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::post('apps/{client}/requests/{accessRequest}/decline', [AccessRequestsController::class, 'decline'])->where('client', '.+')->name('requests.decline');
             Route::patch('apps/{client}/people/{person}/until', [AccessRequestsController::class, 'extendAssignment'])->where('client', '.+')->name('assignments.extend');
             Route::patch('groups/{group}/members/{person}/until', [AccessRequestsController::class, 'extendMembership'])->name('members.extend');
+            Route::get('activity', [ActivityController::class, 'index'])->name('activity');
+            // A plain form post, so the browser downloads the answer; it wants a verification from the last 5 minutes.
+            Route::post('activity/export', [ActivityController::class, 'export'])->middleware('keyring.fresh:5m')->name('activity.export');
         });
     });

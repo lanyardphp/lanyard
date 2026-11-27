@@ -42,6 +42,7 @@ final readonly class ConsoleAuthorizer
             'admin.requests.decline' => Ability::DecideAccessRequests,
             'admin.assignments.extend' => Ability::ManageAppAccess,
             'admin.members.extend' => Ability::ManageMembers,
+            'admin.activity.export' => Ability::ExportAuditLog,
         ];
     }
 
