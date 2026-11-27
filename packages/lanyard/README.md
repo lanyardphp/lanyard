@@ -361,6 +361,10 @@ From the shell, `php artisan lanyard:admin grant <login> owner` makes the first 
 
 Lanyard doesn't know whom the host turns away, so the host stops the person signing in first (with lanyard/keyring, `Keyring::allowSignInWhen()`): until then they could sign in again, and a client open to everyone would admit them. Letting them sign in again is the host's alone (the starter kit dispatches `PersonChanged::ENABLED`), and gives back none of it. Deleting a user revokes their admin roles too.
 
+## Readiness
+
+`Lanyard\Health\Readiness::response()` (from the container) is a readiness check for a load balancer: 200 when the database answers a select, the cache stores and returns a key, and there is a current signing key; 503 when any of them fails, its exception caught. The JSON body has `status` (`ready` or `not_ready`) and `checks`, each `ok` or `failing`, plus `scheduler`: `ok` when `lanyard:sweep` left its heartbeat in the cache in the last five minutes, else `late`, which never makes it 503, so one stuck scheduler doesn't take every node out. Nothing else is in it: no versions, no error text. lanyard/laravel's README shows the route.
+
 ## Testing your adapter
 
 `Lanyard\Testing\ProtocolConformance` is the protocol end to end as a trait: the code flow, userinfo, step-up, `prompt=none`, an essential `acr` the host doesn't list (`access_denied`), every way a session ends, codes redeemed late or twice, who may use an app (the no-access page, removal, expiry, asking for access), minimum levels, mapped claims and the groups claim, refresh tokens, consent, agents, signing out everywhere, a received signal, and the CAEP events an ended session and a password change send. Use it in your adapter's test case and implement its seven hooks. On a host with one level, the four tests that ask for a level above the session skip, saying why. `Lanyard\Testing\FakeHost` is the in-memory adapter this package's own suite runs it on. It's for tests only.

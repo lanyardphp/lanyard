@@ -266,6 +266,20 @@ and `resources/views/agents.blade.php`:
 
 Revoking withdraws the person's consent and revokes their tokens at that agent, then comes back to `/agents` (`lanyard.agents_path`). A refusal comes back under `client_id` in words meant for an operator, so the page says something of its own.
 
+## Readiness
+
+Laravel's `/up` says PHP answers. For a load balancer that should send people only to a node that can sign them in, route Lanyard's readiness check outside the `web` group, in `bootstrap/app.php`:
+
+```php
+->withRouting(
+    web: __DIR__.'/../routes/web.php',
+    health: '/up',
+    then: fn () => Route::get('ready', [\Lanyard\Health\Readiness::class, 'response']),
+)
+```
+
+It answers 200 with `{"status": "ready", "checks": {"database": "ok", "cache": "ok", "signing_key": "ok", "scheduler": "ok"}}`, or 503 with `"status": "not_ready"` and `failing` for the database, the cache or the signing key that doesn't work. A scheduler that hasn't swept in five minutes shows as `late` without the 503. Leave it unthrottled: it is one select, a cache write and read, and one key lookup.
+
 ## Configuration
 
 `config/lanyard-laravel.php` (`php artisan vendor:publish --tag=lanyard-laravel-config`):

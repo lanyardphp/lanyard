@@ -18,6 +18,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 - `PersonChanged` is a new event for a change about a person, which the audit log records: an address invited (`person_invited`), by an ID of the invitation link, never the address; a person's sessions ended (`sessions_ended`, one or all); their account unlocked (`account_unlocked`, with the kinds of sign-in method unlocked); a person offboarded (`person_offboarded`, with the admin's reason) or enabled again (`person_enabled`).
 - `Lanyard\People\Offboarding::offboard()` offboards someone in one call: signed out everywhere, every code and token revoked, and every group, assignment, consent and admin role taken and every waiting access request denied, each in the audit log by whoever did it. Deleting a user revokes their admin roles too.
+- `Lanyard\Health\Readiness` answers a load balancer's readiness probe: 200 while the database, the cache and a current signing key work, 503 when one doesn't, with the scheduler's heartbeat (left by `lanyard:sweep`) reported as `ok` or `late` without deciding it.
 
 ### `lanyard/keyring`
 
@@ -49,6 +50,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - A person's sessions in the console: on their page an access admin ends one of them, or signs them out everywhere (their "remember me" and trusted devices too); one over a group, only its members'. Lockouts (`/admin/lockouts`) lists who is refused a way of signing in for too many failures in a row, and an access admin over everything, or an owner, unlocks them, which lifts a risk check's lock too. Nobody does either to themselves, and only an owner to an admin; each is in the audit log.
 - Offboarding in the console: on a person's page an access admin over everything, or an owner (only an owner for an admin), offboards them with a reason, after a verification in the last five minutes. They can't sign in from then on (a new migration adds `users.disabled_at`, which the sign-in gate refuses), and Lanyard signs them out everywhere and takes every group, app, consent, admin role and waiting request, each in the audit log by the admin. "Let them sign in again…" gives none of it back. Both show under Activity's Access chip.
 - Signing keys (`/admin/keys`) lists each key in the JWKS with its state, and the apps list's signing key panel links there. An owner rotates them, so the next key signs from then on, and revokes a retired one with a verification from the last 5 minutes; a current or next key that may have leaked is revoked from the shell. Each change names the owner in the audit log.
+- `GET /ready` answers a load balancer with Lanyard's readiness check, outside the `web` group (no session) and not throttled; `/up` stays the liveness check.
 
 ## 0.1.0 (2026-11-24)
 
