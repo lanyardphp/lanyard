@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors } from './helpers';
+import {
+    createUser,
+    signInWithPassword,
+    signInWithTwoFactors,
+} from './helpers';
 
 /** The ridge field: the logo's arches drawn behind the sign-in card. */
 const ridgeField = (page: Page) => page.locator('[data-slot="ridge-field"]');
@@ -51,6 +55,38 @@ test('the person header says which page is open', async ({ page }) => {
     await expect(apps).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
 });
 
+test('hovering Security in the person header fetches nothing ahead, it may ask for a fresh sign-in', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    await page.clock.install();
+
+    const prefetched: string[] = [];
+    page.on('request', (request) => {
+        if (request.headers()['purpose'] === 'prefetch') {
+            prefetched.push(new URL(request.url()).pathname);
+        }
+    });
+    const nav = page.getByRole('navigation', { name: 'Account' });
+
+    await nav.getByRole('link', { name: 'Security' }).hover();
+    await page.clock.runFor(1000);
+
+    // The other links still prefetch; Agents' request comes after any
+    // Security one would have.
+    const agentsPrefetch = page.waitForRequest(
+        (request) =>
+            request.headers()['purpose'] === 'prefetch' &&
+            new URL(request.url()).pathname === '/agents',
+    );
+    await nav.getByRole('link', { name: 'Agents' }).hover();
+    await page.clock.runFor(1000);
+    await agentsPrefetch;
+
+    expect(prefetched).toEqual(['/agents']);
+});
+
 test('on a phone the person header keeps every link in reach without scrolling sideways', async ({
     page,
 }) => {
@@ -75,4 +111,18 @@ test('on a phone the person header keeps every link in reach without scrolling s
     await expect(
         page.getByRole('menuitem', { name: 'Settings' }),
     ).toBeVisible();
+});
+
+test('in dark mode the code boxes on the two-factor challenge keep their outline', async ({
+    page,
+}) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const user = createUser({ twoFactor: true });
+    await signInWithPassword(page, user.email, user.password);
+
+    // The field and the card are the same paper in dark mode, so the
+    // field line is what shows where each box is.
+    const box = page.locator('[data-slot="code-box"]').first();
+    await expect(box).toHaveCSS('border-top-width', '1px');
+    await expect(box).toHaveCSS('border-top-color', 'rgb(98, 104, 117)');
 });
