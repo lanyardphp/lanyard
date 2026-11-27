@@ -16,7 +16,8 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - `AuthenticationRequests::clientFor()` gives the client of the authorize request a person was sent away from to sign in or confirm it's them, as stored, so those pages can name the app.
 - `Members::setExpiry()` and `Assignments::setPersonExpiry()` give a membership or a person's own assignment a new end, or none, without renewing one the sweep has ended; each is in the audit log (`member_expiry_set`, `assignment_expiry_set`).
 
-- `PersonChanged` is a new event for a change the host makes about a person, which the audit log records: an address invited (`person_invited`), by an ID of the invitation link, never the address; a person's sessions ended (`sessions_ended`, one or all); their account unlocked (`account_unlocked`, with the kinds of sign-in method unlocked).
+- `PersonChanged` is a new event for a change about a person, which the audit log records: an address invited (`person_invited`), by an ID of the invitation link, never the address; a person's sessions ended (`sessions_ended`, one or all); their account unlocked (`account_unlocked`, with the kinds of sign-in method unlocked); a person offboarded (`person_offboarded`, with the admin's reason) or enabled again (`person_enabled`).
+- `Lanyard\People\Offboarding::offboard()` offboards someone in one call: signed out everywhere, every code and token revoked, and every group, assignment, consent and admin role taken and every waiting access request denied, each in the audit log by whoever did it. Deleting a user revokes their admin roles too.
 
 ### `lanyard/keyring`
 

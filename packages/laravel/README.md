@@ -65,6 +65,19 @@ Event::listen(function (SignalReceived $event) {
 
 Your listener runs inside the transaction that accepts the signal, so if it throws, the signal is rolled back and the sender sends it again.
 
+## Offboarding
+
+Lanyard doesn't know whom your app has disabled, so offboarding someone has two halves. Your app turns them away first: its sign in refuses them, and so does a middleware for the sessions they already have. Then `Offboarding` signs them out everywhere and takes what Lanyard gave them (groups, assignments, consents, admin roles, waiting requests; "Offboarding" in [its README](../lanyard/README.md#offboarding)):
+
+```php
+use Lanyard\People\Offboarding;
+
+$user->forceFill(['disabled_at' => now()])->save(); // your app's own column, which its sign in checks
+app(Offboarding::class)->offboard((string) $user->getKey(), (string) $admin->getKey(), 'Left the company');
+```
+
+Until your sign in refuses them, they could sign in again, and an app open to everyone would admit them. Letting them back in is your app's alone and gives none of it back.
+
 ## Credential changes
 
 The adapter reports credential changes as CAEP credential-change to apps with a stream ("Security event streams" in [Lanyard's README](../lanyard/README.md#security-event-streams-ssf)): Laravel's `PasswordReset` (Breeze's and Fortify's resets fire it) as `password` `update`. When laravel/fortify is installed, it also reports Fortify's password update and two-factor turned on (`app` `create`: from confirmation when Fortify's `confirm` option is set, otherwise from enabling) and off (`app` `delete`). When laravel/passkeys is installed, it reports a passkey registered or deleted (`fido2-platform` or `fido2-roaming`). These stay on whatever `hooks` says. Report anything else yourself, Breeze's profile password update say (its `PasswordController@update` fires no event) or a factor of your own:

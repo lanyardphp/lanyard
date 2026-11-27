@@ -90,7 +90,7 @@ final readonly class RecordInAuditLog
 
     public function personChanged(PersonChanged $event): void
     {
-        $this->log->record($event->change, $event->actorId, $event->userId, details: $event->details);
+        $this->log->record($event->change, $event->actorId, $event->userId, details: $event->details, reason: $event->reason);
     }
 
     public function tokenIssued(TokenIssued $event): void

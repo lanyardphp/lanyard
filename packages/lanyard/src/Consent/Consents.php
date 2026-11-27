@@ -103,6 +103,24 @@ final readonly class Consents
     }
 
     /**
+     * Forget everything the person allowed any client, as withdraw() does
+     * each: when they're offboarded.
+     *
+     * @param  string|null  $actorId  who withdrew it: a person's ID, or null for an operator or the host's code
+     * @return int how many clients they had allowed something
+     */
+    public function withdrawAll(string $userId, ?string $actorId): int
+    {
+        $clientIds = $this->table()->where('user_id', $userId)->distinct()->orderBy('client_id')->pluck('client_id');
+
+        foreach ($clientIds as $clientId) {
+            $this->withdraw($userId, (string) $clientId, $actorId);
+        }
+
+        return $clientIds->count();
+    }
+
+    /**
      * How many people have allowed each client something, by client ID,
      * whatever the resources: for an admin's list of agents.
      *
