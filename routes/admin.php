@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AccessRequestsController;
 use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AppsController;
+use App\Http\Controllers\Admin\GroupsController;
 use App\Http\Controllers\Admin\PeopleController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,11 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::get('people', [PeopleController::class, 'index'])->name('people');
             Route::post('people/invite', [PeopleController::class, 'invite'])->name('people.invite');
             Route::get('people/{person}', [PeopleController::class, 'show'])->name('people.show');
+            Route::get('groups', [GroupsController::class, 'index'])->name('groups');
+            Route::post('groups', [GroupsController::class, 'store'])->name('groups.store');
+            Route::get('groups/{group}', [GroupsController::class, 'show'])->name('groups.show');
+            Route::patch('groups/{group}', [GroupsController::class, 'rename'])->name('groups.rename');
+            Route::delete('groups/{group}', [GroupsController::class, 'destroy'])->name('groups.destroy');
             Route::get('apps', [AppsController::class, 'index'])->name('apps');
             Route::inertia('apps/new', 'admin/apps/create')->name('apps.create');
             Route::post('apps', [AppsController::class, 'store'])->name('apps.store');

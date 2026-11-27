@@ -44,6 +44,9 @@ final readonly class ConsoleAuthorizer
             'admin.members.extend' => Ability::ManageMembers,
             'admin.activity.export' => Ability::ExportAuditLog,
             'admin.people.invite' => Ability::InvitePeople,
+            'admin.groups.store' => Ability::ManageGroups,
+            'admin.groups.rename' => Ability::ManageGroups,
+            'admin.groups.destroy' => Ability::ManageGroups,
         ];
     }
 

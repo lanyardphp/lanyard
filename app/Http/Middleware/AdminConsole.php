@@ -35,6 +35,7 @@ final readonly class AdminConsole
         ],
         'Directory' => [
             ['People', 'admin.people', Ability::ReadConsole],
+            ['Groups', 'admin.groups', Ability::ReadConsole],
         ],
         'Apps' => [
             ['Apps', 'admin.apps', Ability::ReadConsole],

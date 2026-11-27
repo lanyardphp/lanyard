@@ -134,7 +134,7 @@ class ConsoleGuardTest extends TestCase
                 ->where('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
                 ->where('adminNav', [
                     ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
-                    ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people']]],
+                    ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
                     ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
                     ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests']]],
                     ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
