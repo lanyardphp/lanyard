@@ -123,3 +123,7 @@ Robert's call, later, once a version is stable and tested. Each step is his, in 
    ```bash
    gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard   # paste the token when asked
    ```
+
+## Deprecations
+
+Before a public part of a package is removed or changed in a way that breaks code using it (a class, method, parameter, event payload, config key, env var, route name, command option or table), it is marked `@deprecated`, naming what replaces it, and `UPGRADING.md` says so, one release before the change. That holds between 0.x minor versions too, although a minor version before 1.0 may break things. Classes and methods marked `@internal`, the starter kit's console classes among them, are not public and may change in any release.
