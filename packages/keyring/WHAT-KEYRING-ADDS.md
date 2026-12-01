@@ -4,7 +4,7 @@ Lanyard runs on either of two adapters. [`lanyard/keyring`](README.md) hands it 
 
 The table sets them side by side, one row per job an adapter does for Lanyard: what the code does now, and the tests that show it. The sections after it go into each row.
 
-Where the tests are: in the Keyring column, `packages/keyring/tests/Feature/` (`SessionEndTestCase` runs on both registry drivers, as `DatabaseRegistrySessionEndTest` and `CacheRegistrySessionEndTest`); in the plain column, `packages/laravel/tests/Feature/`. `ProtocolConformance` is Lanyard's shared protocol suite (`packages/lanyard/src/Testing/`): `KeyringProtocolTest` runs it on Keyring, `LaravelProtocolTest` (the default `aal1`) and `TwoLevelProtocolTest` (`aal1` and `aal2`) on the plain adapter, and the starter app and the Breeze app CI builds run it too. "The starter's" tests are in this repository's `tests/Feature/Oidc/`, "the core's" in `packages/lanyard/tests/Feature/`, and `oidcc-*` names are conformance modules.
+Where the tests are: in the Keyring column, `packages/keyring/tests/Feature/` (`SessionEndTestCase` runs on both registry drivers, as `DatabaseRegistrySessionEndTest` and `CacheRegistrySessionEndTest`); in the plain column, `packages/laravel/tests/Feature/`. `ProtocolConformance` is Lanyard's shared protocol suite (`packages/lanyard/src/Testing/`): `KeyringProtocolTest` runs it on Keyring, `LaravelProtocolTest` (the default `aal1`) and `TwoLevelProtocolTest` (`aal1` and `aal2`) on the plain adapter, and the starter app and the Breeze app CI builds run it too. "The starter's" tests are in lanyardphp/server's `tests/Feature/Oidc/`, "the core's" in `packages/lanyard/tests/Feature/`, and `oidcc-*` names are conformance modules.
 
 ## Side by side
 
