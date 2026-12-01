@@ -157,6 +157,7 @@ final class HeadlessInteractionsTest extends TestCase
 
     public function test_past_the_limit_on_metadata_document_fetches_the_error_goes_to_the_frontend(): void
     {
+        $this->freezeSecond();
         config([
             'lanyard.client_metadata_documents.enabled' => true,
             'lanyard.client_metadata_documents.allowed_hosts' => ['agent.example'],
