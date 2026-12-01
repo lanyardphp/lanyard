@@ -16,7 +16,7 @@ Lanyard is before 1.0: a minor version may break things, and connect's `UPGRADIN
 
 ## Requirements
 
-PHP 8.5 or later (tested on 8.5 and 8.6), Composer, and an OpenID provider. A Lanyard provider ([`lanyard/starter-kit`](https://github.com/lanyardphp/starter-kit) is one) shows all of the above. Any other works with `OIDC_PROFILE=standard`, without the directory: teams then show no names and send no invitations.
+PHP 8.5 or later (tested on 8.5 and 8.6), Composer, and an OpenID provider. A Lanyard provider ([Lanyard's server](https://github.com/lanyardphp/server) is one) shows all of the above. Any other works with `OIDC_PROFILE=standard`, without the directory: teams then show no names and send no invitations.
 
 ## Run it
 
@@ -28,7 +28,7 @@ cp .env.example .env && php artisan key:generate
 touch database/database.sqlite && php artisan migrate
 ```
 
-Register the app with the provider. With the starter kit on `http://localhost:8000` (its first run), in the kit's folder:
+Register the app with the provider. With Lanyard's server on `http://localhost:8000`, in its Laravel app's folder:
 
 ```bash
 php artisan lanyard:client "Example app" --redirect-uri=http://127.0.0.1:8001/auth/callback \
@@ -38,13 +38,13 @@ php artisan lanyard:client "Example app" --redirect-uri=http://127.0.0.1:8001/au
     --client-credentials --access=staff
 ```
 
-It prints the app's client ID and secret. Put them in this app's `.env` as `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (`OIDC_ISSUER` is already the kit's `http://localhost:8000`), then:
+It prints the app's client ID and secret. Put them in this app's `.env` as `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (`OIDC_ISSUER` is already the server's `http://localhost:8000`), then:
 
 ```bash
 php artisan serve --port=8001   # http://127.0.0.1:8001, APP_URL in .env
 ```
 
-The app is on `127.0.0.1` and the kit on `localhost`: two hosts, so the browser keeps their cookies apart. On one host, two ports would share them.
+The app is on `127.0.0.1` and the server on `localhost`: two hosts, so the browser keeps their cookies apart. On one host, two ports would share them.
 
 ## Configuration
 

@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
 # Builds the release and tests it as strangers get it, into release_out
 # (bin/release/local, where it exists; else ~/.cache/lanyard-release): the
-# export (bin/release/export), the example app made from it, the starter kit
-# made from the server checkout beside this one (server_dir in
-# bin/release/repos, at its HEAD), the split repos and the dist (the local
-# Composer repository standing in for Packagist, with the kit); then
-# bin/release/test-splits, composer create-project of the kit from the dist
-# with npm and its tests, the example app cloned from its repo with its
+# export (bin/release/export), the example app made from it, the split repos
+# and the dist (the local Composer repository standing in for Packagist);
+# then bin/release/test-splits, the example app cloned from its repo with its
 # README's install and its tests, and bin/ci/release-e2e (the example app
-# signing in to the kit and to a fresh Breeze app). bin/release/scan over all
-# of it, and a check that none of the repos has a remote, run first, after the
-# build.
+# signing in to a fresh Breeze app). bin/release/scan over all of it, and a
+# check that none of the repos has a remote, run first, after the build.
 #
 # Without --push it takes no outward step and prints the commands of
 # RELEASING.md's go list, read from it. With --push, which refuses to start
-# while this checkout or the server checkout has uncommitted changes, it then
-# pushes, by URL (push_url in bin/release/repos, never a configured remote,
-# never a token in the URL), to the repos named, or all of them: the splits,
-# the kit and the example app get main and their v<release_version> tag. The
-# monorepo, developed on GitHub, isn't one of them. It creates no repository.
+# while this checkout has uncommitted changes, it then pushes, by URL
+# (push_url in bin/release/repos, never a configured remote, never a token in
+# the URL), to the repos named, or all of them: the splits and the example
+# app get main and their v<release_version> tag. The monorepo, developed on
+# GitHub, isn't one of them. It creates no repository.
 #
 # Its own folder, release_out/publish, gets a .lanyard-publish marker, as does
 # each folder it makes there, and is replaced only when it carries one.
@@ -35,7 +31,7 @@ fi
 usage='usage: bin/release/publish [--push [repo...]]'
 all=()
 for entry in "${splits[@]}"; do all+=("${entry#*:}"); done
-all+=("$starter_kit" "$example_app")
+all+=("$example_app")
 push=
 targets=("${all[@]}")
 if [[ ${1-} == --push ]]; then
@@ -51,23 +47,15 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 idp=$(cd "$here/../.." && pwd)
-server=$(cd "$idp/../$server_dir" 2>/dev/null && pwd -P) || {
-    echo "publish: no server checkout at $idp/../$server_dir: clone lanyardphp/server there (server_dir in bin/release/repos)" >&2
-    exit 66
-}
-# --push ships what's built from HEAD, but bin/ci/release-e2e runs the README
-# blocks of both checkouts as they are on disk: nothing uncommitted, then.
-if [[ -n $push ]]; then
-    for repo in "$idp" "$server"; do
-        if [[ -n $(git -C "$repo" status --porcelain) ]]; then
-            echo "publish: $repo has uncommitted changes, which --push would leave out of what it pushes though its tests ran them; commit them first" >&2
-            exit 73
-        fi
-    done
+# --push ships what's built from HEAD, but bin/ci/release-e2e runs connect's
+# README block as it is on disk: nothing uncommitted, then.
+if [[ -n $push && -n $(git -C "$idp" status --porcelain) ]]; then
+    echo "publish: $idp has uncommitted changes, which --push would leave out of what it pushes though its tests ran them; commit them first" >&2
+    exit 73
 fi
 out=${release_out:-${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-release}
 mono=$out/export/$monorepo splits_dir=$out/splits dist=$out/dist
-kit=$out/apps/$starter_kit example=$out/apps/$example_app
+example=$out/apps/$example_app
 tag=v$release_version
 marker=.lanyard-publish
 work=$out/publish
@@ -84,24 +72,22 @@ step() { printf '\n==> %s\n' "$1"; }
 git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
 repo_dir() {
     case $1 in
-        "$starter_kit") echo "$kit" ;;
         "$example_app") echo "$example" ;;
         *) echo "$splits_dir/$1.git" ;;
     esac
 }
 
-step 'export, starter kit, example app, splits, dist'
+step 'export, example app, splits, dist'
 [[ -d $out/apps ]] || marked_dir "$out/apps"
 "$here/export" "$out/export"
-"$here/starter-kit" "$server" "$kit"
 "$here/example-app" "$mono/$rp_dir" "$example"
 "$here/split" "$mono" "$splits_dir" | sed '/^# Not pushed/,$d' # publish prints its own
-"$here/dist" "$splits_dir" "$dist" "$kit"
+"$here/dist" "$splits_dir" "$dist"
 
 step 'scan'
 marked_dir "$work/dist"
 for zip in "$dist"/*.zip; do unzip -q "$zip" -d "$work/dist/$(basename "$zip" .zip)"; done
-"$here/scan" "$mono" "$splits_dir" "$work/dist" "$kit" "$example"
+"$here/scan" "$mono" "$splits_dir" "$work/dist" "$example"
 
 step 'no remotes'
 for repo in "${all[@]}"; do
@@ -122,17 +108,6 @@ jq -n --arg url "$(file_url "$dist")" --arg cache "$(composer config --global ca
     '{config: {"cache-dir": $cache}, repositories: [{type: "composer", url: $url}]}' >"$work/composer-home/config.json"
 export COMPOSER_HOME=$work/composer-home
 
-step 'the starter kit: composer create-project from the dist, npm, its tests'
-marked_dir "$work/kit"
-(
-    cd "$work/kit"
-    composer create-project --no-interaction --no-progress "lanyard/$starter_kit" my-idp
-    cd my-idp
-    npm ci --no-audit --no-fund
-    npm run build
-    php artisan test
-)
-
 step 'the example app: cloned from its repo, its README install, its tests'
 git init -q -b main "$work/example-app"
 : >"$work/example-app/.git/$marker"
@@ -149,8 +124,8 @@ git init -q -b main "$work/example-app"
 )
 unset COMPOSER_HOME
 
-step 'the example app against the kit and a Breeze app, in compose'
-"$idp/bin/ci/release-e2e" "$dist" "$example" "$server"
+step 'the example app against a Breeze app, in compose'
+"$idp/bin/ci/release-e2e" "$dist" "$example"
 
 if [[ -z $push ]]; then
     step "Not pushed. RELEASING.md's go list, every outward step:"

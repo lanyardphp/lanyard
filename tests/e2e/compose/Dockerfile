@@ -18,11 +18,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # Owned by www-data, so the volumes mounted here start out writable for it
 # (/src/lanyard-breeze: the Breeze app bin/ci/conformance laravel and
-# bin/ci/release-e2e build; /src/my-idp, /src/example-kit and
-# /src/example-breeze: the starter kit and the example app bin/ci/release-e2e
-# installs).
-RUN mkdir -p /src/lanyard /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca \
-    && chown www-data:www-data /src/lanyard /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca
+# bin/ci/release-e2e build; /src/example-breeze: the example app
+# bin/ci/release-e2e installs).
+RUN mkdir -p /src/lanyard /src/lanyard-breeze /src/example-breeze /ca \
+    && chown www-data:www-data /src/lanyard /src/lanyard-breeze /src/example-breeze /ca
 
 # www-data's own home (/var/www) isn't writable, and Composer, npm and
 # PsySH (tinker) keep their caches and settings under HOME. Path repositories

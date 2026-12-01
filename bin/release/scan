@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Scans whole trees (an export, splits, an unzipped dist, the kit, the example
-# app; .git included) for private content before anything is published: every
+# Scans whole trees (an export, splits, an unzipped dist, the example app;
+# .git included) for private content before anything is published: every
 # file's text, every path and symlink target, against the pattern below, and
 # every path against bin/release/repos's deny lists. Prints each hit and exits
 # 1 on any, 0 on none.
