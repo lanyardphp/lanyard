@@ -5,26 +5,26 @@
 #
 # The PHP suites run at the same time, as GitHub runs them on runners of their
 # own, in lanes whose jobs run one after another: a lane per database for the
-# IdP's and the relying party's suites, a lane per package, whose runs share
-# its vendor/, and one for the Breeze app, built once for its three databases.
+# relying party's suite, a lane per package, whose runs share its vendor/, and
+# one for the Breeze app, built once for its three databases.
 # bin/ci/with-database gives every run its own container and port. Each suite
 # runs in parallel itself, TEST_PROCESSES=5 at once rather than one per core,
 # since the nine lanes share the cores. Each job's output is printed whole
 # once the last lane is done.
 #
-# Lint and the frontend check run first, side by side. The frontend check never
-# runs beside the PHP suites: its build empties public/build, and the
-# starter's pages read the build's fonts (@fonts) even with Vite faked.
+# Lint and the frontend check run first, side by side.
 #
-# The browser suites (e2e, the providers, the starter's own) then run one
-# after another, and last the four conformance plans at the same time, each in
-# a compose project of its own. The suite's build and the compose image are
-# made once before they start, so they don't each build them at the same time.
-# Playwright never runs beside them: it clears test-results/, where they write
-# their results.
+# The providers' browser suite then runs, and last the three conformance plans
+# at the same time, each in a compose project of its own. The suite's build and
+# the compose image are made once before they start, so they don't each build
+# them at the same time. Playwright never runs beside them: it clears
+# test-results/, where they write their results.
 #
-# Every job but e2e, the providers and conformance (containers on PHP 8.5)
-# runs on the php first on PATH, the Breeze app's build included:
+# The identity provider's jobs (its PHP suite, its browser suites, the
+# provider and SSF transmitter conformance plans) run in lanyardphp/server.
+#
+# Every job but the providers and conformance (containers on PHP 8.5) runs on
+# the php first on PATH, the Breeze app's build included:
 # PATH=/opt/homebrew/opt/php/bin:$PATH bin/ci/all runs them on Homebrew's php
 # instead. Lint refuses 8.6 and fails there: CI runs it on 8.5 only, and
 # composer-require-checker must run on the minimum (bin/ci/lint).
@@ -32,11 +32,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 php -r 'echo "==> PHP ", PHP_VERSION, " (", PHP_BINARY, ")", PHP_EOL;'
 
-lanes=(
-    'bin/ci/php-tests sqlite;bin/ci/rp-tests sqlite'
-    'bin/ci/php-tests pgsql;bin/ci/rp-tests pgsql'
-    'bin/ci/php-tests mysql;bin/ci/rp-tests mysql'
-)
+lanes=('bin/ci/rp-tests sqlite' 'bin/ci/rp-tests pgsql' 'bin/ci/rp-tests mysql')
 for package in lanyard keyring directory connect laravel; do
     lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
 done
@@ -98,13 +94,13 @@ run_lanes 'bin/ci/lint' 'bin/ci/frontend'
 printf '\n==> the PHP suites, at the same time\n'
 run_lanes "${lanes[@]}"
 
-for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/browser' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
+for job in 'bin/ci/providers' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done
 
 printf '\n==> the conformance plans, at the same time\n'
-run_lanes 'bin/ci/conformance ssf' 'bin/ci/conformance op' 'bin/ci/conformance laravel' 'bin/ci/conformance rp'
+run_lanes 'bin/ci/conformance ssf-receiver' 'bin/ci/conformance laravel' 'bin/ci/conformance rp'
 
 printf '\n'
 status=0

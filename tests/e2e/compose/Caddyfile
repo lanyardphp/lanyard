@@ -1,21 +1,13 @@
-# TLS for the three hosts with the run's certificate (prepare), and PHP over
+# TLS for the hosts with the run's certificate (prepare), and PHP over
 # FastCGI as Valet's nginx does it, so the apps see HTTPS=on and the real Host
-# without trusting any forwarded headers. Plain http redirects to https, which
-# is how bin/sso-demo tells which scheme a host is served with.
+# without trusting any forwarded headers. Plain http redirects to https.
 {
 	admin off
 }
 
-lanyard.test {
-	tls /ca/server.crt /ca/server.key
-	root * /src/lanyard/public
-	php_fastcgi idp:9000
-	file_server
-}
-
 test-relying-party.test, test-relying-party-b.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/test-relying-party/public
+	root * /src/lanyard/tests/relying-party/public
 	php_fastcgi app:9000
 	file_server
 }
@@ -25,7 +17,7 @@ test-relying-party.test, test-relying-party-b.test {
 # reads when APP_ENV says so (conformance/rp/setup.sh writes it).
 lanyard-rp.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/test-relying-party/public
+	root * /src/lanyard/tests/relying-party/public
 	php_fastcgi app:9000 {
 		env APP_ENV conformance
 	}
@@ -53,7 +45,7 @@ keycloak.test {
 
 lanyard-rp-keycloak.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/test-relying-party/public
+	root * /src/lanyard/tests/relying-party/public
 	php_fastcgi app:9000 {
 		env APP_ENV keycloak
 	}
@@ -67,7 +59,7 @@ authentik.test {
 
 lanyard-rp-authentik.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/test-relying-party/public
+	root * /src/lanyard/tests/relying-party/public
 	php_fastcgi app:9000 {
 		env APP_ENV authentik
 	}

@@ -1,7 +1,10 @@
-# The SSO demo for the browser tests, in place of Valet: bin/ci/e2e runs it.
-# The identity provider and both apps answer on their Valet hostnames, as
-# aliases of a TLS proxy using a CA made for the run. Both repos are copies in
-# volumes, at the same paths in every container. No port is published.
+# The relying party for the connector's browser and conformance runs, in
+# place of Valet: bin/ci/providers and bin/ci/conformance layer their services
+# on it. Its two demo hosts (app A and app B) and the hosts those layers add
+# answer as aliases of a TLS proxy using a CA made for the run. This repo is a
+# copy in a volume, at the same path in every container, and the relying
+# party is its tests/relying-party. The identity provider lives in
+# lanyardphp/server. No port is published.
 name: lanyard-ci-e2e
 
 x-php: &php
@@ -14,62 +17,46 @@ x-https-up: &https-up
     retries: 60
 
 services:
-    # One-off commands: copying the repos in, prepare, bin/sso-demo.
+    # One-off commands: copying the repo in, prepare, the setup scripts.
     php:
         <<: *php
         profiles: [tools]
         user: www-data
         working_dir: /src/lanyard
-        environment:
-            SSO_CA_BUNDLE: /ca/ca.crt
-            # The relying party's copy, for bin/ci/sso-app-path in here.
-            SSO_APP_PATH: /src/test-relying-party
         volumes:
-            - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - repo:/src/lanyard
             - ca:/ca
-
-    idp:
-        <<: *php
-        volumes:
-            - idp:/src/lanyard
-            - ca:/ca:ro
-        healthcheck:
-            <<: *https-up
-            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://lanyard.test/up
 
     # App A and app B: one codebase, told apart by host (its bootstrap/app.php).
     app:
         <<: *php
         volumes:
-            - app:/src/test-relying-party
+            - repo:/src/lanyard
             - ca:/ca:ro
         healthcheck:
             <<: *https-up
             test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://test-relying-party.test/up https://test-relying-party-b.test/up
 
-    # The CA too: a command that takes someone's access away (lanyard:member
-    # remove, lanyard:sweep) sends the app its logout token from here.
+    # `php artisan` in the relying party for the bridges (artisan.mjs).
     artisan:
         <<: *php
         user: www-data
         command: php -S 0.0.0.0:8080 /src/lanyard/tests/e2e/compose/artisan.php
+        environment:
+            ARTISAN_REPOS: lanyard/tests/relying-party
         volumes:
-            - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - repo:/src/lanyard
             - ca:/ca:ro
 
     proxy:
         image: mirror.gcr.io/library/caddy:2.11.9-alpine
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
-            - idp:/src/lanyard:ro
-            - app:/src/test-relying-party:ro
+            - repo:/src/lanyard:ro
             - ca:/ca:ro
         networks:
             default:
                 aliases:
-                    - lanyard.test
                     - test-relying-party.test
                     - test-relying-party-b.test
                     - lanyard-rp.test
@@ -87,18 +74,17 @@ services:
         shm_size: 1gb
         working_dir: /src/lanyard
         environment:
-            E2E_IDP_URL: https://lanyard.test
+            # No identity provider here (bin/ci/conformance laravel sets the
+            # Breeze app's); set, so tests/e2e/sso.ts reads no IdP's .env.
+            E2E_IDP_URL: ''
             E2E_APP_A_URL: https://test-relying-party.test
             E2E_APP_B_URL: https://test-relying-party-b.test
-            E2E_SP_PATH: /src/test-relying-party
-            E2E_ARTISAN_IDP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard
-            E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs test-relying-party
+            E2E_SP_PATH: /src/lanyard/tests/relying-party
+            E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard/tests/relying-party
         volumes:
-            - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - repo:/src/lanyard
             - ../../../test-results:/results
 
 volumes:
-    idp:
-    app:
+    repo:
     ca:

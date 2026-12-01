@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
-# Brings the SSO demo up in docker compose: copies both repos into volumes
-# (their tracked and unignored files, so the checkouts' env files, databases,
-# vendor/ and node_modules/ are left alone), prepares, starts everything and
-# resets the demo with bin/sso-demo. The caller chooses the compose files and
-# project (COMPOSE_FILE, COMPOSE_PROJECT_NAME) and tears it all down. The
-# relying party is copied from wherever bin/ci/sso-app-path finds it.
+# Brings the relying party up in docker compose: copies this repo into its
+# volume (its tracked and unignored files, so the checkout's env files,
+# databases, vendor/ and node_modules/ are left alone), prepares and starts
+# everything. The caller chooses the compose files and project (COMPOSE_FILE,
+# COMPOSE_PROJECT_NAME) and tears it all down.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-app=$(bin/ci/sso-app-path)
-
-copy_in() {
-    local repo=$1 target=$2
-    git -C "$repo" ls-files -z --cached --others --exclude-standard |
-        docker compose run --rm -T --volume "$repo:/mnt/repo:ro" php sh -c \
-            "tar -C /mnt/repo --null --verbatim-files-from --files-from=- --ignore-failed-read -cf - | tar -C $target -xf -"
-}
 
 docker compose build --quiet
-copy_in "$PWD" /src/lanyard
-copy_in "$app" /src/test-relying-party
+git ls-files -z --cached --others --exclude-standard |
+    docker compose run --rm -T --volume "$PWD:/mnt/repo:ro" php sh -c \
+        "tar -C /mnt/repo --null --verbatim-files-from --files-from=- --ignore-failed-read -cf - | tar -C /src/lanyard -xf -"
 docker compose run --rm php tests/e2e/compose/prepare
 docker compose up --detach --wait --wait-timeout 180
-docker compose run --rm php bin/sso-demo

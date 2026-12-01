@@ -1,27 +1,20 @@
 #!/usr/bin/env bash
-# First the names packages/keyring/WHAT-KEYRING-ADDS.md cites: each row proves
-# what it says with a test or a conformance module, so every test_… it names
-# is a test method, each Class::test_… is one in a file of that class, and
-# every oidcc-… module is in a conformance baseline. A miss prints the name.
-#
-# Then the env tables: the first column of the table under each README's
+# First the env tables: the first column of the table under each README's
 # "Environment variables" heading. Every env('…') in packages/<p>/config/*.php
-# is a row in packages/<p>/README.md, and every row is read there. For the
-# starter, every variable its config/ reads and laravel/laravel's config
-# doesn't (at the version bin/ci/breeze-app pins, fetched by Composer: the
-# rest is Laravel's own) is a row in bin/release/starter-kit.d/README.md, the
-# kit's README, and every row is read in config/. Every OIDC_… the example
-# app's README and .env.example (bin/release/example-app.d) name is a row in
-# packages/connect/README.md. A miss prints the name.
+# is a row in packages/<p>/README.md, and every row is read there. Every
+# OIDC_… the example app's README and .env.example (bin/release/example-app.d)
+# name is a row in packages/connect/README.md. A miss prints the name. (The
+# names packages/keyring/WHAT-KEYRING-ADDS.md cites and the starter kit's env
+# table are checked in lanyardphp/server, where its tests and config are.)
 #
-# Then Pint over the IdP (its packages included), then PHPStan in the IdP, in
-# each package (installed on its own first, its siblings from packages/
-# through bin/ci/with-siblings, as bin/ci/package-tests does) and
+# Then Pint over the repo (the packages and the relying party included), then
+# PHPStan in each package (installed on its own first, its siblings from
+# packages/ through bin/ci/with-siblings, as bin/ci/package-tests does) and
 # in the relying party (bin/ci/sso-app-path), and Pint there.
 # One at a time: PHPStan runs in parallel share caches and fail spuriously.
 #
-# Then composer-require-checker in each package and both apps: code using a
-# class, function or constant of a package or PHP extension that its
+# Then composer-require-checker in each package and the relying party: code
+# using a class, function or constant of a package or PHP extension that its
 # composer.json doesn't require fails, even when another requirement brings
 # it in. It reads the autoloaded code and bin/ci/composer-require-checker.json's
 # scan-files. That file lets twelve symbols through, for every package and app:
@@ -77,32 +70,6 @@ require_checker_version=4.24.0
 require_checker_sha256=35d1dfdd7aa94a750f4b4c9b0b22dd5e76b5e9e35fb910c8901f3dafd2ad2ab9
 require_checker=${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-ci/composer-require-checker-$require_checker_version.phar
 
-check_comparison_names() { # <page>
-    local page=$1 missing=0 name pair class defined_in
-    local tests=(packages/*/tests packages/lanyard/src/Testing tests bin/ci/breeze-app.d)
-    printf 'the tests and modules %s names\n' "$page"
-    while IFS= read -r name; do
-        grep -rqE --include='*.php' "function $name\(" "${tests[@]}" && continue
-        echo "$page names $name, which no test defines" >&2
-        missing=1
-    done < <(grep -oE '\btest_[a-z0-9_]+' "$page" | sort -u)
-    while IFS= read -r name; do
-        grep -rqF --include='*.json' "\"$name\"" conformance && continue
-        echo "$page names $name, which no conformance baseline holds" >&2
-        missing=1
-    done < <(grep -oE '\boidcc-[a-z0-9-]+' "$page" | sort -u)
-    while IFS= read -r pair; do
-        class=${pair%%::*} name=${pair##*::}
-        defined_in=$(find "${tests[@]}" -name "$class.php" -exec grep -lE "function $name\(" {} + || true)
-        [[ -n $defined_in ]] && continue
-        echo "$page names $pair, which no $class.php defines" >&2
-        missing=1
-    done < <(grep -oE '\b[A-Z][A-Za-z]+::test_[a-z0-9_]+' "$page" | sort -u)
-    return "$missing"
-}
-
-check_comparison_names packages/keyring/WHAT-KEYRING-ADDS.md
-
 copies=$(mktemp -d)
 trap 'rm -rf "$copies"' EXIT
 
@@ -138,15 +105,11 @@ for package in packages/*/; do
     reads=$(env_reads "$package"config/*.php)
     check_env_table "${package}README.md" "$reads" "$reads" || env_tables=missing
 done
-laravel=$(sed -n 's/^laravel=//p' bin/ci/breeze-app)
 printf 'one laravel/laravel pin, the laravel= in bin/ci/breeze-app\n'
 if git grep -nE 'laravel/laravel:[0-9]' -- bin tests; then
     echo "the scripts above pin laravel/laravel themselves: read bin/ci/breeze-app's laravel= instead" >&2
     exit 1
 fi
-composer create-project "laravel/laravel:${laravel:?no laravel= pin in bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
-reads=$(env_reads config/*.php)
-check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads" || env_tables=missing
 # The example app is configured through lanyard/connect's variables alone.
 printf 'the OIDC_ variables bin/release/example-app.d names\n'
 rows=$(env_rows packages/connect/README.md)
@@ -158,7 +121,6 @@ done < <(grep -ohE '\bOIDC_[A-Z0-9_]+' bin/release/example-app.d/README.md bin/r
 [[ $env_tables == ok ]] || exit 1 # bash 3.2 (macOS) takes no errexit from [[ ]]
 
 vendor/bin/pint --test
-vendor/bin/phpstan --no-progress
 
 for package in packages/*/; do
     (cd "$package" && "$with_siblings" composer update --no-interaction --no-progress --quiet && vendor/bin/phpstan --no-progress)
@@ -210,9 +172,8 @@ for package in packages/*/; do
     check_requirements "$copies/${package}composer.json"
 done
 
-check_requirements composer.json
 check_requirements "$app/composer.json"
 
-for directory in packages/*/ . "$app"; do
+for directory in packages/*/ "$app"; do
     check_test_requirements "$directory"
 done

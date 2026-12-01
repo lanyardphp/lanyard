@@ -2,16 +2,14 @@
 # The SQLite suites a pull request runs (.github/workflows/ci.yml). Reads the
 # changed paths on stdin, one per line (git diff --name-only), and prints each
 # suite once, as the bin/ci command without its database, and "frontend"
-# (bin/ci/frontend) for the starter's resources/, package.json,
-# package-lock.json, vite.config.ts and tsconfig.json, beside their suites:
-# - packages/<p>/: package-tests <p>, and the suite of every package and app
-#   whose composer.json requires it (only <p>'s for its tests/);
-# - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite and
+# (bin/ci/frontend) for TypeScript and JavaScript, package.json,
+# package-lock.json and tsconfig.json, beside their suites:
+# - packages/<p>/: package-tests <p>, and the suite of every package and the
+#   relying party whose composer.json requires it (only <p>'s for its tests/);
+# - tests/relying-party/: rp-tests; bin/ci/ and .github/: every suite and
 #   frontend;
-# - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
-#   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
-#   bin/sso-demo): none; but conformance/setup.sh, which the starter's
-#   ConformanceSetupTest runs, and any other path are the starter's: php-tests.
+# - anything else (Markdown, docs/, and what only workflow_dispatch tests:
+#   the browser specs, conformance/, bin/release/): none.
 # Lint runs on every pull request regardless. Try it with a sample list:
 #   printf '%s\n' packages/connect/src/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
@@ -33,7 +31,6 @@ dependents() {
             echo "package-tests ${dir#packages/}"
         fi
     done
-    if requires . "$name"; then echo php-tests; fi
     if requires "$app" "$name"; then echo rp-tests; fi
 }
 
@@ -43,18 +40,15 @@ every_suite() {
         dir=${dir%/}
         echo "package-tests ${dir#packages/}"
     done
-    echo php-tests
     echo rp-tests
     echo frontend
 }
 
 while IFS= read -r path; do
     case $path in
-        resources/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
+        *.ts | *.js | package.json | package-lock.json | tsconfig.json) echo frontend ;;
     esac
     case $path in
-        conformance/setup.sh) echo php-tests ;;
-        *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
         bin/ci/* | .github/*) every_suite ;;
         packages/*/*)
             package=${path#packages/}
@@ -64,7 +58,6 @@ while IFS= read -r path; do
             echo "package-tests $package"
             [[ $path == packages/$package/tests/* ]] || dependents "$package"
             ;;
-        test-relying-party/*) echo rp-tests ;;
-        *) echo php-tests ;;
+        tests/relying-party/*) echo rp-tests ;;
     esac
 done | sort -u
