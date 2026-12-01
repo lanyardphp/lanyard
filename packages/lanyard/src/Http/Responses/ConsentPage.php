@@ -8,6 +8,7 @@ use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Http\Request;
 use Lanyard\Consent\Consents;
 use Lanyard\Http\Controllers\AccessRequestController;
+use Lanyard\Http\Interactions;
 use Lanyard\Models\Client;
 use Lanyard\Scopes;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,11 +23,13 @@ use Symfony\Component\HttpFoundation\Response;
  * it is a one-click "Continue to" page instead (continue). Its form posts to
  * ConsentController with the authorize request's parameters and decision
  * approve or deny. The view's name has its default here, as a host's
- * published views array replaces the package's whole.
+ * published views array replaces the package's whole. With a frontend of
+ * the host's own (Interactions), it shows the same, the client and the app
+ * by name and host, and answers with allow or deny.
  */
 final readonly class ConsentPage
 {
-    public function __construct(private Repository $config, private ResponseFactory $responses, private UrlGenerator $urls, private Scopes $scopes) {}
+    public function __construct(private Repository $config, private ResponseFactory $responses, private UrlGenerator $urls, private Scopes $scopes, private Interactions $interactions) {}
 
     /**
      * @param  Client|null  $app  the client that owns the resource asked for, if any
@@ -35,22 +38,35 @@ final readonly class ConsentPage
      */
     public function show(Request $request, Client $client, ?Client $app, array $scopes, array $remembered, string $redirectUri, bool $continue): Response
     {
-        return $this->responses->view($this->config->get('lanyard.views.consent', 'lanyard::consent'), [
-            'appName' => $this->config->get('app.name'),
-            'client' => $client,
-            'clientHost' => $client->metadataDocumentHost(),
+        $shown = [
             'redirectHost' => (string) parse_url($redirectUri, PHP_URL_HOST),
             'loopback' => Consents::isLoopback($redirectUri),
-            'app' => $app,
             'scopes' => array_map(fn (string $scope) => [
                 'name' => $scope,
                 'description' => $this->scopes->description($scope),
                 'remembered' => in_array($scope, $remembered, true),
             ], $scopes),
             'continue' => $continue,
+        ];
+        $parameters = AccessRequestController::authorizeParameters($request);
+
+        if ($this->interactions->haveAFrontend()) {
+            return $this->interactions->hand($request, Interactions::CONSENT, [
+                ...$shown,
+                'client' => Interactions::clientAsShown($client),
+                'app' => $app === null ? null : Interactions::clientAsShown($app),
+            ], ['parameters' => $parameters]);
+        }
+
+        return $this->responses->view($this->config->get('lanyard.views.consent', 'lanyard::consent'), [
+            ...$shown,
+            'appName' => $this->config->get('app.name'),
+            'client' => $client,
+            'clientHost' => $client->metadataDocumentHost(),
+            'app' => $app,
             'consentUrl' => $this->urls->route('lanyard.consent'),
             'csrfToken' => $request->session()->token(),
-            'parameters' => AccessRequestController::authorizeParameters($request),
+            'parameters' => $parameters,
         ]);
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Lanyard\Clients\Clients;
 use Lanyard\Contracts\HostSessions;
+use Lanyard\Http\Interactions;
 use Lanyard\Models\Client;
 use Lanyard\Sessions\IdpSessions;
 use Lanyard\Signing\Tokens;
@@ -25,6 +26,9 @@ use Symfony\Component\HttpFoundation\Response;
  * A plain link from anywhere could log people out, so without a valid
  * id_token_hint for this very person and session, from a client still signed
  * in to it, it asks first, and only the question's own form counts as a yes.
+ * With a frontend of the host's own (Interactions), the question and the
+ * refusals go there, the question without the hint, and the yes signs out
+ * and goes where the request validated.
  */
 final readonly class EndSessionController
 {
@@ -37,6 +41,7 @@ final readonly class EndSessionController
         private ResponseFactory $responses,
         private Redirector $redirector,
         private UrlGenerator $urls,
+        private Interactions $interactions,
     ) {}
 
     /** GET {prefix}/logout, which is also where a client's POST lands. */
@@ -47,6 +52,10 @@ final readonly class EndSessionController
         $user = $this->auth->guard($this->config->get('lanyard.guard'))->user();
 
         if ($user !== null && ! $this->hintIsForThisSession($request, $hostSessions, $idpSessions, $claims, $client, $user)) {
+            if ($this->interactions->haveAFrontend()) {
+                return $this->interactions->hand($request, Interactions::LOGOUT, ['client' => $client === null ? null : Interactions::clientAsShown($client)], ['redirect' => $redirect]);
+            }
+
             return $this->responses->view($this->config->get('lanyard.views.logout'), [
                 ...$this->pageData(),
                 'client' => $client,
@@ -86,7 +95,7 @@ final readonly class EndSessionController
         $clientId = $request->input('client_id', $audience);
 
         if ($audience !== null && $clientId !== $audience) {
-            $this->refuse('client_id and id_token_hint name different clients.');
+            $this->refuse($request, 'client_id and id_token_hint name different clients.');
         }
 
         $client = is_string($clientId) ? $this->clients->findFor($request, $clientId) : null;
@@ -99,7 +108,7 @@ final readonly class EndSessionController
 
         if ($redirect !== null) {
             if ($client === null || ! in_array($redirect, $client->post_logout_redirect_uris, true)) {
-                $this->refuse('post_logout_redirect_uri is not registered for this client.');
+                $this->refuse($request, 'post_logout_redirect_uri is not registered for this client.');
             }
 
             if (is_string($state = $request->input('state')) && $state !== '') {
@@ -112,11 +121,23 @@ final readonly class EndSessionController
 
     private function endSession(Request $request, HostSessions $hostSessions, ?string $redirect): Response
     {
+        return $this->redirector->away($this->signOut($request, $hostSessions, $redirect));
+    }
+
+    /**
+     * Signs the person out the host's own way, if they're signed in: a yes
+     * to the question, on its form or from a frontend (InteractionController).
+     *
+     * @param  string|null  $redirect  the request's validated post_logout_redirect_uri, with its state
+     * @return string where the browser goes next: there, or the host's home page
+     */
+    public function signOut(Request $request, HostSessions $hostSessions, ?string $redirect): string
+    {
         if ($this->auth->guard($this->config->get('lanyard.guard'))->check()) {
             $hostSessions->signOut($request);
         }
 
-        return $redirect !== null ? $this->redirector->away($redirect) : $this->redirector->to('/');
+        return $redirect ?? $this->urls->to('/');
     }
 
     /** @param  array<string, mixed>|null  $claims */
@@ -131,9 +152,11 @@ final readonly class EndSessionController
         return $session !== null && $idpSessions->sidMatches($session->handle, $client->id, (string) ($claims['sid'] ?? ''));
     }
 
-    private function refuse(string $reason): never
+    private function refuse(Request $request, string $reason): never
     {
-        throw new HttpResponseException($this->responses->view($this->config->get('lanyard.views.error'), [...$this->pageData(), 'reason' => $reason], 400));
+        throw new HttpResponseException($this->interactions->haveAFrontend()
+            ? $this->interactions->hand($request, Interactions::ERROR, ['reason' => $reason], status: 400)
+            : $this->responses->view($this->config->get('lanyard.views.error'), [...$this->pageData(), 'reason' => $reason], 400));
     }
 
     /**

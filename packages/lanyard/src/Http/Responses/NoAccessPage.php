@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\ViewErrorBag;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Http\Controllers\AccessRequestController;
+use Lanyard\Http\Interactions;
 use Lanyard\Models\Client;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -19,14 +20,26 @@ use Symfony\Component\HttpFoundation\Response;
  * (AccessRequestController) carrying the authorize request's parameters, or
  * that the person has asked and waits for a decision. The view's name has
  * its default here, as a host's published views array replaces the
- * package's whole.
+ * package's whole. With a frontend of the host's own (Interactions), it
+ * shows the same and answers with a reason to ask, or leave to go back.
  */
 final readonly class NoAccessPage
 {
-    public function __construct(private AccessRequests $accessRequests, private Repository $config, private ResponseFactory $responses, private UrlGenerator $urls) {}
+    public function __construct(private AccessRequests $accessRequests, private Repository $config, private ResponseFactory $responses, private UrlGenerator $urls, private Interactions $interactions) {}
 
     public function show(Request $request, Client $client, string $userId, string $backUrl): Response
     {
+        $pending = $this->accessRequests->hasPending($userId, $client);
+        $parameters = AccessRequestController::authorizeParameters($request);
+
+        if ($this->interactions->haveAFrontend()) {
+            return $this->interactions->hand($request, Interactions::NO_ACCESS, [
+                'client' => Interactions::clientAsShown($client),
+                'pending' => $pending,
+                'requestable' => $client->requestable,
+            ], ['parameters' => $parameters, 'back' => $backUrl], 403);
+        }
+
         $errors = $request->session()->get('errors');
         $reason = $request->old('reason');
 
@@ -34,10 +47,10 @@ final readonly class NoAccessPage
             'appName' => $this->config->get('app.name'),
             'client' => $client,
             'backUrl' => $backUrl,
-            'pending' => $this->accessRequests->hasPending($userId, $client),
+            'pending' => $pending,
             'requestUrl' => $this->urls->route('lanyard.access-requests'),
             'csrfToken' => $request->session()->token(),
-            'parameters' => AccessRequestController::authorizeParameters($request),
+            'parameters' => $parameters,
             'reason' => is_string($reason) ? $reason : '',
             'reasonError' => $errors instanceof ViewErrorBag ? $errors->first('reason') : '',
         ], 403);

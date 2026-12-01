@@ -9,6 +9,7 @@ use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Http\Request;
 use Lanyard\Clients\Clients;
 use Lanyard\Clients\MetadataDocumentFetches;
+use Lanyard\Http\Interactions;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,7 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
  * string at authorize, the input (query, form or JSON body) at logout. A
  * client only an ID token hint names isn't, but past the limit nothing is
  * fetched for it either. The POST forms of both endpoints arrive here as
- * their GET.
+ * their GET. With a frontend of the host's own (Interactions), the page is
+ * its error page.
  */
 final readonly class ThrottleMetadataDocumentFetches
 {
@@ -33,6 +35,7 @@ final readonly class ThrottleMetadataDocumentFetches
         private Repository $config,
         private ResponseFactory $responses,
         private UrlGenerator $urls,
+        private Interactions $interactions,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -44,10 +47,16 @@ final readonly class ThrottleMetadataDocumentFetches
             return $next($request);
         }
 
+        $reason = "Too many sign-in requests from your network for apps this site has to look up first. Try again in {$seconds} seconds.";
+
+        if ($this->interactions->haveAFrontend()) {
+            return $this->interactions->hand($request, Interactions::ERROR, ['reason' => $reason], status: 429);
+        }
+
         return $this->responses->view($this->config->get('lanyard.views.error'), [
             'appName' => $this->config->get('app.name'),
             'homeUrl' => $this->urls->to('/'),
-            'reason' => "Too many sign-in requests from your network for apps this site has to look up first. Try again in {$seconds} seconds.",
+            'reason' => $reason,
         ], 429, ['Retry-After' => $seconds]);
     }
 }
