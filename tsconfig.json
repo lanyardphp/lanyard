@@ -106,22 +106,11 @@
 
         /* Completeness */
         // "skipDefaultLibCheck": true,                      /* Skip type checking .d.ts files that are included with TypeScript. */
-        "skipLibCheck": true /* Skip type checking all .d.ts files. */,
-        "paths": {
-            "@/*": ["./resources/js/*"],
-            "@entity/keyring": ["./vendor/keyring/keyring/js/src/index.ts"],
-            "@entity/keyring/react": [
-                "./vendor/keyring/keyring/js/src/react.ts"
-            ]
-        },
-        "jsx": "react-jsx"
+        "skipLibCheck": true /* Skip type checking all .d.ts files. */
     },
     "include": [
-        "resources/js/**/*.ts",
-        "resources/js/**/*.d.ts",
-        "resources/js/**/*.tsx",
         "tests/e2e/**/*.ts",
         "conformance/**/*.ts",
-        "playwright.config.ts"
+        "playwright.*.config.ts"
     ]
 }
