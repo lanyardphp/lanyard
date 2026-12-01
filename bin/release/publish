@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds the release and tests it as strangers get it, into release_out
 # (bin/release/local, where it exists; else ~/.cache/lanyard-release): the
-# export (bin/release/export), the starter kit and the example app made from
-# it, the split repos and the dist (the local
+# export (bin/release/export), the example app made from it, the starter kit
+# made from the server checkout beside this one (server_dir in
+# bin/release/repos, at its HEAD), the split repos and the dist (the local
 # Composer repository standing in for Packagist, with the kit); then
 # bin/release/test-splits, composer create-project of the kit from the dist
 # with npm and its tests, the example app cloned from its repo with its
@@ -13,7 +14,7 @@
 #
 # Without --push it takes no outward step and prints the commands of
 # RELEASING.md's go list, read from it. With --push, which refuses to start
-# while this checkout or the relying party has uncommitted changes, it then
+# while this checkout or the server checkout has uncommitted changes, it then
 # pushes, by URL (push_url in bin/release/repos, never a configured remote,
 # never a token in the URL), to the repos named, or all of them: the splits,
 # the kit and the example app get main and their v<release_version> tag. The
@@ -50,10 +51,14 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 idp=$(cd "$here/../.." && pwd)
+server=$(cd "$idp/../$server_dir" 2>/dev/null && pwd -P) || {
+    echo "publish: no server checkout at $idp/../$server_dir: clone lanyardphp/server there (server_dir in bin/release/repos)" >&2
+    exit 66
+}
 # --push ships what's built from HEAD, but bin/ci/release-e2e runs the README
-# blocks of this checkout as they are on disk: nothing uncommitted, then.
+# blocks of both checkouts as they are on disk: nothing uncommitted, then.
 if [[ -n $push ]]; then
-    for repo in "$idp" "$("$idp/bin/ci/sso-app-path")"; do
+    for repo in "$idp" "$server"; do
         if [[ -n $(git -C "$repo" status --porcelain) ]]; then
             echo "publish: $repo has uncommitted changes, which --push would leave out of what it pushes though its tests ran them; commit them first" >&2
             exit 73
@@ -88,7 +93,7 @@ repo_dir() {
 step 'export, starter kit, example app, splits, dist'
 [[ -d $out/apps ]] || marked_dir "$out/apps"
 "$here/export" "$out/export"
-"$here/starter-kit" "$mono" "$kit"
+"$here/starter-kit" "$server" "$kit"
 "$here/example-app" "$mono/$rp_dir" "$example"
 "$here/split" "$mono" "$splits_dir" | sed '/^# Not pushed/,$d' # publish prints its own
 "$here/dist" "$splits_dir" "$dist" "$kit"
@@ -145,7 +150,7 @@ git init -q -b main "$work/example-app"
 unset COMPOSER_HOME
 
 step 'the example app against the kit and a Breeze app, in compose'
-"$idp/bin/ci/release-e2e" "$dist" "$example"
+"$idp/bin/ci/release-e2e" "$dist" "$example" "$server"
 
 if [[ -z $push ]]; then
     step "Not pushed. RELEASING.md's go list, every outward step:"

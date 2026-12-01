@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes the example app (lanyard/example-app: a GitHub repo, never on
 # Packagist) into <dir> from the test relying party in an export
-# (bin/release/export's <dir>/lanyard/test-relying-party), read from the
+# (bin/release/export's <dir>/lanyard/tests/relying-party), read from the
 # export's HEAD:
 # - the relying party's files less what the example leaves out (each with its
 #   reason); the second app (app B) and the conformance env are .env files
@@ -24,7 +24,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=bin/release/repos
 . "$here/repos"
 
-usage='usage: bin/release/example-app <export>/lanyard/test-relying-party <dir>'
+usage='usage: bin/release/example-app <export>/lanyard/tests/relying-party <dir>'
 if [[ $# -ne 2 ]]; then
     echo "$usage" >&2
     exit 64
