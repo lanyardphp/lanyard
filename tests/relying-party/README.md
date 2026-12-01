@@ -1,6 +1,6 @@
 # Keyring SSO: the relying party
 
-A plain Laravel app that signs people in through the Keyring identity provider next door (`../lanyard`) with standard OpenID Connect. One codebase, served by Valet as two apps with their own configuration, database and session cookie:
+A plain Laravel app that signs people in through Lanyard's identity provider (lanyardphp/server, checked out beside this monorepo) with standard OpenID Connect. One codebase, served by Valet as two apps with their own configuration, database and session cookie:
 
 | Host | Env file | Artisan |
 |---|---|---|
@@ -9,7 +9,7 @@ A plain Laravel app that signs people in through the Keyring identity provider n
 
 The host switch is a demo hack in `bootstrap/app.php` (marked `ponytail:`). Real deployments are separate apps.
 
-The OpenID Connect side is **`lanyard/connect`**, the connector package in the IdP repo (`../packages/connect`, required `@dev` through a Composer path repository; its `README.md` has the details). This app keeps what is demo-specific: the home page's silent sign in, teams and invitations, the danger zone, and the host switch.
+The OpenID Connect side is **`lanyard/connect`**, the connector package in this monorepo (`../../packages/connect`, required `@dev` through a Composer path repository; its `README.md` has the details). This app keeps what is demo-specific: the home page's silent sign in, teams and invitations, the danger zone, and the host switch.
 
 | Where | What |
 |---|---|
@@ -38,7 +38,7 @@ The OpenID Connect side is **`lanyard/connect`**, the connector package in the I
 
 ## Setup
 
-PHP 8.5 or 8.6, Composer, and Laravel Valet serving the IdP (park the folder that holds its checkout). `composer install` takes `lanyard/connect` from `../packages/connect`. In this folder:
+PHP 8.5 or 8.6, Composer, and Laravel Valet serving the IdP (park the folder that holds its checkout). `composer install` takes `lanyard/connect` from `../../packages/connect`. In this folder:
 
 ```bash
 composer install
@@ -69,9 +69,9 @@ vendor/bin/pint --test
 vendor/bin/phpstan        # level 7 (Larastan), cache in storage/phpstan
 ```
 
-They run against a fake IdP (`tests/FakeIdp.php`: its own RSA key, with discovery and JWKS served through `Http::fake()`). They cover every way an ID token or logout token can be wrong, the flow state, silent sign-in, step-up, single logout, teams and invitations, through the connector. The connector's own suite (both profiles, several providers, any session store) runs inside `../packages/connect`: `composer install && vendor/bin/phpunit`.
+They run against a fake IdP (`tests/FakeIdp.php`: its own RSA key, with discovery and JWKS served through `Http::fake()`). They cover every way an ID token or logout token can be wrong, the flow state, silent sign-in, step-up, single logout, teams and invitations, through the connector. The connector's own suite (both profiles, several providers, any session store) runs inside `../../packages/connect`: `composer install && vendor/bin/phpunit`.
 
-CI runs them from the IdP next to this repo, on SQLite, PostgreSQL and MySQL: `bin/ci/rp-tests sqlite|pgsql|mysql` there, and `bin/ci/all` for every job (see its `README.md`, "As CI runs them"). This repo's own workflows do the same for its pull requests, with the IdP checked out next to it: `ci.yml` runs `bin/ci/lint`, `bin/ci/rp-tests` on the three databases and the browser suite (`bin/ci/e2e`), and `conformance.yml` the OpenID conformance suite's relying-party plans (`bin/ci/conformance rp`) for any change but docs and tests. The workflow checks the IdP out from `lanyardphp/lanyard`, a placeholder: neither repo is on GitHub yet.
+CI runs them from the monorepo's root, on SQLite, PostgreSQL and MySQL: `bin/ci/rp-tests sqlite|pgsql|mysql`, and `bin/ci/all` for every job (`docs/testing.md`, "As CI runs them"). The server's SSO browser suite signs in with this app too, from its checkout of the monorepo.
 
 ## Known gaps
 

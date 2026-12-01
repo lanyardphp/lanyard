@@ -38,16 +38,17 @@ as_release_author() {
 }
 
 # The test relying party's folder in the monorepo: never published, never hosted.
-rp_dir=test-relying-party
+rp_dir=tests/relying-party
 
 # The private checkouts' names, rewritten in the export to the monorepo's, in
 # this order, as literal strings (from|to): hosts (keyring-sso-idp.test),
 # container paths (/src/keyring-sso-app) and folders (../keyring-sso-app) alike,
 # so the export's compose, e2e and conformance still agree with each other.
-# The relying party's own files take rp_rewrites first: its path repository
-# and lock point at the connector beside it in the monorepo.
-rp_rewrites=('../keyring-sso-idp/packages/|../packages/')
-rewrites=('keyring-sso-idp|lanyard' "keyring-sso-app|$rp_dir" 'keyring-sso-|lanyard-')
+# The relying party's private name becomes its Valet host and folder name,
+# test-relying-party (not rp_dir, a path). Its own files take rp_rewrites
+# first: its path repository and lock point at the monorepo's connector.
+rp_rewrites=('../keyring-sso-idp/packages/|../../packages/')
+rewrites=('keyring-sso-idp|lanyard' 'keyring-sso-app|test-relying-party' 'keyring-sso-|lanyard-')
 rewrite_names() { # [--rp] file...
     local rule rules=("${rewrites[@]}")
     if [[ ${1-} == --rp ]]; then

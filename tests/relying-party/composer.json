@@ -99,7 +99,12 @@
     "repositories": [
         {
             "type": "path",
-            "url": "../packages/connect"
+            "url": "../../packages/connect",
+            "options": {
+                "versions": {
+                    "lanyard/connect": "dev-main"
+                }
+            }
         }
     ]
 }
