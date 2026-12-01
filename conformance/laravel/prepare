@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs in the compose environment's php service for bin/ci/conformance
-# laravel, once tests/e2e/compose/up has brought the demo up: builds the fresh
+# laravel, once tests/e2e/compose/up has brought everything up: builds the fresh
 # Breeze app with Lanyard (bin/ci/breeze-app) in its volume and gives its env
 # file the host it answers on and the sync queue, as tests/e2e/compose/prepare
 # does for the demo apps. conformance/setup.sh does the rest. Its arguments

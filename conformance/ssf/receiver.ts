@@ -14,11 +14,14 @@
  * transmitter rotates far less often), so the relying party's cache is
  * cleared before each stream: as if the rotation were a minute old.
  *
- * trigger.ts calls driveReceiverModules() in its loop.
+ * Usage, from the repo's root: NODE_EXTRA_CA_CERTS=<CA bundle> npx jiti
+ * conformance/ssf/receiver.ts (bin/ci/conformance ssf-receiver runs it in the
+ * compose environment's ssf-receiver service).
  */
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { artisan } from '../../tests/e2e/sso';
-import { api } from '../suite';
+import { api, SUITE } from '../suite';
 
 /** The connector's push endpoint (lanyard/connect's SecurityEventController). */
 const EVENTS = 'https://lanyard-rp.test/api/ssf/events';
@@ -128,7 +131,7 @@ async function deleteWhenQuiet(testId: string, stream: Stream): Promise<void> {
     console.log(`${testId}: stream ${stream.id} deleted`);
 }
 
-export async function driveReceiverModules(running: string[]): Promise<void> {
+async function driveReceiverModules(running: string[]): Promise<void> {
     for (const testId of running) {
         if (done.has(testId)) {
             continue;
@@ -164,4 +167,17 @@ export async function driveReceiverModules(running: string[]): Promise<void> {
             console.error(`${testId}: ${String(error)}`);
         });
     }
+}
+
+console.log(`Waiting for SSF receiver tests on ${SUITE.href}`);
+
+for (;;) {
+    await (async () => {
+        const running = (await (
+            await api('runner/running')
+        ).json()) as string[];
+
+        await driveReceiverModules(running);
+    })().catch((error) => console.error(String(error)));
+    await sleep(1_000);
 }

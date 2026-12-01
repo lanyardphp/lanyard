@@ -1,24 +1,20 @@
-# The OpenID conformance suite (decision 8): the provider plans against the
-# IdP and against a fresh Breeze app with Lanyard (bin/ci/breeze-app), the SSF
-# transmitter plan against the IdP, and the relying-party plans against the
-# connector in test-relying-party/, on pull requests that touch OIDC code (all
-# but docs and PHP tests) and from the release workflow. Each job only
-# prepares the runner and calls bin/ci/conformance, as bin/ci/all does
-# locally.
+# The OpenID conformance suite: the provider plans against a fresh Breeze app
+# with Lanyard (bin/ci/breeze-app), and the relying-party plans and the SSF
+# receiver plan against the connector in tests/relying-party/, on pull
+# requests that touch more than docs and from the release workflow. Each job
+# only prepares the runner and calls bin/ci/conformance, as bin/ci/all does
+# locally. The plans against the identity provider run in lanyardphp/server.
 name: Conformance
 
 on:
   pull_request:
     # OIDC code lives in packages/ (the core, the adapter, the directory and
-    # the connector, their tests included) and in the starter app (its
-    # config, migrations, the login page the bridge signs in on), so this
-    # lists what can't change how the IdP or the connector behaves instead.
+    # the connector, their tests included), so this lists what can't change
+    # how the Breeze app or the connector behaves instead.
     # packages/laravel/README.md's install block builds the Breeze app, which
     # CI's breeze job runs by workflow_dispatch.
     paths-ignore:
       - docs/**
-      - tests/Feature/**
-      - tests/Unit/**
       - '**.md'
   workflow_dispatch:
   workflow_call:
@@ -37,10 +33,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: provider, mode: op, results: conformance }
           - { name: relying-party, mode: rp, results: conformance-rp }
           - { name: provider (Breeze app), mode: laravel, results: conformance-laravel }
-          - { name: SSF transmitter, mode: ssf, results: conformance-ssf }
+          - { name: SSF receiver, mode: ssf-receiver, results: conformance-ssf-receiver }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

@@ -1,10 +1,11 @@
-# The OpenID conformance suite next to the SSO demo, layered on
+# The OpenID conformance suite next to the relying party, layered on
 # tests/e2e/compose/compose.yaml by bin/ci/conformance. Relative paths here
 # resolve from tests/e2e/compose, the first compose file. The suite's nginx
 # answers as localhost.emobix.co.uk, the suite's own base URL, with the run's
-# certificate (tests/e2e/compose/prepare), so the browser, the bridge and the
-# IdP's back-channel logout all reach it with TLS verified against the run's
-# CA. CONFORMANCE_SUITE is the built checkout (bin/ci/conformance-suite).
+# certificate (tests/e2e/compose/prepare), so the browser, the bridges and
+# the Breeze app's back-channel logout all reach it with TLS verified against
+# the run's CA. CONFORMANCE_SUITE is the built checkout
+# (bin/ci/conformance-suite).
 
 services:
     mongodb:
@@ -47,7 +48,8 @@ services:
             timeout: 5s
             retries: 90
 
-    # conformance/bridge.ts: signs in at the IdP for the suite's tests.
+    # conformance/bridge.ts: signs in at the provider for the suite's tests (the
+    # Breeze app, conformance/laravel/compose.yaml).
     bridge:
         extends:
             file: compose.yaml
@@ -70,9 +72,8 @@ services:
             - ca:/ca:ro
         command: npx jiti conformance/rp/bridge.ts
 
-    # conformance/ssf/trigger.ts: makes CAEP events at the IdP for the SSF transmitter plan,
-    # and the connector's streams for the receiver plan (receiver.ts).
-    ssf-trigger:
+    # conformance/ssf/receiver.ts: makes the connector's streams for the SSF receiver plan.
+    ssf-receiver:
         extends:
             file: compose.yaml
             service: playwright
@@ -80,7 +81,7 @@ services:
             NODE_EXTRA_CA_CERTS: /ca/ca.crt
         volumes:
             - ca:/ca:ro
-        command: npx jiti conformance/ssf/trigger.ts
+        command: npx jiti conformance/ssf/receiver.ts
 
     # The suite's scripts/run-test-plan.py, and conformance/results.py.
     runner:
@@ -93,5 +94,5 @@ services:
             HOME: /tmp
         volumes:
             - ${CONFORMANCE_SUITE:?}/scripts:/suite/scripts:ro
-            - idp:/src/lanyard:ro
+            - repo:/src/lanyard:ro
             - ${CONFORMANCE_RESULTS:?}:/results
