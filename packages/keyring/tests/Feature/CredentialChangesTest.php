@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Keyring\Changes\PasswordChanges;
 use Keyring\Events\AuthenticatorAdded;
 use Keyring\Events\AuthenticatorRemoved;
+use Keyring\Events\PasswordRemoved;
 use Keyring\Facades\Keyring;
 use Keyring\Models\Authenticator;
 use Lanyard\Keyring\Tests\Fixtures\UpdatePassword;
@@ -85,6 +86,17 @@ final class CredentialChangesTest extends TestCase
         });
 
         $this->assertSame([['password', 'update']], $this->credentialChanges());
+    }
+
+    /** By the person (DELETE /user/password) or by the app (forceRemove()): Keyring's PasswordRemoved either way. */
+    public function test_a_password_removed_is_a_password_delete(): void
+    {
+        $user = User::fixture();
+        $this->streamedAppFor($user);
+
+        PasswordRemoved::dispatch($user);
+
+        $this->assertSame([['password', 'delete']], $this->credentialChanges());
     }
 
     /** @param  callable(): Authenticator  $authenticator */

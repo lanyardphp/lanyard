@@ -33,7 +33,7 @@ Lanyard calls it when a registered sender reports a credential compromise, a dis
 
 ## Credential changes
 
-The adapter reports Keyring's password changes and resets, and every authenticator added or removed, as CAEP credential-change to apps with a stream ("Security event streams" in [Lanyard's README](../lanyard/README.md#security-event-streams-ssf)): a password is `password` `update`, an authenticator added `create` and removed `delete`. An authenticator app is `app`; a security key or passkey is `fido2-platform` when it reported the `internal` transport, otherwise `fido2-roaming`. Recovery codes and email codes send nothing: CAEP has no type for them, and recovery codes only go with a factor that does send.
+The adapter reports Keyring's password changes, resets and removals, and every authenticator added or removed, as CAEP credential-change to apps with a stream ("Security event streams" in [Lanyard's README](../lanyard/README.md#security-event-streams-ssf)): a password changed or reset is `password` `update` and one removed (by the person, where Keyring lets them, or with `PasswordChanges::forceRemove()`) `password` `delete`, an authenticator added `create` and removed `delete`. An authenticator app is `app`; a security key or passkey is `fido2-platform` when it reported the `internal` transport, otherwise `fido2-roaming`. Recovery codes and email codes send nothing: CAEP has no type for them, and recovery codes only go with a factor that does send.
 
 ## Governance in the security log
 
