@@ -20,6 +20,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - `Lanyard\People\Offboarding::offboard()` offboards someone in one call: signed out everywhere, every code and token revoked, and every group, assignment, consent and admin role taken and every waiting access request denied, each in the audit log by whoever did it. Deleting a user revokes their admin roles too.
 - `Lanyard\Health\Readiness` answers a load balancer's readiness probe: 200 while the database, the cache and a current signing key work, 503 when one doesn't, with the scheduler's heartbeat (left by `lanyard:sweep`) reported as `ok` or `late` without deciding it.
 - A frontend of the host's own, such as a single-page app on the same site, can show the consent, no-access, logout and error pages: with `interactions.frontend` set, Lanyard sends the browser there with a short-lived handle, and the app reads the page and sends the person's answer through two JSON routes. Lanyard's own pages stay the default.
+- A step-up the host can't make (`Assurance::stepUp()` throws the new `CannotStepUp`) sends the client `access_denied` instead of leaving the person on an error page at the provider.
 
 ### `lanyard/keyring`
 
@@ -29,6 +30,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - Requires `keyring/keyring` `^0.8.2`, which fixes GHSA-w55q-fgxg-w3gg (a sign-in method added from a stolen session or password could approve account changes at once), and so Laravel 13.46.0 and Keyring's three new migrations. A password reset that takes off a key added within the week, as 0.8.2 does, reports it as a credential-change `delete`.
 - `auth_time` is when the oldest verification behind `amr` was proved, as Keyring's step-up docs say, which an identity provider's sign in may put before Keyring checked it; before, it was when Keyring checked it.
 - A password removed (`DELETE /user/password`, or `PasswordChanges::forceRemove()`) goes to apps with a stream as a CAEP credential-change, `password` `delete`.
+- A step-up Keyring refuses with a 403 (nothing the account counts on can confirm it, an impersonation, or no enrollment page) sends the client `access_denied`, where Keyring's 403 page used to show.
 
 ### `lanyard/starter-kit`
 

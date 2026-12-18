@@ -26,7 +26,8 @@
         "keyring/keyring": "^0.8.2",
         "lanyard/lanyard": "self.version",
         "spatie/laravel-package-tools": "^1.92",
-        "symfony/http-foundation": "^7.4|^8.0"
+        "symfony/http-foundation": "^7.4|^8.0",
+        "symfony/http-kernel": "^7.4|^8.0"
     },
     "require-dev": {
         "ext-tokenizer": "*",

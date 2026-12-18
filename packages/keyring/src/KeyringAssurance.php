@@ -17,8 +17,10 @@ use Keyring\Sessions\Sessions;
 use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Assurance\AuthenticationContext;
 use Lanyard\Contracts\Assurance;
+use Lanyard\Exceptions\CannotStepUp;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Keyring's assurance levels as acr values (aal1 to aal3, NIST SP 800-63B),
@@ -108,11 +110,25 @@ final readonly class KeyringAssurance implements Assurance
      * null when the session meets the requirement, otherwise Keyring's answer
      * (the challenge page, which comes back to the authorize request when
      * done, or the enrollment page when the account can't meet the level at
-     * all).
+     * all). Keyring answers a step-up that can't happen here with a 403,
+     * returned or thrown: nothing the account counts on can confirm, the
+     * person is being impersonated, or there's no enrollment page to send
+     * them to. Whichever it is, that's CannotStepUp, and the client hears
+     * access_denied.
      */
     public function stepUp(Request $request, AssuranceRequirement $requirement): ?Response
     {
-        return $this->keyringStepUp->unlessMet($request, Level::fromName($requirement->acr), $this->since($requirement));
+        try {
+            $response = $this->keyringStepUp->unlessMet($request, Level::fromName($requirement->acr), $this->since($requirement));
+        } catch (HttpExceptionInterface $exception) {
+            throw $exception->getStatusCode() === Response::HTTP_FORBIDDEN ? new CannotStepUp($exception) : $exception;
+        }
+
+        if ($response?->getStatusCode() === Response::HTTP_FORBIDDEN) {
+            throw new CannotStepUp;
+        }
+
+        return $response;
     }
 
     /** stepUp()'s answer without starting one: no confirm attempt, no page to come back to, nothing to carry on to after enrolling. */

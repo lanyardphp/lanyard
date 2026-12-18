@@ -23,6 +23,7 @@ use Lanyard\Consent\Consents;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
+use Lanyard\Exceptions\CannotStepUp;
 use Lanyard\Http\Responses\ConsentPage;
 use Lanyard\Http\Responses\FullPageVisit;
 use Lanyard\Http\Responses\NoAccessPage;
@@ -64,6 +65,9 @@ final readonly class AuthorizeController
     private const string NO_ACCESS = 'The signed-in person may not use this app.';
 
     private const string SOMEONE_ELSE = 'Someone else is signed in: the person this request is for has to sign in.';
+
+    /** The same whatever kept the host from stepping up: it says nothing about the person's account. */
+    private const string CANNOT_STEP_UP = 'The person could not be verified as this request asks.';
 
     /**
      * Services that hold nothing a test swaps come in here, and so does
@@ -381,14 +385,20 @@ final readonly class AuthorizeController
 
     /**
      * The host's step-up page when the session falls short of the
-     * requirement, null when it meets it. A silent request only asks, so the
+     * requirement, null when it meets it. A step-up the host can't make
+     * here is an authentication that failed, so the client gets
+     * access_denied (OIDC Core 3.1.2.6). A silent request only asks, so the
      * host readies no page (nor anything to come back to) that it would
      * never show: the client gets login_required instead.
      */
     private function stepUp(Request $request, AuthenticationRequest $oidc, AuthorizationRequestInterface $authRequest, AssuranceRequirement $requirement): ?Response
     {
         if (! $oidc->isSilent()) {
-            return $this->assurance->stepUp($request, $requirement);
+            try {
+                return $this->assurance->stepUp($request, $requirement);
+            } catch (CannotStepUp) {
+                $this->authorizationResponse->fail($authRequest, 'access_denied', self::CANNOT_STEP_UP);
+            }
         }
 
         if (! $this->assurance->meets($request, $requirement)) {
