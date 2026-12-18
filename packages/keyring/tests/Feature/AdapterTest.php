@@ -127,6 +127,34 @@ final class AdapterTest extends TestCase
         $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 120], [$context->acr, $context->amr, $context->authTime]);
     }
 
+    /** As Keyring's step-up docs say: auth_time goes by when a factor was proved, which an identity provider's sign in may put before Keyring checked it. */
+    public function test_auth_time_is_when_the_oldest_verification_was_proved_not_when_it_was_checked(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 120),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60, authenticatedAt: $now - 900),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame($now - 900, $context->authTime);
+    }
+
+    /** The claim can't be left out, so a factor that didn't say when it was proved counts from when Keyring checked it, never from 1970. */
+    public function test_a_verification_proved_at_an_unknown_time_counts_for_auth_time_from_when_it_was_checked(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 120, authenticatedAt: Verification::UNKNOWN),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame($now - 120, $context->authTime);
+    }
+
     public function test_amr_names_only_the_factor_that_holds_aal1_once_aal2_lapsed(): void
     {
         $this->signedInWithPasswordAndCodeThenIdleFor(seconds: 3700); // past AAL2's hour, within the session's two

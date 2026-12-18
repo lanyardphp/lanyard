@@ -57,16 +57,20 @@ final readonly class KeyringAssurance implements Assurance
     }
 
     /**
-     * The oldest of the verifications amr is built from. With none (a
-     * session at no level, which no authorization gets a code for), the
-     * latest verification the session recorded, or else its sign in.
+     * When the oldest of the verifications amr is built from was proved,
+     * which an identity provider's sign in may put before Keyring checked
+     * it. Keyring's docs leave the claim out when a factor didn't say when;
+     * Lanyard always sends it, so that one counts from when it was checked.
+     * With none (a session at no level, which no authorization gets a code
+     * for), the latest verification the session recorded, or else its sign
+     * in.
      *
      * @param  list<Verification>  $holding
      */
     private function authTime(Request $request, array $holding): int
     {
         if ($holding !== []) {
-            return min(array_column($holding, 'at'));
+            return min(array_map(fn (Verification $verification) => $verification->provedAtIfKnown() ?? $verification->at, $holding));
         }
 
         return max([0, ...array_column($this->assurance->all(), 'at')]) ?: $this->signedInAt($request);

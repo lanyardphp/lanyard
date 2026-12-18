@@ -27,6 +27,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - A new end for someone's membership or assignment goes in their security log, off their activity list, as the other changes to their access do.
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
 - Requires `keyring/keyring` `^0.8.2`, which fixes GHSA-w55q-fgxg-w3gg (a sign-in method added from a stolen session or password could approve account changes at once), and so Laravel 13.46.0 and Keyring's three new migrations. A password reset that takes off a key added within the week, as 0.8.2 does, reports it as a credential-change `delete`.
+- `auth_time` is when the oldest verification behind `amr` was proved, as Keyring's step-up docs say, which an identity provider's sign in may put before Keyring checked it; before, it was when Keyring checked it.
 
 ### `lanyard/starter-kit`
 
