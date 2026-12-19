@@ -11,7 +11,7 @@ use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
-final class FakeHostProtocolTest extends TestCase
+class FakeHostProtocolTest extends TestCase
 {
     use ProtocolConformance;
 
