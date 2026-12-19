@@ -819,7 +819,7 @@ trait ProtocolConformance
 
         $back = $this->post($this->protocolRoute('lanyard.access-requests'), [...$this->protocolAccessRequestForm($page), 'reason' => $reason]);
 
-        return (string) $back->assertStatus(303)->headers->get('Location');
+        return (string) $back->assertStatus(303)->assertRedirect()->headers->get('Location');
     }
 
     /**
