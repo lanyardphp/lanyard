@@ -8,12 +8,18 @@ use Illuminate\Console\Command;
 use Lanyard\Models\SigningKey;
 use Lanyard\Signing\SigningKeys;
 
-#[Signature('lanyard:keys:rotate')]
+#[Signature('lanyard:keys:rotate {--if-missing : Only make the first keys, when there are none yet: with keys, change nothing}')]
 #[Description('Rotate the signing keys: next becomes current, current is retired, a new next is made (the first run makes current and next)')]
 final class RotateKeysCommand extends Command
 {
     public function handle(SigningKeys $keys): int
     {
+        if ($this->option('if-missing') && SigningKey::query()->exists()) {
+            $this->components->info('Signing keys exist already, so nothing was rotated.');
+
+            return self::SUCCESS;
+        }
+
         $keys->rotate();
 
         $this->components->info('Signing keys rotated. The JWKS now publishes:');

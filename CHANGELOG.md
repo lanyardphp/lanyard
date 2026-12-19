@@ -21,6 +21,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - `Lanyard\Health\Readiness` answers a load balancer's readiness probe: 200 while the database, the cache and a current signing key work, 503 when one doesn't, with the scheduler's heartbeat (left by `lanyard:sweep`) reported as `ok` or `late` without deciding it.
 - A frontend of the host's own, such as a single-page app on the same site, can show the consent, no-access, logout and error pages: with `interactions.frontend` set, Lanyard sends the browser there with a short-lived handle, and the app reads the page and sends the person's answer through two JSON routes. Lanyard's own pages stay the default. `Lanyard\Testing\ProtocolConformance` runs against such a host too, reading and answering each page through its handle.
 - A step-up the host can't make (`Assurance::stepUp()` throws the new `CannotStepUp`) sends the client `access_denied` instead of leaving the person on an error page at the provider.
+- `lanyard:keys:rotate --if-missing` makes the first signing keys only when there are none yet, so a deploy can run it every time without rotating them.
 
 ### `lanyard/keyring`
 

@@ -21,6 +21,18 @@ final class SigningKeysTest extends TestCase
         $this->assertSame([$next, $this->kidIn(SigningKeyState::Next), $first], $this->publishedKids());
     }
 
+    public function test_if_missing_makes_the_first_keys_and_then_leaves_them_alone(): void
+    {
+        Artisan::call('lanyard:keys:rotate', ['--if-missing' => true]);
+        $current = $this->kidIn(SigningKeyState::Current);
+        $next = $this->kidIn(SigningKeyState::Next);
+
+        $this->assertSame(0, Artisan::call('lanyard:keys:rotate', ['--if-missing' => true]));
+
+        $this->assertStringContainsString('Signing keys exist already', Artisan::output());
+        $this->assertSame([$current, $next], $this->publishedKids());
+    }
+
     public function test_a_revoked_key_leaves_the_jwks_at_once_and_the_next_one_takes_over(): void
     {
         Artisan::call('lanyard:keys:rotate');
