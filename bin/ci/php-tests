@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The IdP's PHPUnit suite on SQLite, PostgreSQL or MySQL.
+# The IdP's PHPUnit suite on SQLite, PostgreSQL or MySQL, in parallel:
+# TEST_PROCESSES processes at once, one per core when unset (bin/ci/all sets
+# fewer, since it runs the suites side by side).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 database=${1:?usage: bin/ci/php-tests sqlite|pgsql|mysql}
@@ -10,4 +12,4 @@ database=${1:?usage: bin/ci/php-tests sqlite|pgsql|mysql}
 app_key="base64:$(openssl rand -base64 32)"
 export APP_KEY=$app_key
 
-exec bin/ci/with-database "$database" php artisan test
+exec bin/ci/with-database "$database" php artisan test --parallel --processes="${TEST_PROCESSES:-auto}"

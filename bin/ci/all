@@ -1,14 +1,27 @@
 #!/usr/bin/env bash
-# The full local CI run: every job the workflows run, then the release's dry
-# run (bin/release/publish without --push). Exits non-zero when any job fails,
-# after running the rest.
+# The full local CI run: every job the workflows run. Exits non-zero when any
+# job fails, after running the rest. The release's dry run (bin/release/publish)
+# isn't one of them: RELEASING.md runs it after this, before a release.
 #
 # The PHP suites run at the same time, as GitHub runs them on runners of their
 # own, in lanes whose jobs run one after another: a lane per database for the
 # IdP's and the relying party's suites, a lane per package, whose runs share
 # its vendor/, and one for the Breeze app, built once for its three databases.
-# bin/ci/with-database gives every run its own container and port. Each job's
-# output is printed whole once the last lane is done.
+# bin/ci/with-database gives every run its own container and port. Each suite
+# runs in parallel itself, TEST_PROCESSES=5 at once rather than one per core,
+# since the nine lanes share the cores. Each job's output is printed whole
+# once the last lane is done.
+#
+# Lint and the frontend check run first, side by side. The frontend check never
+# runs beside the PHP suites: its build empties public/build, and the
+# starter's pages read the build's fonts (@fonts) even with Vite faked.
+#
+# The browser suites (e2e, the providers, the starter's own) then run one
+# after another, and last the four conformance plans at the same time, each in
+# a compose project of its own. The suite's build and the compose image are
+# made once before they start, so they don't each build them at the same time.
+# Playwright never runs beside them: it clears test-results/, where they write
+# their results.
 #
 # Every job but e2e, the providers and conformance (containers on PHP 8.5)
 # runs on the php first on PATH, the Breeze app's build included:
@@ -28,6 +41,7 @@ for package in lanyard keyring directory connect laravel; do
     lanes+=("bin/ci/package-tests $package sqlite --prefer-lowest;bin/ci/package-tests $package sqlite;bin/ci/package-tests $package pgsql;bin/ci/package-tests $package mysql")
 done
 lanes+=('bin/ci/breeze-tests sqlite pgsql mysql')
+export TEST_PROCESSES=${TEST_PROCESSES:-5}
 
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
@@ -60,27 +74,37 @@ run_lane() {
     done
 }
 
-jobs_in_order=('bin/ci/lint')
-run_live 'bin/ci/lint'
+# Runs the lanes at the same time, then prints each job's output whole.
+run_lanes() {
+    local lane job lane_jobs
+    for lane in "$@"; do
+        run_lane "$lane" &
+    done
+    wait
+    for lane in "$@"; do
+        IFS=';' read -ra lane_jobs <<<"$lane"
+        for job in "${lane_jobs[@]}"; do
+            jobs_in_order+=("$job")
+            printf '\n==> %s\n' "$job"
+            cat "$(log_of "$job")"
+        done
+    done
+}
+
+jobs_in_order=()
+printf '\n==> lint and the frontend check, at the same time\n'
+run_lanes 'bin/ci/lint' 'bin/ci/frontend'
 
 printf '\n==> the PHP suites, at the same time\n'
-for lane in "${lanes[@]}"; do
-    run_lane "$lane" &
-done
-wait
-for lane in "${lanes[@]}"; do
-    IFS=';' read -ra lane_jobs <<<"$lane"
-    for job in "${lane_jobs[@]}"; do
-        jobs_in_order+=("$job")
-        printf '\n==> %s\n' "$job"
-        cat "$(log_of "$job")"
-    done
-done
+run_lanes "${lanes[@]}"
 
-for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf' 'bin/release/publish'; do
+for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/browser' 'bin/ci/conformance-suite' 'docker compose --file tests/e2e/compose/compose.yaml build --quiet'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done
+
+printf '\n==> the conformance plans, at the same time\n'
+run_lanes 'bin/ci/conformance ssf' 'bin/ci/conformance op' 'bin/ci/conformance laravel' 'bin/ci/conformance rp'
 
 printf '\n'
 status=0

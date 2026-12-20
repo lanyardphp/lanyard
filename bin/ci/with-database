@@ -7,6 +7,11 @@
 # left behind by a killed run is named lanyard-ci-<database>-<pid>). Under
 # GitHub Actions the workflow's service containers already listen on
 # 127.0.0.1:15432 and :13306, with the same throwaway credentials.
+#
+# The suites run in parallel, and Laravel's parallel testing gives each process
+# a database of its own, <database>_test_<n>, which it creates. PostgreSQL's
+# user is a superuser; MySQL's may only use its one database, so root (whose
+# password is the same) lets it create those too.
 set -euo pipefail
 
 usage='usage: bin/ci/with-database sqlite|pgsql|mysql command [argument...]'
@@ -43,7 +48,7 @@ start_pgsql() {
 start_mysql() {
     docker run --detach --name "$container" --publish "127.0.0.1::$server_port" --tmpfs /var/lib/mysql \
         --env MYSQL_DATABASE="$DB_DATABASE" --env MYSQL_USER="$DB_USERNAME" --env MYSQL_PASSWORD="$DB_PASSWORD" \
-        --env MYSQL_RANDOM_ROOT_PASSWORD=yes \
+        --env MYSQL_ROOT_PASSWORD="$DB_PASSWORD" \
         mysql:8.4 >/dev/null
 }
 
@@ -56,6 +61,12 @@ pgsql_accepts_connections() {
 mysql_accepts_connections() {
     docker exec --env MYSQL_PWD="$DB_PASSWORD" "$container" \
         mysql --host=127.0.0.1 --user="$DB_USERNAME" --execute='select 1' "$DB_DATABASE" >/dev/null 2>&1
+}
+
+allow_test_databases() {
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    php -r '$root = new PDO("mysql:host=127.0.0.1;port=".getenv("DB_PORT"), "root", getenv("DB_PASSWORD"));
+        $root->exec("grant all on `".getenv("DB_DATABASE")."_test_%`.* to `".getenv("DB_USERNAME")."`@`%`");'
 }
 
 wait_until_ready() {
@@ -78,6 +89,9 @@ else
     DB_PORT=$(docker port "$container" "$server_port/tcp" | cut -d: -f2)
     export DB_PORT
     wait_until_ready
+fi
+if [[ $database == mysql ]]; then
+    allow_test_databases
 fi
 
 "$@"

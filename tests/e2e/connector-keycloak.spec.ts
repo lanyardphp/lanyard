@@ -52,7 +52,9 @@ test('signs in with the code flow and PKCE, with the ID token’s and userinfo�
     await expect(page.getByTestId('email')).toHaveText(KIM.email);
     await expect(page.getByTestId('acr')).toHaveText('password');
     await expect(page.getByTestId('auth-time')).toBeVisible();
-    await expect(page.getByTestId('stored-row')).toContainText(/"sub": "[0-9a-f-]{36}"/);
+    await expect(page.getByTestId('stored-row')).toContainText(
+        /"sub": "[0-9a-f-]{36}"/,
+    );
 
     // Without the app's session, the home page signs in silently through
     // Keycloak's: acr 0, which the map names sso.
@@ -63,7 +65,9 @@ test('signs in with the code flow and PKCE, with the ID token’s and userinfo�
     await expect(page.getByTestId('acr')).toHaveText('sso');
 });
 
-test('signing out of the app signs out of Keycloak too (RP-initiated logout)', async ({ page }) => {
+test('signing out of the app signs out of Keycloak too (RP-initiated logout)', async ({
+    page,
+}) => {
     await signInWithSso(page);
 
     const endSession = page.waitForRequest((request) =>
@@ -81,25 +85,33 @@ test('signing out of the app signs out of Keycloak too (RP-initiated logout)', a
     await expect(page.locator('#username')).toBeVisible();
 });
 
-test('signing out at Keycloak ends the app’s session by back-channel logout', async ({ page }) => {
+test('signing out at Keycloak ends the app’s session by back-channel logout', async ({
+    page,
+}) => {
     await signInWithSso(page);
     await expect(page.getByTestId('email')).toHaveText(KIM.email);
 
     await page.goto(`${REALM}/protocol/openid-connect/logout`);
     await page.locator('#kc-logout').click();
-    await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeVisible();
+    await expect(
+        page.getByRole('heading', { name: 'You are logged out' }),
+    ).toBeVisible();
 
     await expectSignedOut(page, RP);
 });
 
-test('an address at an SSO-required domain goes straight to Keycloak', async ({ page }) => {
+test('an address at an SSO-required domain goes straight to Keycloak', async ({
+    page,
+}) => {
     await page.goto(`${RP}/login`);
     await page.getByLabel('Email').fill(KIM.email);
     const authorize = page.waitForRequest((request) =>
         request.url().startsWith(`${REALM}/protocol/openid-connect/auth?`),
     );
     await page.getByRole('button', { name: 'Continue' }).click();
-    expect(new URL((await authorize).url()).searchParams.get('login_hint')).toBe(KIM.email);
+    expect(
+        new URL((await authorize).url()).searchParams.get('login_hint'),
+    ).toBe(KIM.email);
 
     await expect(page.locator('#username')).toHaveValue(KIM.email);
     await page.locator('#password').fill(KIM.password);

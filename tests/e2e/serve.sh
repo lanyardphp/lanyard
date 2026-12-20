@@ -3,7 +3,8 @@
 # sessions and the cache), no queue, and mail written to the log, where the
 # tests read the links it carries. Registration is open to anyone, which is
 # what registration.spec.ts covers (the IdP's default, by invitation, is
-# tests/Feature/Auth/InviteOnlyRegistrationTest.php's). Builds the assets,
+# tests/Feature/Auth/InviteOnlyRegistrationTest.php's). The shell's CSP is
+# enforced, as a host that turned it on serves it. Builds the assets,
 # starts the database from scratch, then serves the app with PHP's own
 # server, or with Octane when E2E_SERVER=octane. Playwright runs this.
 set -euo pipefail
@@ -30,6 +31,7 @@ ARGON_MEMORY=1024
 ARGON_TIME=1
 LOG_CHANNEL=single
 OIDC_REGISTRATION=open
+CSP_ENFORCE=true
 ENV
 
 # Never point the browser tests at a real database: ask the app itself.

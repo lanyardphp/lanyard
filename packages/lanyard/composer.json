@@ -56,6 +56,7 @@
     "require-dev": {
         "ext-tokenizer": "*",
         "ext-zlib": "*",
+        "brianium/paratest": "^7.8.5",
         "larastan/larastan": "^3.9",
         "laravel/framework": "^13.9",
         "laravel/passport": "^13.12",

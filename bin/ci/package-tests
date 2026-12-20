@@ -2,7 +2,10 @@
 # One package's own Testbench suite (packages/<package>), installed on its own
 # as a stranger would get it: libraries commit no lock, so this resolves its
 # constraints afresh every run, to the newest versions or, with
-# --prefer-lowest, the oldest ones they allow. On SQLite, PostgreSQL or MySQL.
+# --prefer-lowest, the oldest ones they allow. On SQLite, PostgreSQL or MySQL,
+# in parallel as bin/ci/php-tests runs the IdP's (except on MySQL): paratest,
+# with LARAVEL_PARALLEL_TESTING giving each process a database of its own, as
+# php artisan test --parallel does in an app.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 usage='usage: bin/ci/package-tests <package> [sqlite|pgsql|mysql] [--prefer-lowest]'
@@ -32,4 +35,10 @@ case ${3:-} in
         ;;
 esac
 
-exec "$with_database" "$database" vendor/bin/phpunit
+# On MySQL the suite runs in one process: Schema::getTables() lists every
+# database the user can see there, so the tests that list the tables would
+# find the other processes' databases too.
+if [[ $database == mysql ]]; then
+    exec "$with_database" "$database" vendor/bin/phpunit
+fi
+LARAVEL_PARALLEL_TESTING=1 exec "$with_database" "$database" vendor/bin/paratest --processes="${TEST_PROCESSES:-auto}"

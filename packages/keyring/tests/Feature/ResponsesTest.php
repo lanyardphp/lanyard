@@ -5,14 +5,17 @@ namespace Lanyard\Keyring\Tests\Feature;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Keyring\Contracts\SessionRegistry;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
+use Keyring\Factors\EmailCode;
 use Keyring\Factors\Password;
 use Keyring\Factors\Totp;
 use Keyring\Factors\WebAuthn;
 use Keyring\Features;
+use Keyring\Notifications\VerificationCode;
 use Lanyard\Keyring\Tests\Fixtures\SetsKeyringsListsItself;
 use Lanyard\Keyring\Tests\Fixtures\UpdatePassword;
 use Lanyard\Keyring\Tests\Fixtures\User;
@@ -86,6 +89,20 @@ final class ResponsesTest extends TestCase
         $silent = $this->redirectQuery($this->get($this->authorizeUrl($this->client, ['prompt' => 'none', 'state' => 'silent']), self::NAVIGATION));
 
         $this->assertSame('interaction_required', $silent['error']);
+        $this->assertSame($url, $this->addAuthenticatorApp()->assertOk()->json('continue'));
+    }
+
+    public function test_an_emailed_code_meets_no_requirement_so_the_request_waits_for_a_second_factor(): void
+    {
+        Keyring::factors([Password::class, Totp::class, EmailCode::asExtraStep()]);
+        Notification::fake();
+        $url = $this->authorizeUrl($this->client);
+        $this->signedInWithPasswordOnly()->get($url, self::NAVIGATION)->assertRedirect('/settings/security');
+
+        $this->postJson(route('keyring.authenticators.store', 'email-code'))->assertOk();
+        $code = Notification::sent($this->app['auth']->user(), VerificationCode::class)->sole()->code;
+
+        $this->postJson(route('keyring.authenticators.confirm', 'email-code'), ['code' => $code])->assertOk()->assertJsonMissingPath('continue');
         $this->assertSame($url, $this->addAuthenticatorApp()->assertOk()->json('continue'));
     }
 

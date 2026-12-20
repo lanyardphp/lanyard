@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # The SQLite suites a pull request runs (.github/workflows/ci.yml). Reads the
 # changed paths on stdin, one per line (git diff --name-only), and prints each
-# suite once, as the bin/ci command without its database:
+# suite once, as the bin/ci command without its database, and "frontend"
+# (bin/ci/frontend) for the starter's resources/, package.json,
+# package-lock.json, vite.config.ts and tsconfig.json, beside their suites:
 # - packages/<p>/: package-tests <p>, and the suite of every package and app
 #   whose composer.json requires it (only <p>'s for its tests/);
-# - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite;
+# - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite and
+#   frontend;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
 #   bin/sso-demo): none; but conformance/setup.sh, which the starter's
@@ -42,9 +45,13 @@ every_suite() {
     done
     echo php-tests
     echo rp-tests
+    echo frontend
 }
 
 while IFS= read -r path; do
+    case $path in
+        resources/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
+    esac
     case $path in
         conformance/setup.sh) echo php-tests ;;
         *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;

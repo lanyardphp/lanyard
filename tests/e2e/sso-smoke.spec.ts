@@ -13,3 +13,14 @@ test('all three hosts answer, and the IdP signs in the TOTP account', async ({
     await signInOnIdp(page, ALICE);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
 });
+
+test('the IdP enforces its content security policy', async ({ page }) => {
+    const response = await page.goto(`${IDP}/login`);
+    // Beside the frame-ancestors one every page sends.
+    expect(await response!.headerValue('content-security-policy')).toContain(
+        "script-src 'self'",
+    );
+    expect(
+        await response!.headerValue('content-security-policy-report-only'),
+    ).toBeNull();
+});

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The starter's frontend: the production build, the types (tsc) and vp check
+# (Oxfmt's formatting and Oxlint, as vite.config.ts sets them up). The build
+# comes first: Wayfinder writes the route helpers the other two read, and
+# runs artisan for them, so composer install and npm ci come before this.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+npm run build
+npm run types:check
+npm run check

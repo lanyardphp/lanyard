@@ -70,9 +70,7 @@ test('signs in with the code flow and PKCE, with the ID tokenâ€™s and userinfoâ€
 
     // Without the app's session, the home page signs in silently through
     // authentik's: the same acr.
-    await page
-        .context()
-        .clearCookies({ domain: 'lanyard-rp-authentik.test' });
+    await page.context().clearCookies({ domain: 'lanyard-rp-authentik.test' });
     await page.goto(RP);
     await expect(page).toHaveURL(`${RP}/`);
     await expect(page.getByTestId('email')).toHaveText(ALEX.email);

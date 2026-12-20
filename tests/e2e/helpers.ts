@@ -313,30 +313,41 @@ export async function signOut(page: Page): Promise<void> {
     await page.context().clearCookies();
 }
 
-/** Add a passkey or security key from Settings → Security. */
+/**
+ * Add a first passkey or security key from Settings → Security, and carry
+ * on to the page the account was sent from to add it (saveRecoveryCodes).
+ */
 export async function addKey(
     page: Page,
     label: 'Passkey' | 'Security key',
+    carriesOnTo?: RegExp,
 ): Promise<void> {
     await page.goto('/settings/security');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: label }).click();
-    await saveRecoveryCodes(page);
+    await saveRecoveryCodes(page, carriesOnTo);
 }
 
 /**
  * Close the recovery codes a first passkey or security key comes with.
  * Adding the key counts as using it, so with the password the session
- * signed in with there's nothing more to confirm before the page reloads.
+ * signed in with there's nothing more to confirm. Someone who was sent to
+ * add a second factor then carries on to the page they were sent from: the
+ * dashboard their sign in was going to, unless they went elsewhere first.
+ * Ends back on Settings → Security, with the codes saved.
  */
-export async function saveRecoveryCodes(page: Page): Promise<void> {
+export async function saveRecoveryCodes(
+    page: Page,
+    carriesOnTo = /\/dashboard/,
+): Promise<void> {
     await expect(
         page.getByRole('heading', { name: 'Save your recovery codes' }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'I’ve saved these' }).click();
 
     // Wait until it's all done.
-    await expect(page).toHaveURL(/\/settings\/security/);
+    await expect(page).toHaveURL(carriesOnTo);
+    await page.goto('/settings/security');
     await expect(
         page.getByText('Recovery codes', { exact: true }),
     ).toBeVisible();

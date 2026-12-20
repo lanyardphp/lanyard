@@ -110,7 +110,9 @@
         "paths": {
             "@/*": ["./resources/js/*"],
             "@entity/keyring": ["./vendor/keyring/keyring/js/src/index.ts"],
-            "@entity/keyring/react": ["./vendor/keyring/keyring/js/src/react.ts"]
+            "@entity/keyring/react": [
+                "./vendor/keyring/keyring/js/src/react.ts"
+            ]
         },
         "jsx": "react-jsx"
     },

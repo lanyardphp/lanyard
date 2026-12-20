@@ -8,7 +8,7 @@ The five packages and the starter kit are released together, at one version: `re
 
 Every outward step, in order. Each one is Robert's: he runs it, or tells a session to. Nothing is created or pushed before that.
 
-`lanyardphp/lanyard`, the monorepo, already exists, and others merge into its `main`, so the release reaches it as a pull request: a branch whose commit holds the tested export with `eb0a1eb`, the last commit this copy shares with GitHub (`monorepo_base` in `bin/release/repos`), as its parent. Nothing ever pushes to `main` or force-pushes. The split repositories, the starter kit and the example app come after, as a separate step; they matter only once the repositories are public ("When the repos go public").
+`lanyardphp/lanyard`, the monorepo, is developed on GitHub, and others merge into its `main`, so the release reaches it as a pull request like any other change: the branch `release/0.1.0`. `bin/release/publish` builds its export but never pushes it. Nothing ever pushes to `main` or force-pushes. The split repositories, the starter kit and the example app come after, built from the merged `main` at `v0.1.0`, as a separate step; they matter only once the repositories are public ("When the repos go public").
 
 1. **Robert** lets Git push by URL with `gh`'s credentials, once per machine (the scripts push to the URLs in `bin/release/repos`, never to a configured remote, and never put a token in a URL):
 
@@ -17,21 +17,19 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh auth setup-git
    ```
 
-2. **Robert** pushes the release branch to the monorepo:
+2. **Robert** checks that the release branch is on GitHub, pushed like any other branch:
 
    ```bash
-   bin/release/publish --push lanyard
+   gh api repos/lanyardphp/lanyard/branches/release/0.1.0 --jq .commit.sha
    ```
 
-   It builds and tests everything as the dry run does, checks that GitHub's `main` still holds `eb0a1eb`, commits the tested export's tree on top of it, and pushes that commit to the branch `release/0.1.0` (`monorepo_branch`). It pushes nothing else and creates nothing.
-
-3. **Robert** opens the pull request into `main`, titled and described by that commit:
+3. **Robert** checks that its pull request into `main` is open:
 
    ```bash
-   gh pr create -R lanyardphp/lanyard --base main --head release/0.1.0 --fill
+   gh pr view release/0.1.0 -R lanyardphp/lanyard --json state,baseRefName --jq '"\(.state) into \(.baseRefName)"'
    ```
 
-4. **Robert** merges `main` into the branch in a clone: git merges the commits `main` gained since `eb0a1eb`, conflicts are resolved by hand, and every check runs on the merged result before the pull request is merged:
+4. **Robert** merges `main` into the branch in a clone: git merges the commits `main` gained since the branch was cut, conflicts are resolved by hand, and every check and the release's dry run (which `bin/ci/all` leaves out) run on the merged result before the pull request is merged:
 
    ```bash
    gh repo clone lanyardphp/lanyard lanyard-release -- --branch release/0.1.0
@@ -40,6 +38,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    composer install && npm ci && npm run build
    (cd test-relying-party && composer install)
    bin/ci/all                            # every check, on the merged result
+   bin/release/publish                   # the release's dry run, on the merged result
    git push origin release/0.1.0
    gh pr merge release/0.1.0 --merge
    ```
@@ -50,9 +49,13 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh api repos/lanyardphp/lanyard/git/refs -f ref=refs/tags/v0.1.0 -f sha="$(gh api repos/lanyardphp/lanyard/commits/main --jq .sha)"
    ```
 
-6. **Robert**, as a separate step, creates the seven repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, so the splits hold that checkout's `packages/`, not what `main` gained in step 4:
+6. **Robert**, as a separate step, creates the seven repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v0.1.0`, in a clone of the tag, never from a branch:
 
    ```bash
+   gh repo clone lanyardphp/lanyard lanyard-v0.1.0 -- --branch v0.1.0
+   cd lanyard-v0.1.0
+   composer install && npm ci && npm run build
+   (cd test-relying-party && composer install)
    gh repo create lanyardphp/lanyard-core --private
    gh repo create lanyardphp/lanyard-keyring --private
    gh repo create lanyardphp/lanyard-laravel --private
@@ -71,7 +74,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    done
    ```
 
-`bin/release/publish --push` without names runs steps 2 and 6 at once. It refuses to start while the checkout or the relying party has uncommitted changes: it pushes what's built from `HEAD`, but its tests run the READMEs' install blocks as they are on disk. No token or secret is needed while nothing publishes from Actions. The split repositories, the kit and the example app carry no workflow. Development continues in the monorepo.
+`bin/release/publish --push` without names pushes the seven repositories of step 6. It refuses to start while the checkout or the relying party has uncommitted changes: it pushes what's built from `HEAD`, but its tests run the READMEs' install blocks as they are on disk. No token or secret is needed while nothing publishes from Actions. The split repositories, the kit and the example app carry no workflow. Development continues in the monorepo.
 
 ## When the repos go public
 

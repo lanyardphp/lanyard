@@ -45,6 +45,7 @@
         "ext-openssl": "*",
         "ext-tokenizer": "*",
         "ext-zlib": "*",
+        "brianium/paratest": "^7.8.5",
         "larastan/larastan": "^3.9",
         "laravel/fortify": "^1.43",
         "laravel/framework": "^13.0",

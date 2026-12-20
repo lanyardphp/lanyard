@@ -10,7 +10,13 @@
             "firstName": "Kim",
             "lastName": "Keycloak",
             "enabled": true,
-            "credentials": [{ "type": "password", "value": "a passphrase long enough alone", "temporary": false }]
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "a passphrase long enough alone",
+                    "temporary": false
+                }
+            ]
         }
     ],
     "clients": [
