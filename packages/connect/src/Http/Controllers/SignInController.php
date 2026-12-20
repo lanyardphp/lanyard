@@ -4,6 +4,7 @@ namespace Lanyard\Connect\Http\Controllers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Database\Eloquent\Model;
@@ -64,9 +65,10 @@ class SignInController
 
     /**
      * A signed-in user disconnects their SSO identity at a provider: the
-     * person's next sign in with it is someone new. Refused when it would
-     * leave them no way to sign in. A DELETE with the CSRF token, behind the
-     * same confirmation as linking.
+     * person's next sign in with it is someone new, and every session it
+     * signed in ends, this one too if it did (someone else may have linked
+     * it). Refused when it would leave them no way to sign in. A DELETE with
+     * the CSRF token, behind the same confirmation as linking.
      */
     public function unlink(Request $request, ?string $provider = null): RedirectResponse
     {
@@ -77,7 +79,11 @@ class SignInController
             return $this->redirector->back()->with('error', 'Disconnecting failed: you would have no way left to sign in.');
         }
 
-        $this->users->unlink($provider, $user);
+        $sub = $this->users->unlink($provider, $user);
+
+        if ($sub !== null) {
+            $this->sessions->endSignedInBy($provider->name, $sub);
+        }
 
         return $this->redirector->back();
     }
@@ -204,6 +210,11 @@ class SignInController
             // They can't have confirmed a password they haven't got, whatever the session says.
             if (blank($user->getAuthPassword())) {
                 return $this->refuse($request, 'Connecting your account failed: it needs your password, and your account has none.');
+            }
+
+            // An address nobody verified may be someone else's, who would find this identity linked to their account.
+            if ($user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail()) {
+                return $this->refuse($request, 'Connecting your account failed: verify your email address first.');
             }
 
             if (! $this->users->link($oidc->provider, $claims['sub'], $user)) {

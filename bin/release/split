@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Writes the read-only split repos from an export (bin/release/export's
+# <dir>/lanyard): for each package in bin/release/repos's splits, the export
+# gets a branch split/<folder> by git subtree split, and <dir>/<repo>.git, a
+# bare repo with no remote, takes it as main, tagged v<release_version>.
+#
+# With --push, each bare repo then pushes main and the tag to push_url <repo>
+# (never a configured remote, never a token in the URL); without it, the push
+# commands are printed and nothing leaves this machine.
+#
+# A folder this makes gets a .lanyard-split marker; <dir>/<repo>.git is
+# replaced only when it carries one.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=bin/release/repos
+. "$here/repos"
+
+usage='usage: bin/release/split [--push] <export> <dir>'
+push=
+if [[ ${1-} == --push ]]; then
+    push=1
+    shift
+fi
+if [[ $# -ne 2 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+src=$(cd "$1" && pwd)
+if [[ ! -d $2 ]]; then
+    mkdir "$2"
+    : >"$2/.lanyard-split"
+fi
+dir=$(cd "$2" && pwd)
+tag=v$release_version
+# No hooks, and no automatic maintenance in the export or the splits.
+git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
+
+commands=()
+for entry in "${splits[@]}"; do
+    folder=${entry%%:*} repo=${entry#*:}
+    git -C "$src" rev-parse -q --verify "HEAD:packages/$folder" >/dev/null ||
+        { echo "split: $src has no packages/$folder" >&2; exit 66; }
+    git -C "$src" subtree split -q --prefix="packages/$folder" -b "split/$folder" >/dev/null
+
+    bare=$dir/$repo.git
+    if [[ -f $bare/.lanyard-split ]]; then
+        rm -rf "$bare"
+    elif [[ -e $bare ]]; then
+        echo "split: $bare exists and is not a split; refusing to replace it" >&2
+        exit 73
+    fi
+    git init -q --bare -b main "$bare"
+    : >"$bare/.lanyard-split"
+    git -C "$bare" fetch -q "$src" "split/$folder:main"
+    rm -f "$bare/FETCH_HEAD" # it names the export's path
+    git -C "$bare" tag "$tag" main
+    printf '%s %s\n' "$(git -C "$bare" rev-parse main)" "$bare"
+    commands+=("$(printf 'git -C %q push %q refs/heads/main refs/tags/%q' "$bare" "$(push_url "$repo")" "$tag")")
+done
+
+if [[ -z $push ]]; then
+    echo '# Not pushed. bin/release/split --push runs:'
+    printf '%s\n' "${commands[@]}"
+    exit 0
+fi
+for entry in "${splits[@]}"; do
+    repo=${entry#*:}
+    git -C "$dir/$repo.git" push "$(push_url "$repo")" refs/heads/main "refs/tags/$tag"
+done

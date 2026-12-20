@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Support\TestClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Date;
@@ -19,7 +18,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
-        TestClock::apply();
 
         $this->trustProxies();
     }

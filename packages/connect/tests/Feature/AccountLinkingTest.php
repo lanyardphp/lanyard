@@ -3,6 +3,7 @@
 namespace Lanyard\Connect\Tests\Feature;
 
 use Closure;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Auth;
@@ -32,6 +33,7 @@ class AccountLinkingTest extends TestCase
         parent::setUp();
 
         $this->bob = User::query()->create(['email' => 'bob@example.com', 'password' => Hash::make('bobs-password')]);
+        $this->bob->markEmailAsVerified();
     }
 
     #[Test]
@@ -306,6 +308,24 @@ class AccountLinkingTest extends TestCase
         $this->assertSame(0, DB::table('sso_identities')->count());
     }
 
+    /**
+     * An address nobody verified may be someone else's, who would find the
+     * identity linked to their account: an app that verifies addresses
+     * (MustVerifyEmail) links only a user who verified theirs.
+     */
+    #[Test]
+    public function a_user_whose_address_nobody_verified_connects_nothing(): void
+    {
+        $idp = new FakeIdp;
+        $carol = User::query()->create(['email' => 'carol@example.com', 'password' => Hash::make('carols-password')]);
+        $query = $this->authorizeQuery($this->actingAs($carol)->post('/auth/link'));
+
+        $this->answer($idp, $query)->assertSessionHas('error', 'Connecting your account failed: verify your email address first.');
+
+        $this->assertAuthenticatedAs($carol);
+        $this->assertSame(0, DB::table('sso_identities')->count());
+    }
+
     #[Test]
     #[DataProvider('linkMethods')]
     public function connecting_and_disconnecting_check_the_csrf_token(string $method): void
@@ -357,6 +377,56 @@ class AccountLinkingTest extends TestCase
 
         $this->assertNull(app(ShadowUsers::class)->idOf($provider, $idp->sub));
         $this->post('/logout');
+        $this->signIn($idp);
+        $this->assertNotSame($this->bob->id, auth()->id());
+    }
+
+    /**
+     * An identity someone else linked to Bob's account (in a session he left
+     * open, say) keeps no way in once he disconnects it: every session it
+     * signed in ends, in another browser as in this one.
+     */
+    #[Test]
+    public function disconnecting_ends_every_session_the_identity_signed_in(): void
+    {
+        $idp = new FakeIdp;
+        app(ShadowUsers::class)->link(app(Providers::class)->named(), $idp->sub, $this->bob);
+        DB::table('sso_sessions')->insert(['provider' => 'default', 'sub' => 'someone-elses-sub', 'sid' => 'someone-elses-idp-session', 'session_id' => 'someone-elses-session', 'created_at' => now()]);
+        $this->signIn($idp, ['sid' => 'another-browsers-idp-session']);
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+        $this->signIn($idp);
+
+        $this->withSession(['auth.password_confirmed_at' => now()->getTimestamp()])->delete('/auth/link')->assertSessionMissing('error');
+
+        $this->assertSame(['someone-elses-session'], DB::table('sso_sessions')->pluck('session_id')->all());
+        $this->get('/private')->assertRedirect(route('login'));
+    }
+
+    /**
+     * Pre-account takeover: whoever registered Bob's address before he came
+     * may have connected their own SSO identity. A reset proves the mailbox
+     * is Bob's, so every identity linked before it is disconnected and the
+     * sessions it signed in end.
+     *
+     * @param  string|null  $subjectColumn  users.subject_column
+     */
+    #[Test]
+    #[DataProvider('whereSubjectsAreKept')]
+    public function a_password_reset_disconnects_the_users_identities_and_ends_the_sessions_they_signed_in(?string $subjectColumn): void
+    {
+        config(['lanyard-connect.users.subject_column' => $subjectColumn]);
+        $idp = new FakeIdp;
+        $provider = app(Providers::class)->named();
+        app(ShadowUsers::class)->link($provider, $idp->sub, $this->bob);
+        $this->signIn($idp);
+        $this->assertAuthenticatedAs($this->bob);
+
+        // As Breeze's and Fortify's resets do, once the new password is set.
+        event(new PasswordReset($this->bob));
+
+        $this->assertNull(app(ShadowUsers::class)->idOf($provider, $idp->sub));
+        $this->get('/')->assertSee('Guest');
         $this->signIn($idp);
         $this->assertNotSame($this->bob->id, auth()->id());
     }

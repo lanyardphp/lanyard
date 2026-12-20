@@ -17,9 +17,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # Owned by www-data, so the volumes mounted here start out writable for it
-# (/src/lanyard-breeze: the Breeze app bin/ci/conformance laravel builds).
-RUN mkdir -p /src/lanyard /src/test-relying-party /src/lanyard-breeze /ca \
-    && chown www-data:www-data /src/lanyard /src/test-relying-party /src/lanyard-breeze /ca
+# (/src/lanyard-breeze: the Breeze app bin/ci/conformance laravel and
+# bin/ci/release-e2e build; /src/my-idp, /src/example-kit and
+# /src/example-breeze: the starter kit and the example app bin/ci/release-e2e
+# installs).
+RUN mkdir -p /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca \
+    && chown www-data:www-data /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca
 
 # A relying party inside the repo (the monorepo's test-relying-party/) names
 # its connector ../packages/connect, which from its copy here, beside the

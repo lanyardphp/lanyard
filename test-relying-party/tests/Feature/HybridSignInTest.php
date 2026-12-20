@@ -136,6 +136,37 @@ it('lets them disconnect it, after which that company account signs in as someon
     expect(Auth::id())->not->toBe($lou->id)->and(User::count())->toBe(2);
 });
 
+// Pre-account takeover: nothing here verifies an address, so anyone can register someone else's.
+it('leaves no way in to whoever registered someone else\'s address and connected their own company account, once its owner resets the password', function () {
+    Notification::fake();
+
+    // Mallory registers Vic's address and connects her own company account to it.
+    $this->post('/register', ['name' => 'Vic', 'email' => 'vic@example.com', 'password' => 'mallorys-password', 'password_confirmation' => 'mallorys-password'])->assertRedirect('/');
+    $this->post(route('password.confirm.store'), ['password' => 'mallorys-password'])->assertSessionHasNoErrors();
+    theIdpAnswers($this, toTheIdp($this->post(route('oidc.link'))), ['sub' => 'mallorys-sub'])->assertRedirect();
+    $vics = User::sole();
+    expect($vics->sub)->toBe('mallorys-sub');
+    $this->post(route('oidc.logout'));
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    // Vic finds the address taken and gets the account back by a reset link to his inbox.
+    $this->post('/forgot-password', ['email' => 'vic@example.com'])->assertSessionHasNoErrors();
+    $token = null;
+    Notification::assertSentTo($vics, ResetPassword::class, function (ResetPassword $notification) use (&$token) {
+        $token = $notification->token;
+
+        return true;
+    });
+    $this->post('/reset-password', ['token' => $token, 'email' => 'vic@example.com', 'password' => 'vics-new-password', 'password_confirmation' => 'vics-new-password'])
+        ->assertSessionHasNoErrors();
+    expect($vics->fresh()->sub)->toBeNull();
+
+    // Mallory's company account signs in as someone new.
+    theIdpAnswers($this, toTheIdp($this->get(route('oidc.login'))), ['sub' => 'mallorys-sub'])->assertRedirect('/');
+    expect(Auth::id())->not->toBe($vics->id)->and(User::count())->toBe(2);
+});
+
 it('closes the password path where lanyard/connect says a host must: its user provider and password broker in place, and registration asking first', function () {
     expect(Auth::guard('web')->getProvider())->toBeInstanceOf(SsoDomainsEloquentUserProvider::class)
         ->and(Password::broker())->toBeInstanceOf(SsoDomainsPasswordBroker::class);

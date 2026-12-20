@@ -72,7 +72,8 @@ return [
     // in (Auth::attempt) is refused for a user whose email is at one, and a
     // sign in is refused when its email is at a domain of another provider,
     // or, when it started from an email, isn't a verified one at that domain.
-    'domains' => [],
+    // OIDC_DOMAINS lists the default provider's, comma-separated.
+    'domains' => array_fill_keys(array_filter(array_map(trim(...), explode(',', (string) env('OIDC_DOMAINS', '')))), 'default'),
 
     // Where people land after signing in or out, and where a refused sign in
     // is explained (the 'error' flash message).

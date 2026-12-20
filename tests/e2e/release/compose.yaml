@@ -1,0 +1,113 @@
+# What a stranger installs, signed in to in a browser: bin/ci/release-e2e
+# runs it. The example app (two copies, one per provider) signs in to the
+# Breeze app with Lanyard (bin/ci/breeze-app --dist) and to the starter kit
+# (composer create-project from the dist), all four as hosts of a TLS proxy
+# using a CA made for the run. Lanyard comes from bin/release/dist's folder
+# (RELEASE_DIST), mounted read-only at its own path, as its packages.json
+# names the zips by it. Only SQLite, so no database server; no port is
+# published.
+name: lanyard-ci-release
+
+x-php: &php
+    image: lanyard-ci-e2e-php
+    build: ../compose
+
+services:
+    # One-off commands: copying the example app in, prepare. The checkout and
+    # the test relying party (RELEASE_RP) only for their files: the harness,
+    # the READMEs' blocks and the test clock overlay. Composer reads the
+    # normal cache (COMPOSER_CACHE), never writing to it.
+    php:
+        <<: *php
+        profiles: [tools]
+        user: www-data
+        working_dir: /repo
+        volumes:
+            - ../../..:/repo:ro
+            - ${RELEASE_RP:?}:/rp:ro
+            - ${RELEASE_DIST:?}:${RELEASE_DIST:?}:ro
+            - ${COMPOSER_CACHE:?}:/composer-cache:ro
+            - breeze:/src/lanyard-breeze
+            - kit:/src/my-idp
+            - example-kit:/src/example-kit
+            - example-breeze:/src/example-breeze
+            - ca:/ca
+
+    # PHP-FPM for all four apps; the proxy says which by its root.
+    web:
+        <<: *php
+        volumes:
+            - breeze:/src/lanyard-breeze
+            - kit:/src/my-idp
+            - example-kit:/src/example-kit
+            - example-breeze:/src/example-breeze
+            - ca:/ca:ro
+        healthcheck:
+            interval: 2s
+            timeout: 5s
+            retries: 60
+            test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://lanyard-breeze.test/up https://lanyard-kit.test/up https://example-kit.test/up https://example-breeze.test/up
+
+    # `php artisan` for the browser tests (tests/e2e/compose/artisan.php):
+    # the kit's and its example app's test clocks.
+    artisan:
+        <<: *php
+        user: www-data
+        command: php -S 0.0.0.0:8080 /repo/tests/e2e/compose/artisan.php
+        environment:
+            ARTISAN_REPOS: my-idp,example-kit
+        volumes:
+            - ../../..:/repo:ro
+            - kit:/src/my-idp
+            - example-kit:/src/example-kit
+            - ca:/ca:ro
+
+    proxy:
+        image: mirror.gcr.io/library/caddy:2.11.9-alpine
+        volumes:
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro
+            - breeze:/src/lanyard-breeze:ro
+            - kit:/src/my-idp:ro
+            - example-kit:/src/example-kit:ro
+            - example-breeze:/src/example-breeze:ro
+            - ca:/ca:ro
+        networks:
+            default:
+                aliases:
+                    - lanyard-breeze.test
+                    - lanyard-kit.test
+                    - example-kit.test
+                    - example-breeze.test
+
+    # The version of @playwright/test in package-lock.json, run from the
+    # checkout's node_modules.
+    playwright:
+        image: mcr.microsoft.com/playwright:v1.65.0-noble
+        profiles: [tools]
+        init: true
+        shm_size: 1gb
+        working_dir: /repo
+        environment:
+            # tests/e2e/sso.ts's names: the kit is the IdP, app A the example
+            # app signed in to it, app B the one signed in to the Breeze app.
+            E2E_IDP_URL: https://lanyard-kit.test
+            E2E_APP_A_URL: https://example-kit.test
+            E2E_APP_B_URL: https://example-breeze.test
+            E2E_BREEZE_URL: https://lanyard-breeze.test
+            E2E_SP_PATH: /src/example-kit
+            # Where the kit's log is, holding the mail it sends (MAIL_MAILER=log).
+            E2E_KIT_PATH: /src/my-idp
+            E2E_ARTISAN_IDP: node /repo/tests/e2e/compose/artisan.mjs my-idp
+            E2E_ARTISAN_SP: node /repo/tests/e2e/compose/artisan.mjs example-kit
+        volumes:
+            - ../../..:/repo:ro
+            - kit:/src/my-idp:ro
+            - example-kit:/src/example-kit:ro
+            - ../../../test-results/release/playwright:/results
+
+volumes:
+    breeze:
+    kit:
+    example-kit:
+    example-breeze:
+    ca:

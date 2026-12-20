@@ -41,3 +41,35 @@ lanyard-breeze.test {
 	php_fastcgi breeze:9000
 	file_server
 }
+
+# The connector specs (bin/ci/providers): Keycloak and authentik, from
+# tests/e2e/providers/compose.yaml, and the relying party with its env file
+# for each, .env.keycloak and .env.authentik (tests/e2e/providers/setup
+# writes them).
+keycloak.test {
+	tls /ca/server.crt /ca/server.key
+	reverse_proxy keycloak:8080
+}
+
+lanyard-rp-keycloak.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/test-relying-party/public
+	php_fastcgi app:9000 {
+		env APP_ENV keycloak
+	}
+	file_server
+}
+
+authentik.test {
+	tls /ca/server.crt /ca/server.key
+	reverse_proxy authentik:9000
+}
+
+lanyard-rp-authentik.test {
+	tls /ca/server.crt /ca/server.key
+	root * /src/test-relying-party/public
+	php_fastcgi app:9000 {
+		env APP_ENV authentik
+	}
+	file_server
+}

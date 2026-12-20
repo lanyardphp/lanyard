@@ -2,17 +2,17 @@
 
 The plain Laravel adapter for [Lanyard](../lanyard): an app on Laravel's own auth (Breeze, Fortify, or sign-in code of its own on the session guard) becomes an OpenID Connect provider for your other apps. It follows the guard's sign ins and sign outs as host sessions, so signing out, logging out other devices and deleting an account sign people out of every app at once. It tells your apps how each person signed in (`acr`, `amr`, `auth_time`) from what your app says was proved: a password by default, and a second factor or a passkey when your app records one, or Fortify or `laravel/passkeys` does through the adapter's hooks.
 
-MIT licensed. Not published yet: it installs from `packages/laravel` through a Composer path repository.
+## Install
+
+Lanyard is before 1.0: a minor version may break things, and `lanyard/lanyard`'s `UPGRADING.md` says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.31 or later (13.32 or later on PHP 8.6, as Lanyard's README says; the package requires the `illuminate/*` components it uses, not `laravel/framework`). 13.31 is the first whose "remember me" cookie carries the password hash, so a browser that logging out other devices signed out can't come back with its cookie, a session guard for `lanyard.guard` (`web` by default), and `lanyard/lanyard` with its own needs (its README): `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler.
 
-Until it's on Packagist, install it from a clone of Lanyard's repository: in your app's directory, with `LANYARD` set to where the clone is,
+In your app's directory:
 
 <!-- bin/ci/breeze-app runs this block as written in a fresh Breeze app: keep it a complete install. -->
 ```bash
-composer config repositories.lanyard path "$LANYARD/packages/lanyard"
-composer config repositories.lanyard-laravel path "$LANYARD/packages/laravel"
-composer require lanyard/lanyard:@dev lanyard/laravel:@dev
+composer require lanyard/lanyard lanyard/laravel
 echo "LANYARD_SECRETS=1:$(openssl rand -base64 32)" >> .env   # Lanyard's own secret, never APP_KEY
 php artisan migrate
 php artisan lanyard:keys:rotate                                # the first signing keys
@@ -281,8 +281,8 @@ With `lanyard-laravel.run_migrations` false, `migrate` runs none of the adapter'
 ## Developing
 
 ```bash
-../../bin/ci/with-siblings composer install && vendor/bin/phpunit    # its own Testbench suite, on SQLite in memory; lanyard/lanyard and lanyard/directory from packages/
+composer install && vendor/bin/phpunit    # in its split, lanyardphp/lanyard-laravel: its own Testbench suite, on SQLite in memory
 vendor/bin/phpstan                        # level 7
 ```
 
-From the repository root, `bin/ci/package-tests laravel sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. It runs Lanyard's shared protocol suite (`Lanyard\Testing\ProtocolConformance`) on two hosts with Breeze's sign in, sign out and password confirmation: one with the default level alone (the two tests that ask for a level above the session skip there) and one that declares `aal1` and `aal2`, with a code of its own recorded through `Proofs` (nothing skips). It also runs every way a session ends, Keyring's rules one by one, where a proof may and may not land, Fortify's real two-factor sign in and `laravel/passkeys`' sign in and confirmation (both in `require-dev`, as is `pragmarx/google2fa` for the test's codes), each hook switched off by taking its package for not installed and by config, and that no table, event, log entry or queued job holds a handle. `tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\`, and to `Laravel\Fortify\` or `Laravel\Passkeys\` outside that package's hook (any name in a docblock included), and on any Foundation helper, facade, container lookup, `dispatch()` through Foundation's `Dispatchable`, or time not read off Lanyard's clock in `config/`, `database/` and `src/` (a migration may use `Schema`): the adapter gets what it uses through the container.
+In the monorepo (`lanyardphp/lanyard`), from its root, `bin/ci/package-tests laravel sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it, its siblings from `packages/`. It runs Lanyard's shared protocol suite (`Lanyard\Testing\ProtocolConformance`) on two hosts with Breeze's sign in, sign out and password confirmation: one with the default level alone (the two tests that ask for a level above the session skip there) and one that declares `aal1` and `aal2`, with a code of its own recorded through `Proofs` (nothing skips). It also runs every way a session ends, Keyring's rules one by one, where a proof may and may not land, Fortify's real two-factor sign in and `laravel/passkeys`' sign in and confirmation (both in `require-dev`, as is `pragmarx/google2fa` for the test's codes), each hook switched off by taking its package for not installed and by config, and that no table, event, log entry or queued job holds a handle. `tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\`, and to `Laravel\Fortify\` or `Laravel\Passkeys\` outside that package's hook (any name in a docblock included), and on any Foundation helper, facade, container lookup, `dispatch()` through Foundation's `Dispatchable`, or time not read off Lanyard's clock in `config/`, `database/` and `src/` (a migration may use `Schema`): the adapter gets what it uses through the container.

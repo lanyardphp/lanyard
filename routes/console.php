@@ -2,10 +2,11 @@
 
 use App\Http\Controllers\DemoStateController;
 use App\Models\User;
-use App\Support\TestClock;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
+use Lanyard\Directory\Invitations;
 
 Artisan::command('example:reset', function () {
     if (! app()->environment(DatabaseSeeder::ENVIRONMENTS)) {
@@ -36,22 +37,15 @@ Artisan::command('example:links {--base= : Where the app is reached, if not APP_
     $this->comment("The links work until {$until->toDayDateTimeString()} UTC. Each one signs the browser out first.");
 })->purpose('Print signed links straight into each state of the app, like halfway through a sign in');
 
-Artisan::command('test-clock {seconds? : How far ahead of the real clock to run, in whole seconds; 0 for the real clock}', function (?string $seconds = null) {
-    if (! app()->isLocal()) {
-        $this->components->error('The test clock only runs with APP_ENV=local.');
+// The first account (nobody can invite yet), and anyone after it without an
+// app that invites through the directory.
+Artisan::command('invite {email : The address that may make an account}', function (Invitations $invitations, string $email) {
+    if (Validator::make(['email' => $email], ['email' => ['email', 'max:255']])->fails()) {
+        $this->components->error('Give an email address.');
 
         return 1;
     }
 
-    if ($seconds !== null && ! ctype_digit($seconds)) {
-        $this->components->error('Give a whole number of seconds, 0 or more.');
-
-        return 1;
-    }
-
-    if ($seconds !== null) {
-        TestClock::set((int) $seconds);
-    }
-
-    $this->line((string) TestClock::offset());
-})->purpose('Show or set how many seconds ahead of the real clock the app runs (for the SSO browser tests)');
+    $this->line($invitations->link($email, route('dashboard')));
+    $this->comment('It lets this address alone make an account, for '.Invitations::DAYS.' days; nothing is emailed, so open or send it yourself. The address is verified as they register.');
+})->purpose('Print a link that lets an address make an account (registration takes an invitation)');

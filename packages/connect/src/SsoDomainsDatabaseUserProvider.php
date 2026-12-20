@@ -37,4 +37,20 @@ final class SsoDomainsDatabaseUserProvider extends DatabaseUserProvider
 
         return true;
     }
+
+    /**
+     * @param  array<string, mixed>  $credentials  a login's hold a password
+     *
+     * @throws ValidationException for a login with an email at an SSO domain, as SsoDomains::assertMayUsePassword()
+     */
+    public function retrieveByCredentials(#[SensitiveParameter] array $credentials): ?Authenticatable
+    {
+        $typed = $credentials[$this->domains->emailColumn()] ?? null;
+
+        if (array_key_exists('password', $credentials) && is_string($typed)) {
+            $this->domains->assertMayUsePassword($typed);
+        }
+
+        return parent::retrieveByCredentials($credentials);
+    }
 }

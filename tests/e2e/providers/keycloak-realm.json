@@ -1,0 +1,41 @@
+{
+    "realm": "lanyard",
+    "displayName": "Lanyard connector tests",
+    "enabled": true,
+    "users": [
+        {
+            "username": "kim",
+            "email": "kim@example.com",
+            "emailVerified": true,
+            "firstName": "Kim",
+            "lastName": "Keycloak",
+            "enabled": true,
+            "credentials": [{ "type": "password", "value": "a passphrase long enough alone", "temporary": false }]
+        }
+    ],
+    "clients": [
+        {
+            "clientId": "lanyard-connector",
+            "name": "The relying party, lanyard/connect's standard profile",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "clientAuthenticatorType": "client-secret",
+            "secret": "${KEYCLOAK_CLIENT_SECRET}",
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+            "frontchannelLogout": false,
+            "redirectUris": ["https://lanyard-rp-keycloak.test/auth/callback"],
+            "webOrigins": [],
+            "attributes": {
+                "pkce.code.challenge.method": "S256",
+                "post.logout.redirect.uris": "https://lanyard-rp-keycloak.test",
+                "backchannel.logout.url": "https://lanyard-rp-keycloak.test/api/oidc/backchannel-logout",
+                "backchannel.logout.session.required": "true",
+                "backchannel.logout.revoke.offline.tokens": "false"
+            }
+        }
+    ]
+}

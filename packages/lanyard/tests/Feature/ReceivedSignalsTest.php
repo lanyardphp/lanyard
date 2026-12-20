@@ -160,6 +160,7 @@ final class ReceivedSignalsTest extends TestCase
     #[DataProvider('refusals')]
     public function test_a_set_that_fails_a_check_is_refused_with_its_error_code_and_does_nothing(Closure $set, string $err): void
     {
+        $this->freezeTime();
         $this->sender();
 
         $this->assertRefused($this->push($set($this)), $err);

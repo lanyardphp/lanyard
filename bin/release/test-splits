@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Tests each split as a stranger gets it, on the php first on PATH: for each
+# split in <splits> (bin/release/split's <dir>), an empty folder takes the tag
+# v<release_version> (git init, fetch, checkout; no remote), and Composer
+# installs it with its Lanyard siblings (self.version, so the release) found
+# only in <dist> (bin/release/dist's <dir>): at the newest versions its
+# constraints allow and again at the lowest, each followed by PHPUnit on
+# SQLite, PostgreSQL and MySQL (bin/ci/with-database). Prints a line per run,
+# then all of them again, and exits 1 when any failed, after running the rest.
+#
+# PATH=/opt/homebrew/opt/php/bin:$PATH bin/release/test-splits ... runs it on
+# Homebrew's php (8.6) instead.
+#
+# Its work folder (in TMPDIR) gets a .lanyard-test-splits marker, as does each
+# folder it makes there, and is removed on exit only when it carries one.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=bin/release/repos
+. "$here/repos"
+
+usage='usage: bin/release/test-splits <splits> <dist>'
+if [[ $# -ne 2 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+splits_dir=$(cd "$1" && pwd)
+dist_dir=$(cd "$2" && pwd)
+with_database=$(cd "$here/../ci" && pwd)/with-database
+tag=v$release_version
+php -r 'echo "==> PHP ", PHP_VERSION, " (", PHP_BINARY, ")", PHP_EOL;'
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/lanyard-test-splits.XXXXXX")
+marker=.lanyard-test-splits
+: >"$work/$marker"
+trap '[[ -f $work/$marker ]] && rm -rf "$work"' EXIT # only a folder this run marked
+
+# The normal cache, so nothing downloads again; a throwaway COMPOSER_HOME
+# whose config.json lists the dist (a canonical repository, so Composer looks
+# for lanyard/* nowhere else).
+cache=$(composer config --global cache-dir)
+export COMPOSER_HOME=$work/composer-home COMPOSER_CACHE_DIR=$cache COMPOSER_ROOT_VERSION=$release_version
+mkdir "$COMPOSER_HOME"
+: >"$COMPOSER_HOME/$marker"
+composer config --global repositories.lanyard-dist composer "$(file_url "$dist_dir")"
+
+# As bin/ci/package-tests: Composer 2.9 and later won't install a version with
+# a security advisory, so --prefer-lowest needs COMPOSER_NO_BLOCKING to reach
+# the floors; on PHP 8.6 the floor is Laravel 13.32.0.
+lowest=(--prefer-lowest --prefer-stable)
+if php -r 'exit(PHP_VERSION_ID >= 80600 ? 0 : 1);'; then
+    lowest+=(--with 'laravel/framework:^13.32')
+fi
+
+results=()
+record() {
+    results+=("$1")
+    printf '\n==> %s\n' "$1"
+}
+
+for entry in "${splits[@]}"; do
+    repo=${entry#*:}
+    checkout=$work/$repo
+    mkdir "$checkout"
+    : >"$checkout/$marker"
+    git -C "$checkout" init -q
+    git -C "$checkout" fetch -q "$splits_dir/$repo.git" tag "$tag"
+    git -C "$checkout" -c advice.detachedHead=false checkout -q "$tag"
+
+    for mode in newest lowest; do
+        update=(composer update --no-interaction --no-progress --quiet)
+        if [[ $mode == lowest ]]; then
+            update=(env COMPOSER_NO_BLOCKING=1 "${update[@]}" "${lowest[@]}")
+        fi
+        if ! (cd "$checkout" && "${update[@]}"); then
+            record "$repo $mode: composer update FAILED"
+            continue
+        fi
+
+        for database in sqlite pgsql mysql; do
+            junit=$work/junit.xml
+            rm -f "$junit"
+            outcome=passed
+            (cd "$checkout" && "$with_database" "$database" vendor/bin/phpunit --log-junit "$junit") || outcome=FAILED
+            counts=$(sed -n 's/.*<testsuite [^>]*tests="\([0-9]*\)".* skipped="\([0-9]*\)".*/\1 tests, \2 skipped/p' "$junit" 2>/dev/null | head -1)
+            record "$repo $mode $database: $outcome, ${counts:-no count}"
+        done
+    done
+done
+
+printf '\n==> summary\n'
+printf '%s\n' "${results[@]}"
+if printf '%s\n' "${results[@]}" | grep -q FAILED; then
+    exit 1
+fi

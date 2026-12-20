@@ -4,6 +4,7 @@ namespace Lanyard\Connect;
 
 use Carbon\FactoryImmutable;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Validated;
 use Illuminate\Auth\Passwords\PasswordBrokerManager;
 use Illuminate\Console\Scheduling\Schedule;
@@ -18,6 +19,7 @@ use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Routing\Router;
@@ -66,6 +68,7 @@ class ConnectServiceProvider extends PackageServiceProvider
 
         $this->callAfterResolving(Schedule::class, $this->schedule(...));
         $this->callAfterResolving(Dispatcher::class, $this->closePasswordPathForSsoDomains(...));
+        $this->callAfterResolving(Dispatcher::class, $this->disconnectIdentitiesAtPasswordReset(...));
         $this->callAfterResolving(AuthManager::class, $this->closePasswordPathInUserProviders(...));
         $this->app->extend('auth.password', $this->closePasswordPathInResets(...));
         $this->callAfterResolving(ExceptionHandler::class, $this->renderProviderUnavailable(...));
@@ -116,6 +119,28 @@ class ConnectServiceProvider extends PackageServiceProvider
     private function closePasswordPathForSsoDomains(Dispatcher $events): void
     {
         $events->listen(Validated::class, fn (Validated $event) => $this->app->make(SsoDomains::class)->assertMayUsePassword($event->user));
+    }
+
+    /**
+     * A password reset proves who holds the mailbox, so the identities linked
+     * to the account before it can't be trusted: whoever registered the
+     * address before its owner came may have connected their own. Each is
+     * disconnected and the sessions it signed in end; the owner connects
+     * theirs again. Breeze's and Fortify's resets fire the event.
+     */
+    private function disconnectIdentitiesAtPasswordReset(Dispatcher $events): void
+    {
+        $events->listen(PasswordReset::class, function (PasswordReset $event) {
+            if (! $event->user instanceof Model) {
+                return;
+            }
+
+            $sessions = $this->app->make(SsoSessions::class);
+
+            foreach ($this->app->make(ShadowUsers::class)->unlinkAll($event->user) as $provider => $sub) {
+                $sessions->endSignedInBy($provider, $sub);
+            }
+        });
     }
 
     /**

@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Writes the starter kit, lanyard/starter-kit (composer create-project, a
+# standalone IdP), into <dir> from an export (bin/release/export's
+# <dir>/lanyard), read from its HEAD:
+# - the starter's files the allow-list below names, less what the kit leaves
+#   out (each with its reason);
+# - bin/release/starter-kit.d's files over them: README.md, LICENSE (with the
+#   upstream notices), .env.example, and the files the demo comes out of
+#   (routes/web.php, routes/console.php, a DatabaseSeeder seeding nothing);
+# - the demo accounts' tests in shared test files taken out by name;
+# - composer.json as lanyard/starter-kit, lanyard/* at ^<release_version>, no
+#   path repository, no composer.lock; .gitattributes without README.md's
+#   export-ignore and the stale browser-tests.yml line.
+#
+# Given a clone of the kit's repo (a git repo this didn't make whose
+# composer.json is lanyard/starter-kit, holding no uncommitted or ignored
+# file), it replaces the tree and commits on top; otherwise <dir>
+# becomes a new repo with one commit and no remote. The commit has the
+# release author and date (bin/release/repos) and is tagged v<release_version>.
+# A repo this makes carries .git/.lanyard-starter-kit and is replaced on a rerun.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=bin/release/repos
+. "$here/repos"
+
+usage='usage: bin/release/starter-kit <export> <dir>'
+if [[ $# -ne 2 ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+
+# What the kit holds, from the starter (paths from the repo root, shell patterns).
+kit_files=(
+    'app/*' 'bootstrap/*' 'config/*' 'database/*' 'public/*' 'resources/*' 'routes/*' 'storage/*' 'tests/*'
+    artisan composer.json package.json package-lock.json components.json maizzle.config.js vite.config.ts tsconfig.json
+    phpunit.xml phpstan.neon pint.json .editorconfig .gitignore .npmrc pnpm-workspace.yaml
+)
+# What it leaves out of those. The kit's suite is the starter's less the tests
+# here, and less the two demo tests strip_tests takes out of shared files.
+leave_out=(
+    # The browser suite runs against the monorepo's demo, not a stranger's IdP.
+    'tests/e2e/*'
+    # The test clock: no time-shifting code in a template strangers deploy.
+    app/Support/TestClock.php app/Console/Commands/TestClockCommand.php app/Listeners/ApplyTestClock.php
+    tests/Feature/TestClockTest.php tests/Feature/LanyardClockTest.php tests/Feature/ApplyTestClockTest.php
+    # Conformance runs in the monorepo (conformance/, its workflow).
+    database/seeders/ConformanceSeeder.php tests/Feature/ConformanceSetupTest.php tests/Feature/ConformanceWorkflowTest.php
+    # The demo: accounts with published passwords and TOTP secrets, their
+    # history, and signed links into the app signed in as them.
+    database/seeders/ActivitySeeder.php app/Http/Controllers/DemoStateController.php
+    app/Http/Controllers/WelcomeController.php tests/Feature/DemoOnlyTest.php tests/Feature/DemoStateTest.php
+)
+# file:test, the demo accounts' tests in files the kit keeps.
+strip_tests=(
+    tests/Feature/ExampleTest.php:test_the_welcome_page_has_the_demo_accounts
+    tests/Feature/Settings/ProfileUpdateTest.php:test_the_two_factor_demo_account_is_seeded_with_an_established_second_factor
+)
+# Requirements only the files left out use.
+unused=(bacon/bacon-qr-code psr/clock symfony/yaml)
+
+in_kit() {
+    local pattern
+    # shellcheck disable=SC2254 # shell patterns, on purpose
+    for pattern in "${leave_out[@]}"; do case $1 in $pattern) return 1 ;; esac; done
+    # shellcheck disable=SC2254
+    for pattern in "${kit_files[@]}"; do case $1 in $pattern) return 0 ;; esac; done
+    return 1
+}
+
+src=$(cd "$1" && pwd)
+git -C "$src" rev-parse -q --verify HEAD:bin/release/starter-kit.d >/dev/null ||
+    { echo "starter-kit: $src is not an export (no bin/release/starter-kit.d at HEAD)" >&2; exit 66; }
+tag=v$release_version
+# No hooks, and no automatic maintenance.
+git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
+
+if [[ -f $2/.git/.lanyard-starter-kit ]]; then
+    rm -rf "$2"
+fi
+if [[ -d $2/.git ]]; then
+    clone=1
+    # Only a clone of its own repo (or of an empty one), holding nothing but
+    # what it tracks: the tree is cleared below, ignored files (.env) too.
+    if git -C "$2" rev-parse -q --verify HEAD >/dev/null &&
+        [[ $(git -C "$2" show HEAD:composer.json 2>/dev/null | jq -r .name 2>/dev/null) != "lanyard/$starter_kit" ]]; then
+        echo "starter-kit: $2 is not a clone of lanyard/$starter_kit's repo; refusing to replace its tree" >&2
+        exit 73
+    fi
+    if [[ -n $(git -C "$2" status --porcelain --ignored) ]]; then
+        echo "starter-kit: $2 has uncommitted or ignored files; refusing to replace its tree" >&2
+        exit 73
+    fi
+    if git -C "$2" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+        echo "starter-kit: $2 already has $tag; a new kit takes a new release_version (bin/release/repos)" >&2
+        exit 73
+    fi
+    find "$2" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+elif [[ -e $2 && -n $(ls -A "$2") ]]; then
+    echo "starter-kit: $2 is not empty and not a git repo; refusing to replace it" >&2
+    exit 73
+else
+    clone=
+    mkdir "$2"
+    git init -q -b main "$2"
+    : >"$2/.git/.lanyard-starter-kit"
+fi
+dir=$(cd "$2" && pwd)
+
+# The kit's files and starter-kit.d's, from the export's HEAD (a scratch
+# index, so the export's own index and worktree don't count).
+export GIT_INDEX_FILE=$dir/.git/kit-source-index
+git -C "$src" read-tree HEAD
+git -C "$src" ls-files -z | while IFS= read -r -d '' path; do
+    in_kit "$path" && printf '%s\0' "$path"
+done | git -C "$src" checkout-index -z --stdin --prefix="$dir/"
+git -C "$src" ls-files -z bin/release/starter-kit.d | git -C "$src" checkout-index -z --stdin --prefix="$dir/.git/kit-source/"
+cp -R "$dir/.git/kit-source/bin/release/starter-kit.d/." "$dir/"
+rm -rf "$dir/.git/kit-source" "$GIT_INDEX_FILE"
+unset GIT_INDEX_FILE
+# ponytail: the overlaid routes are the starter's less the demo, kept by hand;
+# the kit's suite (the starter's route tests) catches one falling behind.
+
+cd "$dir"
+for entry in "${strip_tests[@]}"; do
+    # The test with its docblock and attributes, then any import left unused.
+    # shellcheck disable=SC2016 # Perl, expanded by Perl
+    TEST=${entry#*:} perl -0777 -pi -e '
+        s/\n(?:    \/\*\*(?:(?!\*\/).)*\*\/\n)?(?:    #\[[^\n]*\]\n)*    public function \Q$ENV{TEST}\E\(.*?\n    \}\n//s
+            or die "starter-kit: no $ENV{TEST} in $ARGV\n";
+        my $body = s/^use [^\n]*\n//mgr;
+        s{^use ([\w\\]+)(?: as (\w+))?;\n}{
+            my ($line, $name) = ($&, defined $2 ? $2 : $1);
+            $name =~ s/.*\\//;
+            $body =~ /\b\Q$name\E\b/ ? $line : "";
+        }mge;
+    ' "${entry%%:*}"
+done
+
+jq --indent 4 --arg v "^$release_version" --arg org "https://github.com/$org" --arg monorepo "$monorepo" --arg kit "$starter_kit" \
+    --args '
+    .name = "lanyard/starter-kit"
+    | .description = "A standalone OpenID Connect identity provider: Laravel, Keyring sign-in and Lanyard."
+    | .keywords = ["laravel", "openid connect", "oidc", "identity provider", "sso", "starter kit"]
+    | .homepage = "\($org)/\($monorepo)"
+    | .support = {issues: "\($org)/\($monorepo)/issues", source: "\($org)/\($kit)"}
+    | .require |= with_entries(if (.key | startswith("lanyard/")) then .value = $v else . end)
+    | .require |= del(.[$ARGS.positional[]]) | .["require-dev"] |= del(.[$ARGS.positional[]])
+    | del(.repositories)' "${unused[@]}" <composer.json >composer.json.new
+mv composer.json.new composer.json
+# The browser suite's scripts go with it (@playwright/test stays: the email
+# images script uses it, and package-lock.json lists it).
+jq --indent 4 'del(.scripts["test:browser", "test:browser:octane"])' package.json >package.json.new
+mv package.json.new package.json
+git -C "$src" show HEAD:.gitattributes | sed -e '/^README\.md export-ignore$/d' -e '/browser-tests\.yml/d' >.gitattributes
+
+git add -A
+# A clone of an empty repo takes the first commit too.
+if [[ -n $clone ]] && git rev-parse -q --verify HEAD >/dev/null; then
+    message="chore: update to Lanyard $release_version"
+else
+    message='feat: initial import'
+fi
+as_release_author git -c commit.gpgsign=false commit -q -m "$message"
+git tag "$tag"
+printf '%s %s\n' "$(git rev-parse HEAD)" "$dir"

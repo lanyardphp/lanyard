@@ -2,7 +2,9 @@
 # Runs in the compose environment's php service once tests/e2e/compose/up has
 # copied both repos in: a CA for this run and one certificate for every host (the
 # three demo hosts, and the conformance suite's, its relying party's and the
-# Breeze app's when bin/ci/conformance layers the suite on), env files for the identity provider and both apps (as their
+# Breeze app's when bin/ci/conformance layers the suite on, and Keycloak's,
+# authentik's and their relying parties' when bin/ci/providers layers the
+# providers on), env files for the identity provider and both apps (as their
 # READMEs set them up for Valet), and the dependencies. bin/sso-demo does the
 # rest.
 set -euo pipefail
@@ -10,12 +12,14 @@ idp=/src/lanyard
 sp=$("$idp/bin/ci/sso-app-path")
 
 cd /ca
+# keyUsage: Python 3.13 and later (authentik's worker) refuse a CA without it.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
-    -subj '/CN=Lanyard e2e throwaway CA' -keyout ca.key -out ca.crt 2>/dev/null
+    -subj '/CN=Lanyard e2e throwaway CA' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+    -keyout ca.key -out ca.crt 2>/dev/null
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
     -subj '/CN=lanyard.test' -CA ca.crt -CAkey ca.key \
     -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
-    -addext 'subjectAltName=DNS:lanyard.test,DNS:test-relying-party.test,DNS:test-relying-party-b.test,DNS:localhost.emobix.co.uk,DNS:lanyard-rp.test,DNS:lanyard-breeze.test' \
+    -addext 'subjectAltName=DNS:lanyard.test,DNS:test-relying-party.test,DNS:test-relying-party-b.test,DNS:localhost.emobix.co.uk,DNS:lanyard-rp.test,DNS:lanyard-breeze.test,DNS:keycloak.test,DNS:lanyard-rp-keycloak.test,DNS:authentik.test,DNS:lanyard-rp-authentik.test' \
     -keyout server.key -out server.crt 2>/dev/null
 rm ca.key
 

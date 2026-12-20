@@ -2,9 +2,13 @@
 
 The [Keyring](https://packagist.org/packages/keyring/keyring) adapter for [Lanyard](../lanyard): a Keyring app becomes an OpenID Connect provider for your other apps, with Keyring's sessions, assurance levels and step-up behind Lanyard's contracts.
 
-MIT licensed. Not published yet: the starter app in this repository installs it from `packages/keyring` through a Composer path repository.
+## Install
+
+Lanyard is before 1.0: a minor version may break things, and `lanyard/lanyard`'s `UPGRADING.md` says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.31 or later (Keyring's floor; 13.32 on PHP 8.6, as Lanyard's README says; the package itself requires the `illuminate/*` components it uses, not `laravel/framework`), `keyring/keyring` ^0.3 (either session registry driver; on `database`, with 0.3's migrations run, as its UPGRADE.md says) and `lanyard/lanyard`, with Lanyard's own needs (its README): `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler.
+
+It uses Keyring's public API only: none of what Keyring 0.3.0 marks `@internal` (`SweepsSessions`, `StepUp::unlessReached()` and `unlessFresh()`, and `Requirement`'s `withoutDowngrades()`, `acceptingInstead()`, `withoutRecoveryCodes()` and `limitedTo()`). Tested with `keyring/keyring` 0.3.0, on the newest and the lowest install alike.
 
 ```bash
 composer require lanyard/lanyard lanyard/keyring
@@ -65,8 +69,8 @@ Lanyard now knows a Keyring session by its handle, not its registry ID, so an Id
 ## Developing
 
 ```bash
-../../bin/ci/with-siblings composer install && vendor/bin/phpunit    # its own Testbench suite, on SQLite in memory; lanyard/lanyard and lanyard/directory from packages/
+composer install && vendor/bin/phpunit    # in its split, lanyardphp/lanyard-keyring: its own Testbench suite, on SQLite in memory
 vendor/bin/phpstan                        # level 7
 ```
 
-From the repository root, `bin/ci/package-tests keyring sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. It runs Lanyard's shared protocol suite (`Lanyard\Testing\ProtocolConformance`) through Keyring, every way a session ends on both registry drivers, Keyring's detours and guest pages on an authorize request, the security log entries (whose they are, off the activity list, gone with a force delete), and that nothing it queues holds a registry ID or a password hash. `tests/ArchitectureTest.php` fails on any reference to `Inertia\`, `Laravel\Passport\` or `App\` (any name in a docblock included), and on any Foundation helper, facade (Keyring's too), container lookup, `dispatch()` through Foundation's `Dispatchable`, or time not read off Lanyard's clock in `config/` and `src/`: the adapter gets what it uses through the container.
+In the monorepo (`lanyardphp/lanyard`), from its root, `bin/ci/package-tests keyring sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it, its siblings from `packages/`. It runs Lanyard's shared protocol suite (`Lanyard\Testing\ProtocolConformance`) through Keyring, every way a session ends on both registry drivers, Keyring's detours and guest pages on an authorize request, the security log entries (whose they are, off the activity list, gone with a force delete), and that nothing it queues holds a registry ID or a password hash. `tests/ArchitectureTest.php` fails on any reference to `Inertia\`, `Laravel\Passport\` or `App\` (any name in a docblock included), and on any Foundation helper, facade (Keyring's too), container lookup, `dispatch()` through Foundation's `Dispatchable`, or time not read off Lanyard's clock in `config/` and `src/`: the adapter gets what it uses through the container.

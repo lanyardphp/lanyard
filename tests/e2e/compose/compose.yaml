@@ -74,6 +74,10 @@ services:
                     - test-relying-party-b.test
                     - lanyard-rp.test
                     - lanyard-breeze.test
+                    - keycloak.test
+                    - lanyard-rp-keycloak.test
+                    - authentik.test
+                    - lanyard-rp-authentik.test
 
     # The version of @playwright/test in package-lock.json.
     playwright:

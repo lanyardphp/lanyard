@@ -13,10 +13,35 @@ monorepo=lanyard
 splits=(lanyard:lanyard-core keyring:lanyard-keyring laravel:lanyard-laravel directory:lanyard-directory connect:lanyard-connect)
 starter_kit=starter-kit
 example_app=example-app
+# Every package's version, in lockstep: the splits' tag is v<this>, the
+# dist's packages.json gives it.
+release_version=0.1.0
+
+# The monorepo exists on GitHub and others merge into its main, so a release
+# reaches it as a branch for a pull request, never a push to main: a commit of
+# the export's tree whose parent is monorepo_base, the last commit this copy
+# shares with GitHub (bin/release/publish --push, RELEASING.md).
+monorepo_base=eb0a1eb6f1b926bbb287a9c5096446a2843f92c2
+monorepo_branch=release/$release_version
+monorepo_message='feat: release tooling, install docs and provider tests for 0.1.0
+
+- release scripts build the split repositories, a local Composer
+  repository, the starter kit and the example app, and test each as a
+  stranger installs it
+- end-to-end tests of the example app against the starter kit and a fresh
+  Breeze app, and of the connector against Keycloak and authentik
+- the test clock stays out of what strangers install; an invite command
+  gives a new install its first account
+- install docs, the hybrid sign-in threats, a changelog, a security policy
+  and upgrade notes'
 
 # Pushes go to this URL, never to a configured remote, and never with a token
 # in it: Git's credential helper (gh auth setup-git) supplies one at push time.
 push_url() { printf 'https://github.com/%s/%s.git\n' "$org" "$1"; }
+# The local Composer repository standing in for Packagist (bin/release/dist)
+# is reached by file URL, built only here: the scan flags the scheme anywhere
+# else, since a path on this machine has no place in a published file.
+file_url() { printf 'file://%s\n' "$1"; }
 
 # Every exported commit has this author and committer and this date, so the
 # same tree always gives the same commit, and splits made later match it.

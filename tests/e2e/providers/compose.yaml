@@ -1,0 +1,98 @@
+# The OpenID providers the connector is tested against (bin/ci/providers),
+# layered on tests/e2e/compose/compose.yaml as conformance/compose.yaml is.
+# Relative paths here resolve from tests/e2e/compose, the first compose file.
+# Each provider answers through the proxy, with the run's certificate, and
+# trusts the run's CA, so its back-channel logout reaches the relying party
+# with TLS verified. Its secrets come from bin/ci/providers, made per run.
+# Nothing here publishes a port: Keycloak keeps its data in its own container
+# (start-dev's file database), and authentik's PostgreSQL stays on the compose
+# network (authentik 2026.8 needs no Redis).
+
+x-authentik: &authentik
+    # 2026.8.5, released 2026-10-21.
+    image: ghcr.io/goauthentik/server:2026.8.5
+    environment:
+        AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?}
+        AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_ADMIN_PASSWORD:?}
+        AUTHENTIK_POSTGRESQL__HOST: authentik-db
+        AUTHENTIK_POSTGRESQL__NAME: authentik
+        AUTHENTIK_POSTGRESQL__USER: authentik
+        AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_DB_PASSWORD:?}
+        AUTHENTIK_DISABLE_UPDATE_CHECK: 'true'
+        AUTHENTIK_DISABLE_STARTUP_ANALYTICS: 'true'
+        AUTHENTIK_ERROR_REPORTING__ENABLED: 'false'
+        # The run's CA, for the worker's back-channel logout POSTs. Its
+        # requests reads REQUESTS_CA_BUNDLE (certifi otherwise), not
+        # SSL_CERT_FILE, which Python's own ssl module reads.
+        SSL_CERT_FILE: /ca/ca.crt
+        REQUESTS_CA_BUNDLE: /ca/ca.crt
+        # !Env AUTHENTIK_CLIENT_SECRET in the blueprint.
+        AUTHENTIK_CLIENT_SECRET: ${AUTHENTIK_CLIENT_SECRET:?}
+    volumes:
+        - ../providers/authentik-blueprint.yaml:/blueprints/lanyard/connector.yaml:ro
+        - ca:/ca:ro
+    depends_on:
+        authentik-db:
+            condition: service_healthy
+
+services:
+    keycloak:
+        # 26.8.2, released 2026-11-05.
+        image: quay.io/keycloak/keycloak:26.8.2
+        command: start-dev --import-realm
+        environment:
+            KC_HOSTNAME: https://keycloak.test
+            KC_PROXY_HEADERS: xforwarded
+            KC_HTTP_ENABLED: 'true'
+            KC_HEALTH_ENABLED: 'true'
+            KC_TRUSTSTORE_PATHS: /ca/ca.crt
+            KC_BOOTSTRAP_ADMIN_USERNAME: admin
+            KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+            # ${KEYCLOAK_CLIENT_SECRET} in the realm import.
+            KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?}
+        volumes:
+            - ../providers/keycloak-realm.json:/opt/keycloak/data/import/lanyard.json:ro
+            - ca:/ca:ro
+        # The image has no curl: bash asks the management port.
+        healthcheck:
+            test:
+                - CMD
+                - bash
+                - -c
+                - exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3
+            interval: 2s
+            timeout: 5s
+            retries: 90
+
+    # The PostgreSQL bin/ci/with-database runs, its data in memory.
+    authentik-db:
+        image: postgres:18
+        tmpfs: /var/lib/postgresql
+        environment:
+            POSTGRES_DB: authentik
+            POSTGRES_USER: authentik
+            POSTGRES_PASSWORD: ${AUTHENTIK_DB_PASSWORD:?}
+        healthcheck:
+            test: pg_isready -U authentik -d authentik
+            interval: 2s
+            timeout: 5s
+            retries: 30
+
+    authentik:
+        <<: *authentik
+        command: server
+        # Ready once the worker has applied the blueprint: the application's
+        # discovery document answers.
+        healthcheck:
+            test:
+                - CMD
+                - python
+                - -c
+                - import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/application/o/lanyard/.well-known/openid-configuration')
+            interval: 2s
+            timeout: 5s
+            retries: 150
+
+    authentik-worker:
+        <<: *authentik
+        command: worker

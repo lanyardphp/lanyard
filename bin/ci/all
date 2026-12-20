@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The full local CI run: every job the workflows run. Exits non-zero when any
-# job fails, after running the rest.
+# The full local CI run: every job the workflows run, then the release's dry
+# run (bin/release/publish without --push). Exits non-zero when any job fails,
+# after running the rest.
 #
 # The PHP suites run at the same time, as GitHub runs them on runners of their
 # own, in lanes whose jobs run one after another: a lane per database for the
@@ -9,8 +10,8 @@
 # bin/ci/with-database gives every run its own container and port. Each job's
 # output is printed whole once the last lane is done.
 #
-# Every job but e2e and conformance (containers on PHP 8.5) runs on the php
-# first on PATH, the Breeze app's build included:
+# Every job but e2e, the providers and conformance (containers on PHP 8.5)
+# runs on the php first on PATH, the Breeze app's build included:
 # PATH=/opt/homebrew/opt/php/bin:$PATH bin/ci/all runs them on Homebrew's php
 # instead. Lint refuses 8.6 and fails there: CI runs it on 8.5 only, and
 # composer-require-checker must run on the minimum (bin/ci/lint).
@@ -76,7 +77,7 @@ for lane in "${lanes[@]}"; do
     done
 done
 
-for job in 'bin/ci/e2e' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf'; do
+for job in 'bin/ci/e2e' 'bin/ci/providers' 'bin/ci/conformance op' 'bin/ci/conformance rp' 'bin/ci/conformance laravel' 'bin/ci/conformance ssf' 'bin/release/publish'; do
     jobs_in_order+=("$job")
     run_live "$job"
 done

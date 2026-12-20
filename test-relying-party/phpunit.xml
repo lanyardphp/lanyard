@@ -31,5 +31,10 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="OIDC_ISSUER" value="https://idp.example"/>
         <env name="OIDC_MCP_RESOURCE" value="https://test-relying-party.test/mcp"/>
+        <!-- The suite turns the app's own login on where it tests it (WithLocalLogin),
+             and configures SSO domains itself, whatever .env says. -->
+        <env name="AUTH_LOCAL_LOGIN" value="false"/>
+        <env name="OIDC_PROFILE" value="lanyard"/>
+        <env name="OIDC_DOMAINS" value=""/>
     </php>
 </phpunit>

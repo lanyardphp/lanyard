@@ -188,6 +188,62 @@ class PasswordPathTest extends TestCase
     }
 
     /**
+     * The address typed decides, before anyone is looked up: the right
+     * password, a wrong one and an address nobody has all get the same
+     * refusal, so a login at an SSO domain tells neither whether a password
+     * is right nor whether the account exists.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function loginsAtTheSsoDomain(): array
+    {
+        return [
+            'the right password' => ['bob@company.com', 'password'],
+            'a wrong password' => ['bob@company.com', 'not-the-password'],
+            'an address nobody has' => ['nobody@company.com', 'password'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('loginsAtTheSsoDomain')]
+    #[DefineRoute('definePasswordLogin')]
+    public function auth_attempt_refuses_a_login_at_an_sso_domain_the_same_whatever_the_password(string $email, string $password): void
+    {
+        $this->user('bob@company.com');
+
+        $this->post('/login', ['email' => $email, 'password' => $password])
+            ->assertSessionHasErrors(['email' => 'company.com accounts sign in with single sign-on.']);
+
+        $this->assertGuest();
+    }
+
+    #[Test]
+    #[DataProvider('loginsAtTheSsoDomain')]
+    public function fortify_with_two_factor_refuses_a_login_at_an_sso_domain_the_same_whatever_the_password(string $email, string $password): void
+    {
+        $this->user('bob@company.com');
+
+        $this->postJson('/login', ['email' => $email, 'password' => $password])
+            ->assertJsonValidationErrors(['email' => 'company.com accounts sign in with single sign-on.'])
+            ->assertSessionMissing('login.id');
+
+        $this->assertGuest();
+    }
+
+    /**
+     * Each guard's user provider refuses a login typed at an SSO domain
+     * before it looks anyone up, whoever the address belongs to.
+     */
+    #[Test]
+    #[DataProvider('guards')]
+    public function every_guards_user_provider_refuses_a_login_at_an_sso_domain_before_looking_anyone_up(string $guard): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('company.com accounts sign in with single sign-on.');
+        Auth::guard($guard)->attempt(['email' => 'nobody@company.com', 'password' => 'password']);
+    }
+
+    /**
      * Still Laravel's own provider to code that asks, as Lanyard does before
      * it ends a deleted user's sessions and forgets their subjects.
      */

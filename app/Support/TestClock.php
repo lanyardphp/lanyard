@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\File;
  * maintenance-mode one, and honoured only with APP_ENV=local: not under
  * PHPUnit, whose tests travel from the real clock. Laravel's clock moves
  * (now(), Carbon); PHP's own (time()) doesn't.
+ *
+ * Three files that nothing else names, so the starter kit leaves them out
+ * whole: this one, TestClockCommand and the ApplyTestClock listener, which
+ * Laravel finds by their folders.
  */
 final class TestClock
 {
@@ -44,7 +48,7 @@ final class TestClock
         File::replace(self::file(), (string) $seconds);
     }
 
-    /** Laravel's clock for this request or command, set early (AppServiceProvider). */
+    /** Laravel's clock for this request or command, set early (ApplyTestClock). */
     public static function apply(): void
     {
         $offset = self::offset();

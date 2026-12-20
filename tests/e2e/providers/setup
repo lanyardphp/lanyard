@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Usage: tests/e2e/providers/setup keycloak|authentik
+# Runs in the compose environment's php service once tests/e2e/compose/up has
+# brought everything up: gets the relying party ready for that provider, as
+# lanyard-rp-<provider>.test (the proxy serves it with APP_ENV=<provider>,
+# so it reads .env.<provider>): lanyard/connect's standard profile, the client
+# in keycloak-realm.json or authentik-blueprint.yaml with the run's secret
+# (KEYCLOAK_CLIENT_SECRET, AUTHENTIK_CLIENT_SECRET), the app's own login beside
+# SSO with example.com an SSO-required domain, the provider's acr map, and its
+# own database.
+set -euo pipefail
+provider=${1:?keycloak or authentik}
+app=$(/src/lanyard/bin/ci/sso-app-path)
+
+case $provider in
+    keycloak)
+        name='Keycloak RP'
+        issuer=https://keycloak.test/realms/lanyard
+        secret=${KEYCLOAK_CLIENT_SECRET:?}
+        # 1: signed in just now; 0: by Keycloak's session alone.
+        acr='{"1":"password","0":"sso"}'
+        ;;
+    authentik)
+        name='authentik RP'
+        issuer=https://authentik.test/application/o/lanyard/
+        secret=${AUTHENTIK_CLIENT_SECRET:?}
+        # The one value authentik sends, however the person signed in.
+        acr='{"goauthentik.io/providers/oauth2/default":"authentik"}'
+        ;;
+    *)
+        echo "Unknown provider: $provider" >&2
+        exit 1
+        ;;
+esac
+
+cat > "$app/.env.$provider" <<ENV
+APP_NAME="$name"
+APP_ENV=$provider
+APP_KEY=base64:$(openssl rand -base64 32)
+APP_DEBUG=true
+APP_URL=https://lanyard-rp-$provider.test
+DB_CONNECTION=sqlite
+DB_DATABASE=$app/database/$provider.sqlite
+SESSION_DRIVER=database
+SESSION_COOKIE=sso_app_${provider}_session
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+AUTH_LOCAL_LOGIN=true
+OIDC_PROFILE=standard
+OIDC_ISSUER=$issuer
+OIDC_CLIENT_ID=lanyard-connector
+OIDC_CLIENT_SECRET=$secret
+OIDC_CA_BUNDLE=/ca/ca.crt
+OIDC_DOMAINS=example.com
+OIDC_ACR='$acr'
+ENV
+touch "$app/database/$provider.sqlite"
+(cd "$app" && php artisan migrate --env="$provider" --force --no-interaction)

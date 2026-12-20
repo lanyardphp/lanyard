@@ -2,7 +2,9 @@
 
 The directory API for [Lanyard](../lanyard), as an opt-in module: a relying party looks up the names and email addresses of the people who signed in to it, and invites people to it by email, through the identity provider. Nothing else about anyone is exposed, and an invite never says whether an address has an account.
 
-MIT licensed. Not published yet: the starter app in this repository installs it from `packages/directory` through a Composer path repository.
+## Install
+
+Lanyard is before 1.0: a minor version may break things, and `lanyard/lanyard`'s `UPGRADING.md` says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.9 or later (Lanyard's floor; 13.32 on PHP 8.6, as Lanyard's README says; the package itself requires the `illuminate/*` components it uses, not `laravel/framework`) and `lanyard/lanyard` with an adapter, a mailer, and a queue worker unless the queue is `sync` (invitations are queued).
 
@@ -97,8 +99,8 @@ None of its own: its settings are the keys above. Lanyard's own (`LANYARD_SECRET
 ## Developing
 
 ```bash
-../../bin/ci/with-siblings composer install && vendor/bin/phpunit    # its own Testbench suite, on Lanyard's fake host, SQLite in memory; lanyard/lanyard from packages/
+composer install && vendor/bin/phpunit    # in its split, lanyardphp/lanyard-directory: its own Testbench suite, on Lanyard's fake host, SQLite in memory
 vendor/bin/phpstan                        # level 7
 ```
 
-From the repository root, `bin/ci/package-tests directory sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. `tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\` (any name in a docblock included), and on any Foundation helper, facade, service lookup or time read past the injected clock (`docs/dependency-injection.md`).
+In the monorepo (`lanyardphp/lanyard`), from its root, `bin/ci/package-tests directory sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it, its siblings from `packages/`. `tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\` (any name in a docblock included), and on any Foundation helper, facade, service lookup or time read past the injected clock (`docs/dependency-injection.md`).

@@ -14,7 +14,7 @@ fi
 # shellcheck source=bin/release/repos
 . "$(dirname "$0")/repos"
 
-pattern='scratchpad|robert-answers|HANDOFF|[Hh]andoff [0-9]|assumed choice|Robert.s answer|Needs Robert|for Robert|PROGRESS\.md|TRACK-|NOTES-|progress-archive|docs/lanyard|keyring-example\.md|claude\.ai/artifact|/Users/|Developer/|keyring-sso|file://'
+pattern='scratchpad|robert-answers|HANDOFF|[Hh]andoff [0-9]|[Pp]hase [0-9]|assumed choice|Robert.s answer|Needs Robert|for Robert|PROGRESS\.md|TRACK-|NOTES-|progress-archive|docs/lanyard|keyring-example\.md|claude\.ai/artifact|/Users/|Developer/|keyring-sso|file://'
 
 label() { while IFS= read -r line; do printf '%s/%s: %s\n' "$dir" "$line" "$1"; done; }
 

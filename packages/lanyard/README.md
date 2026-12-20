@@ -4,10 +4,12 @@ An OpenID Connect identity provider inside an existing Laravel app. Install it, 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys, routes and bearer-token check), so a host app's own Laravel Passport keeps working next to it: neither takes the other's tokens or clients.
 
-MIT licensed. Not published yet: the starter app in this repository installs it from `packages/lanyard` through a Composer path repository.
+## Install
+
+Lanyard is before 1.0: a minor version may break things, and [`UPGRADING.md`](UPGRADING.md) says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 ```bash
-composer require lanyard/lanyard   # plus an adapter, e.g. lanyard/keyring
+composer require lanyard/lanyard lanyard/laravel   # or lanyard/keyring: the core needs an adapter
 php artisan migrate
 ```
 
@@ -334,13 +336,13 @@ Senders push each SET to `POST {prefix}/signals` (RFC 8935) as `application/sece
 
 ## Testing your adapter
 
-`Lanyard\Testing\ProtocolConformance` is the protocol end to end as a trait: the code flow, userinfo, step-up, `prompt=none`, an essential `acr` the host doesn't list (`access_denied`), every way a session ends, codes redeemed late or twice, who may use an app (the no-access page, removal, expiry, asking for access), minimum levels, mapped claims and the groups claim, refresh tokens, consent, agents, signing out everywhere, a received signal, and the CAEP events an ended session and a password change send. Use it in your adapter's test case and implement its seven hooks (`changePasswordTheHostsWay()` is phase 5's). On a host with one level, the four tests that ask for a level above the session skip, saying why. `Lanyard\Testing\FakeHost` is the in-memory adapter this package's own suite runs it on. It's for tests only.
+`Lanyard\Testing\ProtocolConformance` is the protocol end to end as a trait: the code flow, userinfo, step-up, `prompt=none`, an essential `acr` the host doesn't list (`access_denied`), every way a session ends, codes redeemed late or twice, who may use an app (the no-access page, removal, expiry, asking for access), minimum levels, mapped claims and the groups claim, refresh tokens, consent, agents, signing out everywhere, a received signal, and the CAEP events an ended session and a password change send. Use it in your adapter's test case and implement its seven hooks. On a host with one level, the four tests that ask for a level above the session skip, saying why. `Lanyard\Testing\FakeHost` is the in-memory adapter this package's own suite runs it on. It's for tests only.
 
 ## Developing
 
 ```bash
-composer install && vendor/bin/phpunit      # on its own; bin/ci/package-tests lanyard [sqlite|pgsql|mysql] [--prefer-lowest] from the repo root
+composer install && vendor/bin/phpunit      # in its split, lanyardphp/lanyard-core: its own Testbench suite, on SQLite in memory
 vendor/bin/phpstan                          # level 7
 ```
 
-`tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\` in the core (any name in a docblock included), and on any Foundation helper, facade, service lookup or clock read past the injected one (views as Blade compiles them), with a short allow-list that says why. `tests/PassportHost` proves coexistence with a host's Passport.
+In the monorepo (`lanyardphp/lanyard`), from its root, `bin/ci/package-tests lanyard sqlite|pgsql|mysql [--prefer-lowest]` runs the suite as a stranger would install it. `tests/ArchitectureTest.php` fails on any reference to `Keyring\`, `Inertia\`, `Laravel\Passport\` or `App\` in the core (any name in a docblock included), and on any Foundation helper, facade, service lookup or clock read past the injected one (views as Blade compiles them), with a short allow-list that says why. `tests/PassportHost` proves coexistence with a host's Passport.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sets up, or starts over, the SSO demo: this app (the identity provider) and
-# the relying party next to it (../test-relying-party, served by Valet as app A
-# and app B). Makes LANYARD_SECRETS on first run, drops the IdP's old OIDC_*
+# the relying party (bin/ci/sso-app-path: ./test-relying-party in the monorepo,
+# else ../test-relying-party next to it; served by Valet as app A and app B). Makes LANYARD_SECRETS on first run, drops the IdP's old OIDC_*
 # lines, puts all three back on the real clock, rebuilds all three databases
 # from scratch, makes the IdP's signing keys, and registers both apps under
 # their fixed IDs with a fresh secret each, written into each app's env file,
@@ -11,9 +11,8 @@
 # Demo only: seeding refuses to run outside local development (DatabaseSeeder::ENVIRONMENTS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# The checkout Valet serves, whatever this repo holds, so not the choice of
-# bin/ci/sso-app-path; SSO_APP_PATH points elsewhere (the compose environment).
-sp="${SSO_APP_PATH:-$(dirname "$PWD")/test-relying-party}"
+# SSO_APP_PATH points elsewhere (the compose environment).
+sp=$(bin/ci/sso-app-path)
 
 for file in .env "$sp/.env" "$sp/.env.b"; do
     [[ -f "$file" ]] || { echo "Missing $file (see README.md, Setup)." >&2; exit 1; }

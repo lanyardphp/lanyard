@@ -127,18 +127,65 @@ final readonly class ShadowUsers
         return blank($user->getAuthPassword()) && $user instanceof MustVerifyEmail && $user->hasVerifiedEmail();
     }
 
-    /** Disconnect the user from the provider: the person's next sign in with it is someone new. */
-    public function unlink(Provider $provider, Authenticatable&Model $user): void
+    /**
+     * Disconnect the user from the provider: the person's next sign in with
+     * it is someone new.
+     *
+     * @return string|null the subject that was linked; null when none was
+     */
+    public function unlink(Provider $provider, Authenticatable&Model $user): ?string
     {
         $column = $this->subjectColumn();
 
         if ($column !== null) {
-            $user->newQuery()->whereKey($user->getKey())->update([$column => null]);
-
-            return;
+            return $this->emptySubjectColumn($column, $user);
         }
 
-        $this->identities()->where('issuer', $provider->issuer)->where('user_id', (string) $user->getKey())->delete();
+        $identity = fn () => $this->identities()->where('issuer', $provider->issuer)->where('user_id', (string) $user->getKey());
+        $sub = $identity()->value('sub');
+        $identity()->delete();
+
+        return $sub === null ? null : (string) $sub;
+    }
+
+    /**
+     * Disconnect the user from every provider, configured or not.
+     *
+     * @return array<string, string> the subjects that were linked, by the name of their provider; one no longer configured is left out
+     */
+    public function unlinkAll(Authenticatable&Model $user): array
+    {
+        $column = $this->subjectColumn();
+
+        if ($column !== null) {
+            $sub = $this->emptySubjectColumn($column, $user);
+
+            return $sub === null ? [] : [$this->providers->defaultName() => $sub];
+        }
+
+        $identities = fn () => $this->identities()->where('user_id', (string) $user->getKey());
+        $subs = [];
+
+        foreach ($identities()->get(['issuer', 'sub']) as $identity) {
+            $provider = $this->providers->nameOfIssuer((string) $identity->issuer);
+
+            if ($provider !== null) {
+                $subs[$provider] = (string) $identity->sub;
+            }
+        }
+
+        $identities()->delete();
+
+        return $subs;
+    }
+
+    /** @return string|null the subject the column held */
+    private function emptySubjectColumn(string $column, Authenticatable&Model $user): ?string
+    {
+        $sub = $user->newQuery()->whereKey($user->getKey())->value($column);
+        $user->newQuery()->whereKey($user->getKey())->update([$column => null]);
+
+        return $sub === null ? null : (string) $sub;
     }
 
     /**
