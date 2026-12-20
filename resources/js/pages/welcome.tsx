@@ -1,20 +1,18 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowUpRight,
-    Check,
-    Copy,
+    ChevronsUp,
     Fingerprint,
     History,
     MapPin,
     MonitorSmartphone,
-    ShieldCheck,
     Smartphone,
 } from 'lucide-react';
-import AppLogoMark from '@/components/app-logo-mark';
+import AppLogoIcon from '@/components/app-logo-icon';
+import CopyButton from '@/components/copy-button';
 import RowIcon from '@/components/keyring/row-icon';
 import { Button } from '@/components/ui/button';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
-import { useClipboard } from '@/hooks/use-clipboard';
 import { dashboard, login, register } from '@/routes';
 
 type Props = {
@@ -43,7 +41,7 @@ const tryThis = [
         text: 'An authenticator app, a security key or a passkey, with recovery codes as a way back in. An emailed code is on offer too, as an extra step that isn’t a second factor.',
     },
     {
-        icon: ShieldCheck,
+        icon: ChevronsUp,
         title: 'Step-up',
         text: 'Security settings ask you to verify again after 15 minutes, with the strongest proof the account has.',
     },
@@ -77,7 +75,7 @@ export default function Welcome({ demoAccounts }: Props) {
                         href="/"
                         className="flex items-center gap-2.5 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                     >
-                        <AppLogoMark />
+                        <AppLogoIcon className="size-8 text-foreground" />
                         {name}
                     </Link>
 
@@ -100,7 +98,7 @@ export default function Welcome({ demoAccounts }: Props) {
                 </header>
 
                 <main className="mx-auto w-full max-w-5xl space-y-12 px-4 pt-4 pb-16 sm:px-6 lg:pt-8">
-                    <section className="overflow-hidden rounded-2xl bg-card bg-wash shadow-card">
+                    <section className="overflow-hidden rounded-2xl bg-card shadow-card">
                         <div className="max-w-2xl space-y-5 px-6 py-10 sm:px-10 sm:py-14">
                             <h1 className="text-3xl font-medium tracking-[-0.02em] sm:text-[2.75rem] sm:leading-[1.1]">
                                 Keyring, in a real app
@@ -308,8 +306,6 @@ function Credential({
     /** How it's shown, when that isn't how it's copied. */
     shown?: string;
 }) {
-    const [copied, copy] = useClipboard();
-
     return (
         <div className="flex items-center gap-3 py-1.5 pr-1.5 pl-4">
             <dt className="w-16 shrink-0 text-xs text-muted-foreground sm:w-20">
@@ -319,16 +315,11 @@ function Credential({
                 <span className="min-w-0 flex-1 font-mono text-[0.8125rem] wrap-anywhere whitespace-pre-line">
                     {shown}
                 </span>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0"
-                    aria-label={`Copy ${label.toLowerCase()}`}
-                    onClick={() => void copy(value)}
-                >
-                    {copied === value ? <Check /> : <Copy />}
-                </Button>
+                <CopyButton
+                    value={value}
+                    label={label.toLowerCase()}
+                    className="shrink-0"
+                />
             </dd>
         </div>
     );

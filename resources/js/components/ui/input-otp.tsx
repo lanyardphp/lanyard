@@ -57,7 +57,7 @@ const InputOTPSlot = React.forwardRef<
       {char}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="bg-ring h-6 w-0.5 rounded-full animate-caret-blink motion-reduce:animate-none" />
+          <div className="bg-ring h-6 w-0.5 rounded-full animate-caret-blink" />
         </div>
       )}
     </div>

@@ -4,7 +4,6 @@ import InputError from '@/components/input-error';
 import { ago } from '@/components/keyring/sign-in-methods';
 import { Button } from '@/components/ui/button';
 import { InsetCard } from '@/components/ui/inset-card';
-import { agents as agentsPage } from '@/routes';
 import { revoke } from '@/routes/lanyard/agents';
 
 /**
@@ -143,12 +142,3 @@ export default function Agents() {
         </>
     );
 }
-
-Agents.layout = {
-    breadcrumbs: [
-        {
-            title: 'Your agents',
-            href: agentsPage(),
-        },
-    ],
-};

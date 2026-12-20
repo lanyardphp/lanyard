@@ -41,21 +41,39 @@ export default function ChangePassword({
                         </Label>
                         <PasswordInput
                             id="current_password"
+                            aria-invalid={
+                                errors.current_password ? true : undefined
+                            }
+                            aria-describedby={
+                                errors.current_password
+                                    ? 'current_password-error'
+                                    : undefined
+                            }
                             name="current_password"
                             autoComplete="current-password"
                             autoFocus={onCancel !== undefined}
                         />
-                        <InputError message={errors.current_password} />
+                        <InputError
+                            id="current_password-error"
+                            message={errors.current_password}
+                        />
                     </div>
 
                     <div className="grid gap-2">
                         <Label htmlFor="password">New password</Label>
                         <PasswordInput
                             id="password"
+                            aria-invalid={errors.password ? true : undefined}
+                            aria-describedby={
+                                errors.password ? 'password-error' : undefined
+                            }
                             name="password"
                             autoComplete="new-password"
                         />
-                        <InputError message={errors.password} />
+                        <InputError
+                            id="password-error"
+                            message={errors.password}
+                        />
                     </div>
 
                     <div className="grid gap-2">

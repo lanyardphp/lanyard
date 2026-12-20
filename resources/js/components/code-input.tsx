@@ -43,17 +43,18 @@ export default function CodeInput({
         return (
             <div
                 key={index}
+                data-slot="code-box"
                 data-active={active || undefined}
                 className={cn(
-                    'relative flex aspect-[5/6] max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg bg-field text-xl font-medium tabular-nums shadow-field transition-[box-shadow] duration-150 sm:text-2xl',
-                    invalid && 'ring-1 ring-destructive',
+                    'relative flex aspect-[5/6] max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border border-input bg-field text-xl font-medium tabular-nums transition-[box-shadow] duration-150 sm:text-2xl',
+                    invalid && 'ring-1 ring-foreground',
                     'data-[active]:ring-2 data-[active]:ring-ring',
                 )}
             >
                 {value[index]}
                 {active && value.length < length && (
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="h-6 w-0.5 animate-caret-blink rounded-full bg-ring motion-reduce:animate-none" />
+                        <span className="h-6 w-0.5 animate-caret-blink rounded-full bg-ring" />
                     </span>
                 )}
             </div>

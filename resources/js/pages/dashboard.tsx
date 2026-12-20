@@ -7,7 +7,6 @@ import StatusMessage from '@/components/status-message';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
-import { dashboard } from '@/routes';
 import { accessRequests } from '@/routes/lanyard';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -183,7 +182,7 @@ export default function Dashboard() {
             <Head title="Dashboard" />
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
                 {keyringAlerts.length > 0 && (
-                    <Alert variant="destructive">
+                    <Alert>
                         <TriangleAlert />
                         <AlertTitle>Was this you?</AlertTitle>
                         <AlertDescription>
@@ -210,7 +209,7 @@ export default function Dashboard() {
                 )}
 
                 {replaceRecoveryCodes && (
-                    <Alert variant="warning">
+                    <Alert>
                         <TriangleAlert />
                         <AlertTitle>Make new recovery codes</AlertTitle>
                         <AlertDescription>
@@ -256,7 +255,7 @@ export default function Dashboard() {
                                                 className="group flex items-center justify-between gap-4 px-4 py-3 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                                             >
                                                 {app.name}
-                                                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
+                                                <ArrowUpRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                                             </a>
                                         </li>
                                     ))}
@@ -384,7 +383,7 @@ export default function Dashboard() {
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {tour(demoSettings).map((step) => {
                         const card = (
-                            <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99] motion-reduce:transition-none motion-reduce:group-active:scale-100">
+                            <InsetCard className="h-full transition-[box-shadow,transform] duration-150 ease-out-quint group-active:scale-[0.99]">
                                 <div className="flex min-h-9 items-center justify-between gap-2 px-3 pt-1.5 pb-0.5">
                                     <h3 className="text-sm font-medium">
                                         {step.title}
@@ -393,7 +392,7 @@ export default function Dashboard() {
                                         <Badge
                                             variant={
                                                 step.setting.on
-                                                    ? 'success'
+                                                    ? 'default'
                                                     : 'secondary'
                                             }
                                             title={step.setting.name}
@@ -418,7 +417,7 @@ export default function Dashboard() {
                                             <>
                                                 {step.where}
                                                 {step.href && (
-                                                    <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                                                    <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                                                 )}
                                             </>
                                         )}
@@ -463,12 +462,3 @@ export default function Dashboard() {
         </>
     );
 }
-
-Dashboard.layout = {
-    breadcrumbs: [
-        {
-            title: 'Dashboard',
-            href: dashboard(),
-        },
-    ],
-};

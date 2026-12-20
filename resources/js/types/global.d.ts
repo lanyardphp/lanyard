@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { AdminNavGroup } from '@/types/navigation';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -12,6 +13,7 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            adminNav?: AdminNavGroup[];
             [key: string]: unknown;
         };
     }

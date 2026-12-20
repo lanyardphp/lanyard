@@ -1,6 +1,6 @@
 import { confirmEnrollment } from '@entity/keyring/react';
-import { Copy } from 'lucide-react';
 import { useState } from 'react';
+import CopyButton from '@/components/copy-button';
 import type { Recovery } from '@/components/keyring/sign-in-methods';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +12,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import { useClipboard } from '@/hooks/use-clipboard';
 import { continueTo, run } from '@/keyring/actions';
 
 /**
@@ -30,7 +29,6 @@ export default function RecoveryCodesDialog({
     /** With where to carry on, when saving a new set says (continueTo). */
     onClose: (continueTo?: string) => void;
 }) {
-    const [, copy] = useClipboard();
     const [saving, setSaving] = useState(false);
 
     async function done() {
@@ -79,16 +77,11 @@ export default function RecoveryCodesDialog({
                     ))}
                 </ul>
 
-                <DialogFooter className="gap-2">
-                    <Button
-                        variant="outline"
-                        onClick={() =>
-                            void copy(recovery?.codes.join('\n') ?? '')
-                        }
-                    >
-                        <Copy />
-                        Copy
-                    </Button>
+                <DialogFooter className="gap-2 sm:items-center">
+                    <CopyButton
+                        value={recovery?.codes.join('\n') ?? ''}
+                        label="recovery codes"
+                    />
                     <Button onClick={() => void done()} disabled={saving}>
                         {saving && <Spinner />}
                         I’ve saved these

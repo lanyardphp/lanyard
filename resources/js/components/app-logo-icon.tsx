@@ -1,25 +1,30 @@
 import type { SVGAttributes } from 'react';
 
 /**
- * Keyring's mark: a key. It's drawn in the current fill colour, so the
- * `fill-current` and text colour classes around it pick light or dark.
+ * Lanyard's mark, the three-ridge cut drawn for 24 to 40 px: the ridges in
+ * the current text colour, the second one lit in Signal Blue.
  */
 export default function AppLogoIcon(props: SVGAttributes<SVGElement>) {
     return (
         <svg
             {...props}
-            viewBox="0 0 40 40"
+            viewBox="0 0 64 64"
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
         >
-            <g transform="translate(20 20) rotate(45) scale(0.85) translate(-19.5 -21.5)">
+            <g
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            >
+                <path d="M27 46V32A5 5 0 0 1 37 32V41" />
                 <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M9 11a9 9 0 1 1 0 18A9 9 0 0 1 9 11Zm0 5.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"
+                    className="stroke-signal"
+                    d="M19.5 54V32A12.5 12.5 0 0 1 44.5 32V50"
                 />
-                <path d="M16 17.75h23v4.5H16z" />
-                <path d="M28.5 22h3.5v5h-3.5zM34.5 22H39v6.5h-4.5z" />
+                <path d="M12 58L12 44.46M12 33.18L12 32A20 20 0 0 1 43.73 15.8M49.62 22.54A20 20 0 0 1 52 32L52 56" />
             </g>
         </svg>
     );

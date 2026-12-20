@@ -13,7 +13,6 @@ import {
     InsetCardTitle,
 } from '@/components/ui/inset-card';
 import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { Auth } from '@/types';
 
@@ -60,6 +59,12 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                                 <Label htmlFor="name">Name</Label>
                                 <Input
                                     id="name"
+                                    aria-invalid={
+                                        errors.name ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.name ? 'name-error' : undefined
+                                    }
                                     className="block w-full sm:max-w-sm"
                                     defaultValue={auth.user.name}
                                     name="name"
@@ -67,7 +72,10 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                                     autoComplete="name"
                                     placeholder="Full name"
                                 />
-                                <InputError message={errors.name} />
+                                <InputError
+                                    id="name-error"
+                                    message={errors.name}
+                                />
                             </div>
 
                             <Button
@@ -157,6 +165,14 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                                         </Label>
                                         <Input
                                             id="email"
+                                            aria-invalid={
+                                                errors.email ? true : undefined
+                                            }
+                                            aria-describedby={
+                                                errors.email
+                                                    ? 'email-error'
+                                                    : undefined
+                                            }
                                             className="sm:max-w-sm"
                                             type="email"
                                             name="email"
@@ -164,7 +180,10 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                                             autoComplete="email"
                                             placeholder="new@example.com"
                                         />
-                                        <InputError message={errors.email} />
+                                        <InputError
+                                            id="email-error"
+                                            message={errors.email}
+                                        />
                                     </div>
 
                                     <Button disabled={processing}>
@@ -185,12 +204,3 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
         </>
     );
 }
-
-Profile.layout = {
-    breadcrumbs: [
-        {
-            title: 'Profile settings',
-            href: edit(),
-        },
-    ],
-};
