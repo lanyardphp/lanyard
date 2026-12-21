@@ -1,7 +1,8 @@
 # shellcheck shell=bash disable=SC2034
 # The one place for what publishing names: the repositories and their push
 # URLs, the exported commits' author and date, the test relying party's folder,
-# the export's name rewrites and what never leaves this machine. Sourced by the
+# the server checkout the starter kit is built from, the export's name
+# rewrites and what never leaves this machine. Sourced by the
 # scripts beside it (. "$(dirname "$0")/repos"); a different answer is a
 # one-line change here and a rerun. Bash 3.2 (macOS), so no associative arrays.
 # (SC2034: the variables are for the scripts that source this file.)
@@ -38,16 +39,20 @@ as_release_author() {
 }
 
 # The test relying party's folder in the monorepo: never published, never hosted.
-rp_dir=test-relying-party
+rp_dir=tests/relying-party
+# The server checkout (lanyardphp/server) beside this one, ../<this>, which
+# bin/release/publish builds the starter kit from.
+server_dir=lanyard-server
 
 # The private checkouts' names, rewritten in the export to the monorepo's, in
 # this order, as literal strings (from|to): hosts (keyring-sso-idp.test),
 # container paths (/src/keyring-sso-app) and folders (../keyring-sso-app) alike,
 # so the export's compose, e2e and conformance still agree with each other.
-# The relying party's own files take rp_rewrites first: its path repository
-# and lock point at the connector beside it in the monorepo.
-rp_rewrites=('../keyring-sso-idp/packages/|../packages/')
-rewrites=('keyring-sso-idp|lanyard' "keyring-sso-app|$rp_dir" 'keyring-sso-|lanyard-')
+# The relying party's private name becomes its Valet host and folder name,
+# test-relying-party (not rp_dir, a path). Its own files take rp_rewrites
+# first: its path repository and lock point at the monorepo's connector.
+rp_rewrites=('../keyring-sso-idp/packages/|../../packages/')
+rewrites=('keyring-sso-idp|lanyard' 'keyring-sso-app|test-relying-party' 'keyring-sso-|lanyard-')
 rewrite_names() { # [--rp] file...
     local rule rules=("${rewrites[@]}")
     if [[ ${1-} == --rp ]]; then
@@ -75,12 +80,10 @@ private_path() { # path from the monorepo's root; matches at any depth too
 }
 
 # The only files in the export that may hold a PEM private key header
-# (bin/release/export refuses any other), each test-only:
-private_keys=(
-    # The browser suite's signal sender: tests/e2e/sso-signals.spec.ts signs
-    # its SETs with it, and only bin/sso-demo trusts its public half
-    # (signal-sender.jwks.json), as the demo IdP's sender demo-sender.example.
-    tests/e2e/fixtures/signal-sender.key
+# (bin/release/export refuses any other): none.
+private_keys=()
+# The same for the starter kit (bin/release/starter-kit refuses any other):
+kit_private_keys=(
     # Holds no key: it asserts that stored signing keys never hold a PEM header.
     tests/Feature/Oidc/SecretsTest.php
 )

@@ -1,23 +1,8 @@
 #!/usr/bin/env bash
-# The starter's frontend: the production build, the types (tsc) and vp check
-# (Oxfmt's formatting and Oxlint, as vite.config.ts sets them up). The build
-# comes first: Wayfinder writes the route helpers the other two read, and
-# runs artisan for them, so composer install and npm ci come before this.
+# The TypeScript: the types (tsc) and vp check (Oxfmt's formatting and Oxlint,
+# as vite.config.ts sets them up) over the specs, the conformance bridges and
+# the Playwright configs (tsconfig.json). npm ci comes before this.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-npm run build
 npm run types:check
 npm run check
-
-# Every page is an entry of its own in Vite's manifest, where the server looks
-# it up: one that another page imports can drop out of it, with the build,
-# tsc and vp check all passing.
-missing=$(find resources/js/pages -name '*.tsx' | sort | node -e '
-    const manifest = require("./public/build/manifest.json");
-    const pages = require("node:fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
-    console.log(pages.filter((page) => !(page in manifest)).join("\n"));
-')
-if [[ -n $missing ]]; then
-    printf 'Not in public/build/manifest.json, so the server can'\''t find them (import what pages share from a component, not a page):\n%s\n' "$missing" >&2
-    exit 1
-fi

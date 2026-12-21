@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Writes <dir>/lanyard, the monorepo as it would be pushed: a new git
 # repository with one commit and no remote. It holds this repo's files at HEAD
-# and, in test-relying-party/, the relying party's (bin/ci/sso-app-path) at its
-# HEAD, each minus the deny lists, read from git's objects (never git archive,
-# whose export-ignore drops README.md, CHANGELOG.md and the packages' tests);
+# (the relying party's in tests/relying-party/ among them), minus the deny
+# lists, read from git's objects (never git archive, whose export-ignore drops
+# README.md, CHANGELOG.md and the packages' tests);
 # the private names rewritten (bin/release/repos, which keeps its own), the
 # composer.lock hashes brought up to date, and the author and dates fixed, so
 # the same trees always give the same commit. Refuses any file holding
@@ -31,7 +31,6 @@ if [[ $# -gt 1 || -z $dir ]]; then
 fi
 
 idp=$(cd "$here/../.." && pwd)
-rp=$("$idp/bin/ci/sso-app-path")
 if [[ ! -d $dir ]]; then
     mkdir "$dir"
     : >"$dir/.lanyard-export"
@@ -60,8 +59,6 @@ copy() { # <repo> <prefix>: the repo's files at HEAD, less the deny-listed, into
     unset GIT_INDEX_FILE
 }
 copy "$idp" ''
-# In the monorepo the relying party is in this repo's files already.
-[[ $rp == "$idp/$rp_dir" ]] || copy "$rp" "$rp_dir/"
 
 # Rewritten before anything is added, so no object holds a private name.
 cd "$out"
@@ -79,7 +76,7 @@ rewrite() { # [--rp] grep-argument... folder: the names in its text files that h
     if [[ ${#files[@]} -gt 0 ]]; then rewrite_names ${flag[@]+"${flag[@]}"} "${files[@]}"; fi
 }
 rewrite --rp "$rp_dir"
-rewrite --exclude-dir="$rp_dir" .
+rewrite --exclude-dir="${rp_dir##*/}" . # grep matches a folder's base name
 
 # Composer's content-hash covers the repositories the relying party's rewrite
 # changed (its algorithm, Composer\Package\Locker::getContentHash()).
@@ -94,7 +91,7 @@ done
 git add -A -f
 
 keys=$({ git grep -lE 'PRIVATE[ ]KEY' || [ $? -eq 1 ]; } | sort)
-unlisted=$(comm -23 <(printf '%s\n' "$keys") <(printf '%s\n' "${private_keys[@]}" | sort) | sed '/^$/d')
+unlisted=$(comm -23 <(printf '%s\n' "$keys") <(printf '%s\n' ${private_keys[@]+"${private_keys[@]}"} | sort) | sed '/^$/d')
 if [[ -n $unlisted ]]; then
     printf 'export: a private key outside private_keys in bin/release/repos:\n%s\n' "$unlisted" >&2
     exit 1

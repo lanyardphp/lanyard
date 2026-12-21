@@ -22,11 +22,12 @@ SOFTWARE.
 
 -------------------------------------------------------------------------------
 
-The identity provider at this repository's root began as keyring-example
-(https://github.com/entity/keyring-example), which began as Laravel's React
-starter kit (https://github.com/laravel/react-starter-kit); test-relying-party/
-began as Laravel's application skeleton (https://github.com/laravel/laravel).
-They are MIT licensed, under these notices:
+The identity provider this repository held, now lanyardphp/server, began as
+keyring-example (https://github.com/entity/keyring-example), which began as
+Laravel's React starter kit (https://github.com/laravel/react-starter-kit);
+tests/relying-party/ began as Laravel's application skeleton
+(https://github.com/laravel/laravel). They are MIT licensed, under these
+notices:
 
 The MIT License (MIT)
 

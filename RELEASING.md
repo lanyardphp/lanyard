@@ -2,7 +2,7 @@
 
 The five packages and the starter kit are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release is built and tested locally, then pushed by hand. Nothing is published from GitHub Actions while the repositories are private: [`release.yml`](.github/workflows/release.yml) runs CI's full set and the conformance plans on `workflow_dispatch`, and has no publish job.
 
-`bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories, the starter kit and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step.
+`bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories, the starter kit (from a checkout of `lanyardphp/server` beside this one, `../lanyard-server`: `server_dir` in `bin/release/repos`) and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step.
 
 ## The go list (0.1.0, private repositories)
 
@@ -29,14 +29,16 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh pr view release/0.1.0 -R lanyardphp/lanyard --json state,baseRefName --jq '"\(.state) into \(.baseRefName)"'
    ```
 
-4. **Robert** merges `main` into the branch in a clone: git merges the commits `main` gained since the branch was cut, conflicts are resolved by hand, and every check and the release's dry run (which `bin/ci/all` leaves out) run on the merged result before the pull request is merged:
+4. **Robert** merges `main` into the branch in a clone, in a fresh folder with the server checked out beside it as `lanyard-server`: git merges the commits `main` gained since the branch was cut, conflicts are resolved by hand, and every check and the release's dry run (which `bin/ci/all` leaves out) run on the merged result before the pull request is merged:
 
    ```bash
+   mkdir release-0.1.0 && cd release-0.1.0
+   gh repo clone lanyardphp/server lanyard-server
    gh repo clone lanyardphp/lanyard lanyard-release -- --branch release/0.1.0
    cd lanyard-release
    git merge origin/main                 # resolve any conflict by hand, then git commit
-   composer install && npm ci && npm run build
-   (cd test-relying-party && composer install)
+   composer install && npm ci
+   (cd tests/relying-party && composer install)
    bin/ci/all                            # every check, on the merged result
    bin/release/publish                   # the release's dry run, on the merged result
    git push origin release/0.1.0
@@ -49,13 +51,15 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh api repos/lanyardphp/lanyard/git/refs -f ref=refs/tags/v0.1.0 -f sha="$(gh api repos/lanyardphp/lanyard/commits/main --jq .sha)"
    ```
 
-6. **Robert**, as a separate step, creates the seven repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v0.1.0`, in a clone of the tag, never from a branch:
+6. **Robert**, as a separate step, creates the seven repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, and the starter kit from the server checkout beside it, so it runs from the merged `main` at `v0.1.0`, in a clone of the tag in a fresh folder, never from a branch:
 
    ```bash
+   mkdir release-v0.1.0 && cd release-v0.1.0
+   gh repo clone lanyardphp/server lanyard-server
    gh repo clone lanyardphp/lanyard lanyard-v0.1.0 -- --branch v0.1.0
    cd lanyard-v0.1.0
-   composer install && npm ci && npm run build
-   (cd test-relying-party && composer install)
+   composer install && npm ci
+   (cd tests/relying-party && composer install)
    gh repo create lanyardphp/lanyard-core --private
    gh repo create lanyardphp/lanyard-keyring --private
    gh repo create lanyardphp/lanyard-laravel --private
@@ -74,7 +78,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    done
    ```
 
-`bin/release/publish --push` without names pushes the seven repositories of step 6. It refuses to start while the checkout or the relying party has uncommitted changes: it pushes what's built from `HEAD`, but its tests run the READMEs' install blocks as they are on disk. No token or secret is needed while nothing publishes from Actions. The split repositories, the kit and the example app carry no workflow. Development continues in the monorepo.
+`bin/release/publish --push` without names pushes the seven repositories of step 6. It refuses to start while the checkout or the server checkout has uncommitted changes: it pushes what's built from `HEAD`, but its tests run the READMEs' install blocks as they are on disk. No token or secret is needed while nothing publishes from Actions. The split repositories, the kit and the example app carry no workflow. Development continues in the monorepo.
 
 ## When the repos go public
 
@@ -88,11 +92,12 @@ Robert's call, later, once a version is stable and tested. Each step is his, in 
    done
    ```
 
-2. Turn on GitHub's private vulnerability reporting on the monorepo, which [`SECURITY.md`](SECURITY.md) points at, and turn the conformance workflow back on (it stays off while the repositories are private):
+2. Turn on GitHub's private vulnerability reporting on the monorepo, which [`SECURITY.md`](SECURITY.md) points at, and turn the conformance workflows back on, the monorepo's and the server's (they stay off while the repositories are private):
 
    ```bash
    gh api -X PUT repos/lanyardphp/lanyard/private-vulnerability-reporting
    gh workflow enable conformance.yml -R lanyardphp/lanyard
+   gh workflow enable conformance.yml -R lanyardphp/server
    ```
 
 3. Submit the packages to Packagist from Robert's account, with his main API token from his Packagist profile in the environment (`PACKAGIST_USERNAME`, `PACKAGIST_TOKEN`, never in a file). `lanyard/lanyard` goes first, since it claims the `lanyard` vendor; then the other four and the starter kit. The example app stays a GitHub repository only.

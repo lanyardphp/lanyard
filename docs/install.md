@@ -49,7 +49,7 @@ The starter kit, `lanyard/starter-kit`: a Laravel app (React and Inertia) whose 
 composer create-project lanyard/starter-kit my-idp
 ```
 
-[The kit README's first run](../bin/release/starter-kit.d/README.md#first-run) is the whole install, from `create-project` to the first account and the first app, run as written in an empty folder by `bin/ci/release-e2e`; the README then covers connecting apps, running it for real, its tests and upgrading. In this repository the starter app at the root is the kit's source, and `bin/release/starter-kit` writes the kit from it.
+[The kit README's first run](https://github.com/lanyardphp/server/blob/main/bin/release/starter-kit.d/README.md#first-run) is the whole install, from `create-project` to the first account and the first app, run as written in an empty folder by `bin/ci/release-e2e`; the README then covers connecting apps, running it for real, its tests and upgrading. The kit's source is the app in [lanyardphp/server](https://github.com/lanyardphp/server), and this repository's `bin/release/starter-kit` writes the kit from a checkout of it.
 
 ## Connect an app
 

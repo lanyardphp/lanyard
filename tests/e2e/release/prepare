@@ -16,7 +16,7 @@
 #   alone.
 # Then, as tests/e2e/compose/prepare does for the demo, each app its host
 # and the sync queue, the providers the run's CA, the kit and the example app
-# the test clock (overlaid from the starter and the test relying party: no
+# the test clock (overlaid from the server and the test relying party: no
 # template holds it), and each provider the example app as a client.
 set -euo pipefail
 dist=${1:?usage: tests/e2e/release/prepare <dist>}
@@ -103,7 +103,7 @@ set_env .env LANYARD_CA_BUNDLE /ca/ca.crt
 breeze_client=$(register_example https://example-breeze.test everyone)
 
 echo '== the starter kit: its README first-run block, in an empty folder'
-block=$(readme_block "$repo/bin/release/starter-kit.d/README.md")
+block=$(readme_block /server/bin/release/starter-kit.d/README.md)
 cd /src
 # The block ends serving the kit (php artisan serve): in the background, in
 # its own process group, until the kit answers.
@@ -121,7 +121,7 @@ until curl -fsS -o /dev/null http://127.0.0.1:8000/up 2>/dev/null; do
 done
 kill -- "-$first_run"
 cd /src/my-idp
-overlay_test_clock "$repo" .
+overlay_test_clock /server .
 set_env .env APP_URL https://lanyard-kit.test
 set_env .env QUEUE_CONNECTION sync
 set_env .env LANYARD_CA_BUNDLE /ca/ca.crt

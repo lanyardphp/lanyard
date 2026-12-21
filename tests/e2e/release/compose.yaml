@@ -13,10 +13,11 @@ x-php: &php
     build: ../compose
 
 services:
-    # One-off commands: copying the example app in, prepare. The checkout and
-    # the test relying party (RELEASE_RP) only for their files: the harness,
-    # the READMEs' blocks and the test clock overlay. Composer reads the
-    # normal cache (COMPOSER_CACHE), never writing to it.
+    # One-off commands: copying the example app in, prepare. The checkout, the
+    # test relying party (RELEASE_RP) and the server checkout (RELEASE_SERVER)
+    # only for their files: the harness, the READMEs' blocks and the test
+    # clock overlay. Composer reads the normal cache (COMPOSER_CACHE), never
+    # writing to it.
     php:
         <<: *php
         profiles: [tools]
@@ -25,6 +26,7 @@ services:
         volumes:
             - ../../..:/repo:ro
             - ${RELEASE_RP:?}:/rp:ro
+            - ${RELEASE_SERVER:?}:/server:ro
             - ${RELEASE_DIST:?}:${RELEASE_DIST:?}:ro
             - ${COMPOSER_CACHE:?}:/composer-cache:ro
             - breeze:/src/lanyard-breeze

@@ -1,19 +1,15 @@
 #!/usr/bin/env bash
 # Runs in the compose environment's php service once tests/e2e/compose/up has
-# copied both repos in: a CA for this run and one certificate for every host (the
-# three demo hosts, and the conformance suite's, its relying party's and the
-# Breeze app's when bin/ci/conformance layers the suite on, and Keycloak's,
-# authentik's and their relying parties' when bin/ci/providers layers the
-# providers on), env files for the identity provider and both apps (as their
-# READMEs set them up for Valet, with the identity provider's CSP enforced),
-# and the dependencies. bin/sso-demo does the rest. The identity provider's
-# SQLite takes its write lock when a transaction starts and waits for it, so
-# requests that write at the same time (a conformance plan polling while its
-# bridge changes a password) queue up instead of failing with "database is
-# locked".
+# copied this repo in: a CA for this run and one certificate for every host
+# (the relying party's two demo hosts, and the conformance suite's, its
+# relying party's and the Breeze app's when bin/ci/conformance layers the
+# suite on, and Keycloak's, authentik's and their relying parties' when
+# bin/ci/providers layers the providers on), env files for both apps (as the
+# relying party's README sets them up for Valet), and the dependencies. The
+# runs' setup scripts do the rest.
 set -euo pipefail
-idp=/src/lanyard
-sp=$("$idp/bin/ci/sso-app-path")
+repo=/src/lanyard
+sp=$("$repo/bin/ci/sso-app-path")
 
 cd /ca
 # keyUsage: Python 3.13 and later (authentik's worker) refuse a CA without it.
@@ -21,29 +17,13 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
     -subj '/CN=Lanyard e2e throwaway CA' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
     -keyout ca.key -out ca.crt 2>/dev/null
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
-    -subj '/CN=lanyard.test' -CA ca.crt -CAkey ca.key \
+    -subj '/CN=test-relying-party.test' -CA ca.crt -CAkey ca.key \
     -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
-    -addext 'subjectAltName=DNS:lanyard.test,DNS:test-relying-party.test,DNS:test-relying-party-b.test,DNS:localhost.emobix.co.uk,DNS:lanyard-rp.test,DNS:lanyard-breeze.test,DNS:keycloak.test,DNS:lanyard-rp-keycloak.test,DNS:authentik.test,DNS:lanyard-rp-authentik.test' \
+    -addext 'subjectAltName=DNS:test-relying-party.test,DNS:test-relying-party-b.test,DNS:localhost.emobix.co.uk,DNS:lanyard-rp.test,DNS:lanyard-breeze.test,DNS:keycloak.test,DNS:lanyard-rp-keycloak.test,DNS:authentik.test,DNS:lanyard-rp-authentik.test' \
     -keyout server.key -out server.crt 2>/dev/null
 rm ca.key
 
 app_key() { echo "base64:$(head -c 32 /dev/urandom | base64)"; }
-
-cat > "$idp/.env" <<ENV
-APP_NAME="Keyring SSO"
-APP_ENV=local
-APP_KEY=$(app_key)
-APP_DEBUG=true
-DB_CONNECTION=sqlite
-DB_URL="sqlite:///$idp/database/database.sqlite?busy_timeout=10000&transaction_mode=IMMEDIATE"
-SESSION_DRIVER=database
-SESSION_COOKIE=keyring_sso_idp_session
-CACHE_STORE=database
-QUEUE_CONNECTION=sync
-MAIL_MAILER=log
-MAIL_FROM_ADDRESS="sso@lanyard.test"
-CSP_ENFORCE=true
-ENV
 
 app_env() {
     local app=$1 file=$2 name=$3 env=$4 color=$5
@@ -63,10 +43,8 @@ ENV
 }
 app_env a .env 'App A' local '#2563eb'
 app_env b .env.b 'App B' local '#16a34a'
-touch "$idp/database/database.sqlite" "$sp/database/a.sqlite" "$sp/database/b.sqlite"
+touch "$sp/database/a.sqlite" "$sp/database/b.sqlite"
 
 composer install --no-interaction --no-progress --working-dir="$sp"
-composer install --no-interaction --no-progress --working-dir="$idp"
-cd "$idp"
+cd "$repo"
 npm ci --no-audit --no-fund
-npm run build

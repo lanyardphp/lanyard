@@ -3,9 +3,9 @@
 # as a stranger would get it: libraries commit no lock, so this resolves its
 # constraints afresh every run, to the newest versions or, with
 # --prefer-lowest, the oldest ones they allow. On SQLite, PostgreSQL or MySQL,
-# in parallel as bin/ci/php-tests runs the IdP's (except on MySQL): paratest,
-# with LARAVEL_PARALLEL_TESTING giving each process a database of its own, as
-# php artisan test --parallel does in an app.
+# in parallel (except on MySQL): paratest, with LARAVEL_PARALLEL_TESTING
+# giving each process a database of its own, as php artisan test --parallel
+# does in an app.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 usage='usage: bin/ci/package-tests <package> [sqlite|pgsql|mysql] [--prefer-lowest]'

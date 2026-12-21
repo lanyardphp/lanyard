@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The relying party's Pest suite on SQLite, PostgreSQL or MySQL, wherever
-# bin/ci/sso-app-path finds it, in parallel as bin/ci/php-tests runs the IdP's.
+# The relying party's Pest suite (tests/relying-party, bin/ci/sso-app-path) on
+# SQLite, PostgreSQL or MySQL, in parallel (php artisan test --parallel);
+# PostgreSQL and MySQL in a Docker container of the run's own
+# (bin/ci/with-database).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 database=${1:?usage: bin/ci/rp-tests sqlite|pgsql|mysql}

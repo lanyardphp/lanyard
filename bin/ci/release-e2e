@@ -6,9 +6,10 @@
 # Lanyard and the kit coming from <dist> (bin/release/dist's folder, made
 # with the kit). On the way it runs two README blocks as written, each after
 # its "bin/ci/release-e2e runs this block" comment: lanyard/connect's install
-# in a fresh Laravel app, and the starter kit's first run
-# (bin/release/starter-kit.d/README.md); tests/e2e/release/prepare says the
-# rest. Playwright runs from this checkout's node_modules (npm ci first).
+# in a fresh Laravel app, and the starter kit's first run (the server
+# checkout's bin/release/starter-kit.d/README.md, <server>, which also gives
+# the kit its test clock); tests/e2e/release/prepare says the rest.
+# Playwright runs from this checkout's node_modules (npm ci first).
 #
 # The prepare log, and after a failure the apps' Laravel logs, land in
 # test-results/release/ (cleared at the start, if it is this script's), the
@@ -16,16 +17,17 @@
 # volumes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-usage='usage: bin/ci/release-e2e <dist> <example-app>'
+usage='usage: bin/ci/release-e2e <dist> <example-app> <server>'
 dist=$(cd "${1:?$usage}" && pwd)
 example=$(cd "${2:?$usage}" && pwd)
+RELEASE_SERVER=$(cd "${3:?$usage}" && pwd)
 [[ -f $dist/packages.json ]] || { echo "$dist has no packages.json: bin/release/dist's folder, made with the kit." >&2; exit 1; }
 [[ -z $(git -C "$example" status --porcelain) ]] || { echo "$example has uncommitted changes: the example app is tested as committed." >&2; exit 1; }
 [[ -d node_modules/@playwright/test ]] || { echo 'No node_modules/@playwright/test: run npm ci first.' >&2; exit 1; }
 
 export COMPOSE_FILE=tests/e2e/release/compose.yaml
 RELEASE_DIST=$dist RELEASE_RP=$(cd "$(bin/ci/sso-app-path)" && pwd) COMPOSER_CACHE=$(composer config -g cache-dir)
-export RELEASE_DIST RELEASE_RP COMPOSER_CACHE
+export RELEASE_DIST RELEASE_RP RELEASE_SERVER COMPOSER_CACHE
 mkdir -p "$COMPOSER_CACHE"
 
 out=test-results/release

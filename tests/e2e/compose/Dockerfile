@@ -1,5 +1,5 @@
-# PHP-FPM for the identity provider and both apps, with Composer, and Node for
-# the identity provider's assets (its Vite build runs artisan for Wayfinder).
+# PHP-FPM for the relying party and the apps the runs build, with Composer,
+# and Node for Playwright's packages and the Breeze app's assets.
 # Docker's official images through Google's Docker Hub mirror: Docker Hub
 # limits anonymous pulls per IP, which shared CI runners exhaust.
 FROM mirror.gcr.io/library/node:24.22.3-trixie-slim AS node
@@ -21,17 +21,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # bin/ci/release-e2e build; /src/my-idp, /src/example-kit and
 # /src/example-breeze: the starter kit and the example app bin/ci/release-e2e
 # installs).
-RUN mkdir -p /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca \
-    && chown www-data:www-data /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca
-
-# A relying party inside the repo (the monorepo's test-relying-party/) names
-# its connector ../packages/connect, which from its copy here, beside the
-# IdP's, is /src/packages: this link leads there.
-RUN ln -s lanyard/packages /src/packages
+RUN mkdir -p /src/lanyard /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca \
+    && chown www-data:www-data /src/lanyard /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca
 
 # www-data's own home (/var/www) isn't writable, and Composer, npm and
 # PsySH (tinker) keep their caches and settings under HOME. Path repositories
-# (the IdP's packages/, and a sibling repo's) are copied into vendor/, not
-# linked: a link to the other repo's volume would dangle in a container that
-# mounts only one of them.
+# (this repo's packages/) are copied into vendor/, not linked: a link into
+# this repo's volume would dangle in a container that doesn't mount it (the
+# Breeze app's).
 ENV HOME=/tmp COMPOSER_MIRROR_PATH_REPOS=1

@@ -267,7 +267,7 @@ Lines before the refactor. "→" is the target in section 2's short names.
 
 1. **connect's `->withoutMiddleware(PreventRequestForgery::class)`** names a Foundation class. The back-channel route is registered outside every middleware group, and Laravel puts its CSRF middleware in `web` only, so the exclusion does nothing unless a host adds CSRF globally. Recommended: drop it, with a test that the route gathers no `web` middleware. Conservative alternative: whitelist that one symbol in `bin/ci/composer-require-checker.json` and allow-list it in connect's arch test.
 2. **Spot 2b**, connect's table-name holder: the same kind of boot-time static as spot 2, needed because its migration reads config. Recommended: take it. **Decided otherwise**: the migration uses the `Config` facade, and spot 2b is gone (section 22).
-3. **One line of the starter's `app/`** changes with the core's API: `app/Providers/KeyringServiceProvider.php:155`, `AuthenticationRequest::loginHintFor(request())` gains `app(UrlGenerator::class)`. Nothing else in either app's `app/` uses a changed API (`DashboardController`'s `Lanyard::table()` stays).
+3. **One line of the starter's `app/`** changes with the core's API: `app/Providers/KeyringServiceProvider.php:155` (in lanyardphp/server), `AuthenticationRequest::loginHintFor(request())` gains `app(UrlGenerator::class)`. Nothing else in either app's `app/` uses a changed API (`DashboardController`'s `Lanyard::table()` stays).
 
 ## 12. What the core's step changed in this plan
 
