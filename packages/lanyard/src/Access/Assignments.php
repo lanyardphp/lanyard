@@ -206,8 +206,36 @@ final readonly class Assignments
      */
     public function unassignPerson(Client $client, string $login, ?string $actorId): bool
     {
-        $userId = $this->logins->userIdOf($login);
+        return $this->unassignPersonById($client, $this->logins->userIdOf($login), $actorId);
+    }
 
+    /**
+     * The person, by their ID, is no longer assigned to any client, a
+     * retired one or an ended assignment too, as unassignPerson() does each:
+     * when they're offboarded. Their groups' assignments are the groups'.
+     *
+     * @return int how many clients they were assigned to
+     */
+    public function unassignPersonEverywhere(string $userId, ?string $actorId): int
+    {
+        $clients = Client::query()->whereIn('id', ClientAssignment::query()->where('user_id', $userId)->select('client_id'))->orderBy('id')->get();
+
+        return count(array_filter($clients->all(), fn (Client $client) => $this->unassignPersonById($client, $userId, $actorId)));
+    }
+
+    /**
+     * The groups and people assigned to the client, expired ones too, in the
+     * order they were first assigned, each with its group.
+     *
+     * @return Collection<int, ClientAssignment>
+     */
+    public function of(Client $client): Collection
+    {
+        return ClientAssignment::query()->with('group')->where('client_id', $client->id)->orderBy('id')->get();
+    }
+
+    private function unassignPersonById(Client $client, string $userId, ?string $actorId): bool
+    {
         return $this->db->transaction(function () use ($client, $userId, $actorId) {
             Client::query()->lockedForUpdate($client->id)->get();
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'user_id' => $userId]);
@@ -226,17 +254,6 @@ final readonly class Assignments
 
             return true;
         });
-    }
-
-    /**
-     * The groups and people assigned to the client, expired ones too, in the
-     * order they were first assigned, each with its group.
-     *
-     * @return Collection<int, ClientAssignment>
-     */
-    public function of(Client $client): Collection
-    {
-        return ClientAssignment::query()->with('group')->where('client_id', $client->id)->orderBy('id')->get();
     }
 
     private function changeAccess(Client $client, ClientAccess $access, ?string $actorId): void

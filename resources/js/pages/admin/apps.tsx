@@ -1,6 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
-import { until } from '@/components/admin-roles';
+import { Panel, when } from '@/components/console';
 import { Chip, Chips } from '@/components/link-tabs';
 import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
@@ -44,15 +43,6 @@ const KINDS = [
     { kind: 'metadata-document', label: 'Metadata document' },
     { kind: 'retired', label: 'Retired' },
 ];
-
-/** "10:02" today, else "2 Oct": when something happened, in the viewer's zone. */
-export function when(at: string): string {
-    const date = new Date(at);
-
-    return date.toDateString() === new Date().toDateString()
-        ? until(at)
-        : date.toLocaleDateString([], { day: 'numeric', month: 'short' });
-}
 
 /** A UUID as its start and end ("a7f3c1d2…9e04"); a metadata document's URL as it is. */
 function shortId(id: string): string {
@@ -230,30 +220,6 @@ function AppsTable({ label, apps }: { label: string; apps: App[] }) {
                 })}
             </tbody>
         </Table>
-    );
-}
-
-/** A grey panel named by its heading, as the Main artboard's "Waiting for you". */
-export function Panel({
-    title,
-    aside,
-    children,
-}: {
-    title: string;
-    aside?: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <section
-            aria-label={title}
-            className="flex flex-col gap-3 rounded-panel border border-line bg-ground-2 px-5.5 py-5"
-        >
-            <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-xl">{title}</h2>
-                {aside}
-            </div>
-            {children}
-        </section>
     );
 }
 

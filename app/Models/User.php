@@ -22,6 +22,7 @@ use Keyring\Concerns\HasKeyring;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property array<string, mixed>|null $profile_claims the standard profile claims besides the name (App\Lanyard\ProfileClaims)
+ * @property Carbon|null $disabled_at when they were offboarded: they can't sign in while it's set
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -41,6 +42,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'profile_claims' => 'array',
+            'disabled_at' => 'datetime',
         ];
     }
 }

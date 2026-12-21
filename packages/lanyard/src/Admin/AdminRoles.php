@@ -108,17 +108,6 @@ final readonly class AdminRoles
     }
 
     /**
-     * Revoke every role the person is eligible for (Subjects::forget()), each
-     * with its row, as revoke() does.
-     *
-     * @param  string|null  $actorId  who removed them: a person's ID, or null for an operator or the host's code
-     */
-    public function revokeAllOf(string $userId, ?string $actorId): void
-    {
-        $this->revokeEach($this->table()->where('user_id', $userId), $actorId);
-    }
-
-    /**
      * Revoke everyone's role over the scope (Groups::delete()), each with its
      * row, as revoke() does.
      *
@@ -138,7 +127,7 @@ final readonly class AdminRoles
      */
     public function activate(string $userId, Role $role, RoleScope $scope, int $minutes, string $reason): AdminRole
     {
-        $reason = $this->reason($reason);
+        $reason = self::reason($reason);
         $longest = (int) $this->config->get('lanyard.admin.max_activation', self::MAX_ACTIVATION_MINUTES);
 
         if ($minutes < 1 || $minutes > $longest) {
@@ -164,7 +153,7 @@ final readonly class AdminRoles
      */
     public function breakGlass(string $userId, string $reason): AdminRole
     {
-        $reason = $this->reason($reason);
+        $reason = self::reason($reason);
         $this->checkMaySignIn($userId);
 
         $activation = $this->db->transaction(function () use ($userId, $reason) {
@@ -194,6 +183,19 @@ final readonly class AdminRoles
         $row = $this->eligibility($userId, $role, $scope);
 
         return $row !== null && $row->active_until !== null && $this->endActivation($row, $actorId);
+    }
+
+    /**
+     * The person is no longer eligible for any role, and whatever they have
+     * active ends with it, as revoke() does each: when they're offboarded or
+     * gone.
+     *
+     * @param  string|null  $actorId  who revoked them: a person's ID, or null for an operator or the host's code
+     * @return int how many roles they were eligible for
+     */
+    public function revokeAll(string $userId, ?string $actorId): int
+    {
+        return count(array_filter($this->of($userId), fn (AdminRole $role) => $this->revoke($userId, $role->role, $role->scope, $actorId)));
     }
 
     /** End every activation whose time is up (lanyard:sweep); returns how many this ended. */
@@ -361,8 +363,13 @@ final readonly class AdminRoles
         }
     }
 
-    /** @throws ValidationException */
-    private function reason(string $reason): string
+    /**
+     * An admin's reason, as given with a change: trimmed, required, one line
+     * of at most REASON_MAX_LENGTH characters. Offboarding asks the same.
+     *
+     * @throws ValidationException
+     */
+    public static function reason(string $reason): string
     {
         $reason = trim($reason);
 

@@ -5,6 +5,10 @@ namespace App\Admin;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Validation\ValidationException;
+use Lanyard\Access\Live;
+use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\RoleScope;
@@ -22,10 +26,11 @@ final readonly class ConsoleAuthorizer
     /**
      * The ability each console route that changes something needs, by route
      * name, held over the group or app the route names ({group}, {client})
-     * and allowed on the person it names ({person}). A route that changes
+     * and allowed on the person it names ({person}); one that names only a
+     * person is held over every group they're in (onPerson()). A route that changes
      * something and isn't here is refused; one that only reads needs an
-     * active role, which reads the whole console, unless it's here too (a
-     * form only some roles may send).
+     * active role, which reads the whole console about anyone, unless it's
+     * here too (a form only some roles may send).
      *
      * @return array<string, Ability>
      */
@@ -43,6 +48,22 @@ final readonly class ConsoleAuthorizer
             'admin.assignments.extend' => Ability::ManageAppAccess,
             'admin.members.extend' => Ability::ManageMembers,
             'admin.activity.export' => Ability::ExportAuditLog,
+            'admin.people.invite' => Ability::InvitePeople,
+            'admin.groups.store' => Ability::ManageGroups,
+            'admin.groups.rename' => Ability::ManageGroups,
+            'admin.groups.destroy' => Ability::ManageGroups,
+            'admin.members.store' => Ability::ManageMembers,
+            'admin.members.destroy' => Ability::ManageMembers,
+            'admin.assignments.store' => Ability::ManageAppAccess,
+            'admin.assignments.destroy' => Ability::ManageAppAccess,
+            'admin.assignments.groups.store' => Ability::ManageAppAccess,
+            'admin.assignments.groups.destroy' => Ability::ManageAppAccess,
+            'admin.groups.minimum' => Ability::ChangeGroupMinimum,
+            'admin.sessions.destroy' => Ability::EndSessions,
+            'admin.sessions.destroy-all' => Ability::EndSessions,
+            'admin.people.unlock' => Ability::UnlockAccounts,
+            'admin.people.offboard' => Ability::OffboardPeople,
+            'admin.people.enable' => Ability::OffboardPeople,
         ];
     }
 
@@ -93,6 +114,39 @@ final readonly class ConsoleAuthorizer
     }
 
     /**
+     * For a person the route can't name, given in a form: nobody changes
+     * their own access, and only an owner an admin's.
+     *
+     * @throws ValidationException under $field unless the admin may do this over the group or app on the person
+     */
+    public function authorizeOnPerson(string $adminId, Ability $ability, RoleScope $over, string $personId, string $field): void
+    {
+        if (! $this->allows($adminId, $ability, $over, $personId)) {
+            throw ValidationException::withMessages([$field => $personId === $adminId ? 'You can’t change your own access.' : 'Only an owner changes an admin’s access.']);
+        }
+    }
+
+    /**
+     * Whether the admin may do this on the person, over everything or, for
+     * what an admin narrowed to a group does to its members (ending their
+     * sessions), over a group they're in now. Never on oneself, and only an
+     * owner on an admin.
+     */
+    public function onPerson(string $adminId, Ability $ability, string $personId): bool
+    {
+        // One allows() per group they're in: fine for a few dozen groups.
+        $groups = GroupMember::query()->where('user_id', $personId)->tap(new Live(Date::now()))->pluck('group_id');
+
+        foreach ([null, ...$groups->map(fn (int|string $group) => RoleScope::group((int) $group))] as $over) {
+            if ($this->allows($adminId, $ability, $over, $personId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * A 404 when the person or group the route names isn't named by its ID
      * as stored ("012", "12abc").
      *
@@ -114,9 +168,17 @@ final readonly class ConsoleAuthorizer
 
         $ability = self::routes()[(string) $route->getName()]
             ?? ($request->isMethodSafe() ? Ability::ReadConsole : throw new AuthorizationException);
-        $person = $route->parameter('person');
+        // Reading isn't acting on the person: anyone's page, one's own too.
+        $person = $ability === Ability::ReadConsole ? null : $route->parameter('person');
+        $over = self::over($route);
 
-        $this->authorize($adminId, $ability, self::over($route), is_string($person) ? $person : null);
+        if ($over === null && is_string($person)) {
+            $this->onPerson($adminId, $ability, $person) ?: throw new AuthorizationException;
+
+            return;
+        }
+
+        $this->authorize($adminId, $ability, $over, is_string($person) ? $person : null);
     }
 
     /** Whether the string is a numeric ID as stored: what casting it to an int and back gives. */
@@ -125,15 +187,19 @@ final readonly class ConsoleAuthorizer
         return (string) (int) $id === $id;
     }
 
-    /** The group or app a route acts on, by its {group} or {client} parameter. */
+    /**
+     * The group or app a route acts on, by its {client} or {group}
+     * parameter. One under an app that names a group too, the app's
+     * assignment of it, acts on the app's access.
+     */
     public static function over(Route $route): ?RoleScope
     {
-        $group = $route->parameter('group');
         $client = $route->parameter('client');
+        $group = $route->parameter('group');
 
         return match (true) {
-            is_string($group) => RoleScope::group((int) $group),
             is_string($client) => RoleScope::client($client),
+            is_string($group) => RoleScope::group((int) $group),
             default => null,
         };
     }

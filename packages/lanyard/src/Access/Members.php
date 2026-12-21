@@ -86,9 +86,37 @@ final readonly class Members
      */
     public function remove(string $group, string $login, ?string $actorId): bool
     {
-        $group = $this->groups->named($group);
-        $userId = $this->logins->userIdOf($login);
+        return $this->removeFrom($this->groups->named($group), $this->logins->userIdOf($login), $actorId);
+    }
 
+    /**
+     * Take the person, by their ID, out of every group they're in, an ended
+     * membership too, as remove() does each: when they're offboarded.
+     *
+     * @return int how many groups they were in
+     */
+    public function removeEverywhere(string $userId, ?string $actorId): int
+    {
+        $groups = Group::query()->whereIn('id', GroupMember::query()->where('user_id', $userId)->select('group_id'))->orderBy('id')->get();
+
+        return count(array_filter($groups->all(), fn (Group $group) => $this->removeFrom($group, $userId, $actorId)));
+    }
+
+    /**
+     * The group's members, expired ones too, in the order they were first
+     * added.
+     *
+     * @return Collection<int, GroupMember>
+     *
+     * @throws ValidationException
+     */
+    public function of(string $group): Collection
+    {
+        return GroupMember::query()->where('group_id', $this->groups->named($group)->id)->orderBy('id')->get();
+    }
+
+    private function removeFrom(Group $group, string $userId, ?string $actorId): bool
+    {
         return $this->groups->withClientsLocked($group, function (Collection $clients) use ($group, $userId, $actorId) {
             $membership = GroupMember::query()->firstWhere(['group_id' => $group->id, 'user_id' => $userId]);
 
@@ -108,19 +136,6 @@ final readonly class Members
 
             return true;
         });
-    }
-
-    /**
-     * The group's members, expired ones too, in the order they were first
-     * added.
-     *
-     * @return Collection<int, GroupMember>
-     *
-     * @throws ValidationException
-     */
-    public function of(string $group): Collection
-    {
-        return GroupMember::query()->where('group_id', $this->groups->named($group)->id)->orderBy('id')->get();
     }
 
     /** @param  array<string, string|null>  $details */

@@ -40,6 +40,12 @@ export type ActivityRow = {
 
 type Described = { title: string; detail?: string | null };
 
+/** The words that change when an admin reads someone else's log. */
+type Person = { your: string; you: string; they: string };
+
+const yours: Person = { your: 'your', you: 'you', they: 'you' };
+const theirs: Person = { your: 'their', you: 'them', they: 'they' };
+
 const plural = (count: number, one: string, many: string) =>
     `${count} ${count === 1 ? one : many}`;
 
@@ -88,16 +94,16 @@ const riskDid: Record<string, string> = {
  * Every entry type Keyring writes about a user, in words. "Entry Types" in
  * Keyring's docs lists them, with what each one's meta holds.
  */
-function describe(event: ActivityRow): Described {
+function describe(event: ActivityRow, whose: Person): Described {
     const { meta } = event;
     const factor = event.factor ? factorName(event.factor) : null;
     const used = meta.factors?.length
-        ? `With your ${factorList(meta.factors)}.`
+        ? `With ${whose.your} ${factorList(meta.factors)}.`
         : null;
 
     if (event.type in riskDid) {
         return {
-            title: `Something looked unusual, so Keyring ${riskDid[event.type]}`,
+            title: `Something looked unusual, so Keyring ${event.type === 'risk_notified' ? `sent ${whose.you} an email` : riskDid[event.type]}`,
             detail: meta.reasons?.join(' '),
         };
     }
@@ -106,7 +112,7 @@ function describe(event: ActivityRow): Described {
         case 'signed_in':
             return { title: 'Signed in', detail: used };
         case 'confirmed':
-            return { title: 'Confirmed it was you', detail: used };
+            return { title: `Confirmed it was ${whose.you}`, detail: used };
         case 'session_resumed':
             return {
                 title: 'Signed back in with “Remember me”',
@@ -138,7 +144,7 @@ function describe(event: ActivityRow): Described {
             return { title: 'Removed a sign-in method', detail: meta.name };
         case 'authenticator_removal_refused':
             return {
-                title: 'Kept a sign-in method you still need',
+                title: `Kept a sign-in method ${whose.they} still need`,
                 detail: meta.name,
             };
         case 'enrollment_refused':
@@ -273,26 +279,37 @@ const severities: Record<string, string> = {
 };
 
 /**
- * Keyring's security log for this user (Keyring::activity()).
+ * Keyring's security log for this user (Keyring::activity()), or, given a
+ * person's name, for that person, as an admin reads it.
  */
-export default function Activity({ activity }: { activity: ActivityRow[] }) {
+export default function Activity({
+    activity,
+    person,
+}: {
+    activity: ActivityRow[];
+    person?: string;
+}) {
     return (
         <InsetCard aria-labelledby="recent-activity">
             <InsetCardHeader>
                 <div>
                     <InsetCardTitle id="recent-activity">
-                        Recent activity
+                        {person ? 'Keyring log' : 'Recent activity'}
                     </InsetCardTitle>
                     <InsetCardDescription>
                         Sign ins, security changes and anything that was refused
-                        on your account. Entries are kept for 180 days.
+                        on {person ? `${person}’s` : 'your'} account. Entries
+                        are kept for 180 days.
                     </InsetCardDescription>
                 </div>
             </InsetCardHeader>
 
             <InsetCardList>
                 {activity.map((event) => {
-                    const { title, detail } = describe(event);
+                    const { title, detail } = describe(
+                        event,
+                        person ? theirs : yours,
+                    );
                     const Icon = iconFor(event.type);
                     const severity = severities[event.severity];
                     const where = namesDevice(event.type)

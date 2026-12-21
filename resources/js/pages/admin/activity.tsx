@@ -7,7 +7,7 @@ import { Chip, Chips } from '@/components/link-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import WireStrip, { type WireLine } from '@/components/wire-strip';
-import { Panel, when } from '@/pages/admin/apps';
+import { Panel, when } from '@/components/console';
 import { activity } from '@/routes/admin';
 
 type Kind = 'all' | 'sign-ins' | 'access' | 'logout' | 'signals' | 'agents';

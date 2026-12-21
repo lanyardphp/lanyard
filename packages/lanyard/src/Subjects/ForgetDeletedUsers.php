@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Lanyard\People\UserProviderPeople;
 
 /**
- * Forgets a user's subjects, grants and access once the user is really
- * gone: on delete, or on force delete for a model that soft deletes, so a
+ * Forgets a user's subjects, grants and access, and revokes every admin
+ * role they may take (each an audit row with no actor), once the user is
+ * really gone: on delete, or on force delete for a model that soft deletes, so a
  * restored user is still the same person to every client, with the same
  * access. Nothing points at the users table, so nothing else would.
  * LanyardServiceProvider listens with it to the guard's user model, whose

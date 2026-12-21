@@ -121,6 +121,32 @@ final readonly class AccessRequests
         return $request;
     }
 
+    /**
+     * Deny every request of theirs still waiting, with no approver: when
+     * they're offboarded, whose actor (or null, from an operator or the
+     * host's code) is recorded as deciding each. One decided meanwhile stays
+     * as it was decided.
+     *
+     * @return int how many it denied
+     */
+    public function closePending(string $userId, ?string $actorId): int
+    {
+        $closed = 0;
+
+        foreach (AccessRequest::query()->pending()->where('user_id', $userId)->orderBy('id')->get() as $request) {
+            try {
+                $this->decide($request, RequestState::Denied, $actorId, []);
+            } catch (ValidationException) {
+                continue;
+            }
+
+            $this->changed(AccessChanged::REQUEST_DENIED, $request, $actorId);
+            $closed++;
+        }
+
+        return $closed;
+    }
+
     /** Whether the person asked to use the client and the request waits for a decision. */
     public function hasPending(string $userId, Client $client): bool
     {
@@ -176,7 +202,7 @@ final readonly class AccessRequests
      *
      * @throws ValidationException
      */
-    private function decide(AccessRequest $request, RequestState $state, string $approverId, array $decision): void
+    private function decide(AccessRequest $request, RequestState $state, ?string $approverId, array $decision): void
     {
         $decided = AccessRequest::query()->whereKey($request->id)->pending()
             ->update(['state' => $state->value, 'decided_by' => $approverId, 'decided_at' => $this->clock->now(), ...$decision]);
@@ -213,7 +239,7 @@ final readonly class AccessRequests
     }
 
     /** @param  array<string, string|null>  $details */
-    private function changed(string $change, AccessRequest $request, string $actorId, array $details = []): void
+    private function changed(string $change, AccessRequest $request, ?string $actorId, array $details = []): void
     {
         $this->events->dispatch(new AccessChanged($change, $request->user_id, $actorId, ['request_id' => $request->id, 'client_id' => $request->client_id, ...$details]));
     }

@@ -33,12 +33,18 @@ final readonly class AdminConsole
         'Console' => [
             ['Overview', 'admin.home', Ability::ReadConsole],
         ],
+        'Directory' => [
+            ['People', 'admin.people', Ability::ReadConsole],
+            ['Groups', 'admin.groups', Ability::ReadConsole],
+        ],
         'Apps' => [
             ['Apps', 'admin.apps', Ability::ReadConsole],
             ['Agents', 'admin.agents', Ability::ReadConsole],
         ],
         'Access' => [
             ['Requests', 'admin.requests', Ability::ReadConsole],
+            ['Minimum levels', 'admin.minimums', Ability::ReadConsole],
+            ['Lockouts', 'admin.lockouts', Ability::ReadConsole],
         ],
         'Activity' => [
             ['Activity', 'admin.activity', Ability::ReadConsole],

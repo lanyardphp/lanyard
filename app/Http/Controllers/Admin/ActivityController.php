@@ -21,6 +21,7 @@ use Lanyard\Audit\AuditLog;
 use Lanyard\Audit\ExportFormat;
 use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Events\AdminRoleChanged;
+use Lanyard\Events\PersonChanged;
 use Lanyard\Events\ProviderChanged;
 use Lanyard\Lanyard;
 use Lanyard\Models\Client;
@@ -58,9 +59,10 @@ final class ActivityController extends Controller
         AccessChanged::REQUESTED, AccessChanged::REQUEST_APPROVED, AccessChanged::REQUEST_DENIED,
         AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET,
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
+        PersonChanged::INVITED, PersonChanged::UNLOCKED, PersonChanged::OFFBOARDED, PersonChanged::ENABLED,
     ];
 
-    private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED];
+    private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED, PersonChanged::SESSIONS_ENDED];
 
     private const array SIGNALS = [
         RecordInAuditLog::SIGNAL_RECEIVED, ProviderChanged::STREAM_SET, ProviderChanged::STREAM_REMOVED,
@@ -78,7 +80,7 @@ final class ActivityController extends Controller
     ];
 
     /** What a row's details add to its line, by key. */
-    private const array SHOWN = ['acr', 'min_acr', 'access', 'requestable', 'role', 'event_type', 'issuer', 'format'];
+    private const array SHOWN = ['acr', 'min_acr', 'access', 'requestable', 'role', 'event_type', 'issuer', 'format', 'sessions', 'factors'];
 
     /** The rows that end well: the only green line. */
     private const array WENT_WELL = [
@@ -172,6 +174,7 @@ final class ActivityController extends Controller
                 $details[] = match (true) {
                     is_array($value) => implode(' ', $value),
                     $key === 'event_type' => Str::afterLast((string) $value, '/'),
+                    $key === 'sessions' => $value === 'all' ? 'everywhere' : 'one browser',
                     default => (string) ($value ?? 'none'),
                 };
             }
