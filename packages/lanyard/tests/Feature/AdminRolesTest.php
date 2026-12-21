@@ -13,7 +13,9 @@ use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
+use Lanyard\Clients\Clients;
 use Lanyard\Contracts\SignInGate;
+use Lanyard\Models\Client;
 use Lanyard\Subjects\Subjects;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
@@ -368,6 +370,25 @@ final class AdminRolesTest extends TestCase
         $this->assertSame([
             [$this->owner, 'admin_role_revoked', $this->ada, null, $this->engineering, ['role' => 'access-admin'], null],
             [$this->owner, 'admin_role_revoked', $this->grace, null, $this->engineering, ['role' => 'access-admin'], null],
+        ], array_values(array_filter($this->rows(), fn (array $row) => $row[1] === 'admin_role_revoked')));
+    }
+
+    public function test_retiring_an_app_revokes_every_role_over_it_with_a_row_each(): void
+    {
+        $this->roles->grant($this->ada, Role::AppAdmin, RoleScope::client($this->payroll), $this->owner);
+        $this->roles->activate($this->ada, Role::AppAdmin, RoleScope::client($this->payroll), 60, self::REASON);
+        $this->roles->grant($this->grace, Role::AppAdmin, RoleScope::client($this->payroll), $this->owner);
+        $this->roles->grant($this->grace, Role::AppAdmin, RoleScope::client($this->wiki), $this->owner);
+        DB::table(self::TABLE)->delete();
+
+        app(Clients::class)->retire(Client::query()->findOrFail($this->payroll), $this->owner);
+
+        $this->assertSame([], $this->roles->of($this->ada));
+        $this->assertFalse($this->roles->allows($this->ada, Ability::ReadConsole));
+        $this->assertSame([$this->wiki], array_map(fn (AdminRole $role) => $role->scope->clientId(), $this->roles->of($this->grace)));
+        $this->assertSame([
+            [$this->owner, 'admin_role_revoked', $this->ada, $this->payroll, null, ['role' => 'app-admin', 'active_until' => '2026-11-27T11:00:00Z'], null],
+            [$this->owner, 'admin_role_revoked', $this->grace, $this->payroll, null, ['role' => 'app-admin'], null],
         ], array_values(array_filter($this->rows(), fn (array $row) => $row[1] === 'admin_role_revoked')));
     }
 
