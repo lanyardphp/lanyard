@@ -535,9 +535,10 @@ class Clients
     public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
         return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
-            $locked = Client::query()->lockedForUpdate($client->id)->first();
+            $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
+            $client->setRawAttributes($locked->getAttributes(), true);
 
-            if ($locked?->revoked) {
+            if ($locked->revoked) {
                 throw ValidationException::withMessages(['client' => "\"{$locked->name}\" is retired: its settings and who may use it never change again (client)."]);
             }
 
