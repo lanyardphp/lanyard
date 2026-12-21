@@ -62,7 +62,7 @@ export default function SignedIn({
                 {elsewhere && (
                     <Button
                         variant="outline"
-                        size="sm"
+                        size="lg"
                         className="shrink-0 self-start"
                         disabled={signingOut}
                         onClick={() => void signOutEverywhereElse()}

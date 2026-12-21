@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
     createUser,
+    expectSignInParts,
     signInWithPassword,
     signInWithTwoFactors,
 } from './helpers';
@@ -22,6 +23,31 @@ test('only the sign-in page stands on the ridge field', async ({ page }) => {
         page.getByRole('heading', { name: 'Forgot password' }),
     ).toBeVisible();
     await expect(ridgeField(page)).toHaveCount(0);
+});
+
+test('the other sign-in pages are made of the sign-in page’s parts', async ({
+    page,
+}) => {
+    await page.goto('/login');
+    await page.getByLabel('Work email').fill('someone@keyring.test');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expectSignInParts(page);
+
+    await page.goto('/register');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+    await page.goto('/forgot-password');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'sign in' })).toBeVisible();
+
+    await page.goto('/reset-password/token?email=someone%40keyring.test');
+    await expectSignInParts(page);
+    await expect(page.getByLabel('Work email')).toHaveValue(
+        'someone@keyring.test',
+    );
 });
 
 test('the person header says which page is open', async ({ page }) => {
@@ -111,6 +137,42 @@ test('on a phone the person header keeps every link in reach without scrolling s
     await expect(
         page.getByRole('menuitem', { name: 'Settings' }),
     ).toBeVisible();
+});
+
+test('the launcher says when and how this session signed in, and its level in a neutral tag', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+
+    const session = page.getByRole('region', { name: 'Your session' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(session.getByRole('heading', { level: 1 })).toHaveText(
+        /^Good (morning|afternoon|evening), E2E$/,
+    );
+    await expect(session.getByRole('img', { name: 'Signed in' })).toBeVisible();
+    await expect(session).toContainText(
+        /Signed in at \d\d:\d\d with your password and authenticator app/,
+    );
+
+    // Two factors is an "on" tag: link-blue words on the wash, no border.
+    const tag = session.getByText('Two factors (AAL2)', { exact: true });
+    await expect(tag).toHaveCSS('color', 'rgb(30, 102, 216)');
+    await expect(tag).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('the security page’s fields and buttons are 44 px targets', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+
+    await page.goto('/settings/security');
+    await expectSignInParts(page);
+
+    await page.getByRole('button', { name: 'Change' }).click();
+    await expect(page.getByLabel('Current password')).toBeVisible();
+    await expectSignInParts(page);
 });
 
 test('in dark mode the code boxes on the two-factor challenge keep their outline', async ({

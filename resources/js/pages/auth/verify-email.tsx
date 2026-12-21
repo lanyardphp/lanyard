@@ -27,6 +27,7 @@ export default function VerifyEmail({ status }: { status?: string | null }) {
                         <Button
                             disabled={processing}
                             variant="outline"
+                            size="lg"
                             className="w-full"
                         >
                             {processing && <Spinner />}
@@ -35,9 +36,9 @@ export default function VerifyEmail({ status }: { status?: string | null }) {
 
                         <TextLink
                             href={logout()}
-                            className="mx-auto block text-sm"
+                            className="mx-auto flex min-h-11 items-center text-sm"
                         >
-                            Log out
+                            Sign out
                         </TextLink>
                     </>
                 )}

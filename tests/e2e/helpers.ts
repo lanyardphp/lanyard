@@ -34,6 +34,16 @@ function php(code: string): string {
     });
 }
 
+/** A link that lets this address alone make an account, as `php artisan invite` prints it. */
+export function invitationLink(email: string): string {
+    const printed = execFileSync('php', ['artisan', 'invite', email], {
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+    });
+
+    return printed.match(/^http\S+/m)?.[0] ?? '';
+}
+
 /**
  * A new user in the test database, so tests don't share codes or lockouts.
  * They're made by the factory, so their address is verified: an account
@@ -277,9 +287,10 @@ export async function signInWithPassword(
     password: string,
 ): Promise<void> {
     await page.goto('/login');
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 /**
@@ -306,6 +317,83 @@ export async function expectAskedForSecondFactor(page: Page): Promise<void> {
     await expect(
         page.getByText('Add a second factor to carry on'),
     ).toBeVisible();
+}
+
+/**
+ * The sign-in card's parts, as the sign-in page has them: one heading, and
+ * every field and button in the card at least 44 px each way, a target a
+ * thumb can hit. A person's own pages (their apps, security and agents)
+ * are held to the same.
+ */
+export async function expectSignInParts(page: Page): Promise<void> {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+    const targets = page.locator(
+        'main input:visible:not([type=checkbox]), main button:visible:not([role=checkbox])',
+    );
+    await expect(targets.first()).toBeVisible();
+    for (const target of await targets.all()) {
+        const box = await target.boundingBox();
+        const which = await target.evaluate((element) => element.outerHTML);
+        expect(box?.height, which).toBeGreaterThanOrEqual(44);
+        expect(box?.width, which).toBeGreaterThanOrEqual(44);
+    }
+}
+
+/**
+ * One of the starter's copies of Lanyard's pages (consent, no access, sign
+ * out, error) in both themes, reloaded for each: the system's theme unless
+ * the appearance cookie says otherwise, with no script; app.css's ground and
+ * ink; the webfonts loaded from this origin, which the page's own policy
+ * allows (nothing refused); and the sign-in card's parts.
+ */
+export async function expectBothThemes(page: Page): Promise<void> {
+    const refused: string[] = [];
+    page.on('console', (message) => {
+        if (message.text().includes('Content Security Policy')) {
+            refused.push(message.text());
+        }
+    });
+    const url = new URL(page.url()).origin;
+    const light = { ground: 'rgb(245, 246, 248)', ink: 'rgb(17, 19, 24)' };
+    const dark = { ground: 'rgb(13, 15, 20)', ink: 'rgb(232, 234, 238)' };
+
+    for (const [system, cookie, theme] of [
+        ['light', null, light],
+        ['dark', null, dark],
+        ['light', 'dark', dark],
+        ['dark', 'light', light],
+    ] as const) {
+        const which = `${system} system, appearance cookie ${cookie}`;
+        await page.context().clearCookies({ name: 'appearance' });
+        if (cookie) {
+            await page
+                .context()
+                .addCookies([{ name: 'appearance', value: cookie, url }]);
+        }
+        await page.emulateMedia({ colorScheme: system });
+        await page.reload();
+
+        await expect(page.locator('body'), which).toHaveCSS(
+            'background-color',
+            theme.ground,
+        );
+        await expect(page.getByRole('heading', { level: 1 }), which).toHaveCSS(
+            'color',
+            theme.ink,
+        );
+        await expectSignInParts(page);
+        const loaded = await page.evaluate(async () => {
+            await document.fonts.ready;
+            return [...document.fonts]
+                .filter((font) => font.status === 'loaded')
+                .map((font) => font.family.replaceAll('"', ''));
+        });
+        expect(loaded, which).toEqual(
+            expect.arrayContaining(['Geist', 'Funnel Display']),
+        );
+    }
+    expect(refused).toEqual([]);
 }
 
 /** Forget the session, as if the browser was closed. Keeps the authenticator. */

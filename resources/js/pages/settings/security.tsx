@@ -12,6 +12,11 @@ import SignedIn from '@/components/keyring/signed-in';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
+import {
+    type Assurance,
+    assuranceLabels,
+    assuranceTags,
+} from '@/keyring/format';
 
 type Props = {
     authenticators: AuthenticatorRow[];
@@ -19,30 +24,11 @@ type Props = {
     devices: DeviceRow[];
     sessions: Session[];
     activity: ActivityRow[];
-    assurance: 'None' | 'AAL1' | 'AAL2' | 'AAL3';
+    assurance: Assurance;
     /** A passkey, security key or authenticator app. Emailed codes aren't one. */
     hasSecondFactor: boolean;
     /** Held by Keyring::requirePasswordChange() until the password changes. */
     mustChangePassword: boolean;
-};
-
-// What the session has proved, as Keyring counts it. A password and an
-// emailed code is still one factor, and AAL3 takes a security key whose
-// maker vouched for it when it was added (SECURITY_KEY_ATTESTATION).
-const assuranceLabels: Record<Props['assurance'], string> = {
-    None: 'Nothing proved lately',
-    AAL1: 'One factor (AAL1)',
-    AAL2: 'Two factors (AAL2)',
-    AAL3: 'Attested security key (AAL3)',
-};
-
-// Two factors or more is where this app wants everyone, so those get an
-// "on" tag; less is a plain tag. The words say which, never a colour.
-const assuranceTags: Record<Props['assurance'], 'default' | 'outline'> = {
-    None: 'outline',
-    AAL1: 'outline',
-    AAL2: 'default',
-    AAL3: 'default',
 };
 
 // Shown in the notices below instead of as a toast.

@@ -43,6 +43,7 @@ export default function DeviceReport({
                         <Button
                             type="submit"
                             variant="outline"
+                            size="lg"
                             disabled={processing}
                             className="w-full"
                         >

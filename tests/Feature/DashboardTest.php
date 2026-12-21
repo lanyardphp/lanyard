@@ -12,6 +12,7 @@ use Lanyard\Access\ClientAccess;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
+use Lanyard\Subjects\Subjects;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -87,6 +88,43 @@ class DashboardTest extends TestCase
 
         $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('yourApps.requestable', [['clientId' => $payroll->id, 'name' => 'Payroll', 'requestState' => 'pending']]));
+    }
+
+    /**
+     * The launcher's session panel says when this session signed in, with
+     * which factors and at what level, as Keyring counts them.
+     */
+    public function test_the_session_panel_says_when_and_how_this_session_signed_in()
+    {
+        $this->freezeSecond();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])
+            ->assertRedirect(route('dashboard', absolute: false));
+
+        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('session', [
+                'signedInAt' => now()->toIso8601String(),
+                'factors' => ['password', 'totp'],
+                'assurance' => 'AAL2',
+            ]));
+    }
+
+    /**
+     * Each app's letter shows when its person last signed in there, from
+     * the grant, so the apps they signed in to carry the app's ID.
+     */
+    public function test_connected_apps_carry_their_client_id_for_the_letters()
+    {
+        $user = User::factory()->withSecondFactor()->create();
+        $wiki = $this->registerApp('Wiki', ClientAccess::Everyone, initiateLoginUri: 'https://wiki.test/auth/initiate-login');
+        app(Subjects::class)->grant($wiki, $user);
+
+        $this->actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('connectedApps.0.clientId', $wiki->id)
+            ->where('connectedApps.0.name', 'Wiki'));
     }
 
     public function test_your_apps_is_empty_without_apps_to_open_or_ask_for()

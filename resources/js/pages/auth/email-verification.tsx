@@ -52,6 +52,7 @@ export default function EmailVerification({
 
                         <Button
                             type="submit"
+                            size="lg"
                             disabled={processing}
                             className="w-full"
                         >
@@ -61,9 +62,9 @@ export default function EmailVerification({
 
                         <TextLink
                             href={logout()}
-                            className="mx-auto block text-sm"
+                            className="mx-auto flex min-h-11 items-center text-sm"
                         >
-                            Not you? Log out
+                            Not you? Sign out
                         </TextLink>
                     </>
                 )}

@@ -59,7 +59,7 @@ test('the README’s first run, in the browser: the invitation, registering, the
     await page.goto(invitation);
     await expect(page).toHaveURL(`${KIT}/register`);
     await page.getByLabel('Name').fill('You');
-    await page.getByLabel('Email address').fill(YOU.email);
+    await page.getByLabel('Work email').fill(YOU.email);
     await page.getByLabel('Password', { exact: true }).fill(YOU.password);
     await page.getByLabel('Confirm password').fill(YOU.password);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -68,9 +68,10 @@ test('the README’s first run, in the browser: the invitation, registering, the
     // The link lets this browser sign in, and signing in verifies the address.
     await page.goto(await verificationLink());
     await expect(page).toHaveURL(`${KIT}/login`);
-    await page.getByLabel('Email address').fill(YOU.email);
+    await page.getByLabel('Work email').fill(YOU.email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(YOU.password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Everyone at the kit needs a second factor, so it asks for one first.
     await expect(page).toHaveURL(`${KIT}/settings/security`);

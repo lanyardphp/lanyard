@@ -3,7 +3,7 @@ import { Bot } from 'lucide-react';
 import InputError from '@/components/input-error';
 import { ago } from '@/components/keyring/sign-in-methods';
 import { Button } from '@/components/ui/button';
-import { InsetCard } from '@/components/ui/inset-card';
+import { InsetCard, InsetCardList } from '@/components/ui/inset-card';
 import { revoke } from '@/routes/lanyard/agents';
 
 /**
@@ -41,12 +41,12 @@ export default function Agents() {
     return (
         <>
             <Head title="Your agents" />
-            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-7 px-4 pt-8 pb-14 sm:px-6">
                 <div className="space-y-1">
-                    <h1 className="text-xl font-medium tracking-tight">
+                    <h1 className="text-[30px] leading-[1.1] font-medium">
                         Your agents
                     </h1>
-                    <p className="max-w-prose text-sm text-muted-foreground">
+                    <p className="max-w-prose text-[15px] text-muted-foreground">
                         Apps and AI agents you allowed to act for you, or that
                         can still use one of your apps. Revoke one to take back
                         what you allowed it.
@@ -68,17 +68,17 @@ export default function Agents() {
                 ) : (
                     <div className="space-y-2">
                         <InsetCard>
-                            <ul className="divide-y">
+                            <InsetCardList>
                                 {agents.map((agent) => (
                                     <li
                                         key={agent.clientId}
-                                        className="flex items-start justify-between gap-4 px-4 py-3 text-sm"
+                                        className="flex items-start justify-between gap-4 px-3.5 py-3 text-[13.5px] text-soft"
                                     >
                                         <div className="min-w-0 space-y-1">
-                                            <p className="font-medium">
+                                            <p className="font-semibold text-ink">
                                                 {agent.name}
                                                 {agent.host && (
-                                                    <span className="ml-2 font-normal text-muted-foreground">
+                                                    <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
                                                         {agent.host}
                                                     </span>
                                                 )}
@@ -99,7 +99,7 @@ export default function Agents() {
                                                     )}
                                                 </ul>
                                             )}
-                                            <p className="text-xs text-muted-foreground">
+                                            <p className="text-[12.5px] text-muted-foreground">
                                                 {when(agent)}
                                             </p>
                                         </div>
@@ -115,7 +115,7 @@ export default function Agents() {
                                                         value={agent.clientId}
                                                     />
                                                     <Button
-                                                        size="sm"
+                                                        size="lg"
                                                         variant="outline"
                                                         disabled={processing}
                                                         aria-label={`Revoke ${agent.name}`}
@@ -127,7 +127,7 @@ export default function Agents() {
                                         </Form>
                                     </li>
                                 ))}
-                            </ul>
+                            </InsetCardList>
                         </InsetCard>
                         {/* The refusal is the API’s, worded for operators; the list already shows what acts for you now. */}
                         <InputError

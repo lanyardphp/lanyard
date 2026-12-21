@@ -43,6 +43,7 @@ export default function EmailChange({ action, url, token }: Props) {
                         <Button
                             type="submit"
                             variant={confirming ? 'default' : 'outline'}
+                            size="lg"
                             disabled={processing}
                             className="w-full"
                         >

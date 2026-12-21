@@ -6,6 +6,7 @@ import {
     type APIResponse,
     type Page,
 } from '@playwright/test';
+import { expectBothThemes, expectSignInParts } from './helpers';
 import { APP_A, IDP, SECOND, artisan, signInOnIdp, travel } from './sso';
 
 /**
@@ -131,6 +132,7 @@ test('an agent with the demo metadata document gets the consent page and calls a
 
     await page.goto(`${IDP}/agents`);
     await expect(page.getByText(AGENT_NAME)).toBeVisible();
+    await expectSignInParts(page);
     await page.getByRole('button', { name: `Revoke ${AGENT_NAME}` }).click();
     await expect(page.getByText('Nothing acts for you yet')).toBeVisible();
     travel(31);
@@ -147,4 +149,37 @@ test('an agent with the demo metadata document gets the consent page and calls a
     } finally {
         artisan('idp', 'lanyard:member', 'add', 'staff', SECOND.email);
     }
+});
+
+/**
+ * The consent page in both themes (expectBothThemes), for the demo agent:
+ * third party and on this device, so always asked. Nothing is allowed.
+ */
+test('the consent page follows the system’s theme or the appearance cookie, without a script', async ({
+    page,
+    request,
+}) => {
+    const server = await (
+        await request.get(`${IDP}/.well-known/oauth-authorization-server`)
+    ).json();
+    await page.goto(
+        `${server.authorization_endpoint}?${new URLSearchParams({
+            response_type: 'code',
+            client_id: AGENT,
+            redirect_uri: `${CALLBACK}/callback`,
+            scope: 'mcp:use',
+            resource: MCP,
+            state: 'theme-state',
+            code_challenge: createHash('sha256')
+                .update(randomBytes(32).toString('base64url'))
+                .digest('base64url'),
+            code_challenge_method: 'S256',
+        })}`,
+    );
+    await signInOnIdp(page, SECOND);
+    await expect(
+        page.getByRole('heading', { name: `Allow ${AGENT_NAME}?` }),
+    ).toBeVisible();
+
+    await expectBothThemes(page);
 });

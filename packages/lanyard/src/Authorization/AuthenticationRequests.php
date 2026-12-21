@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Lanyard\Assurance\AcrLevels;
 use Lanyard\Claims\ClaimsRequest;
+use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
 use Lanyard\Signing\Tokens;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
@@ -22,7 +23,7 @@ final readonly class AuthenticationRequests
 {
     private const array UNSUPPORTED = ['request' => 'request_not_supported', 'request_uri' => 'request_uri_not_supported', 'registration' => 'registration_not_supported'];
 
-    public function __construct(private Tokens $tokens, private AuthorizationResponse $authorizationResponse, private UrlGenerator $urls) {}
+    public function __construct(private Tokens $tokens, private AuthorizationResponse $authorizationResponse, private UrlGenerator $urls, private Clients $clients) {}
 
     /** @param  bool  $forResource  whether it asks for a token bound to a resource, which needn't be OpenID Connect (AuthorizeController::resource()) */
     public function read(Request $request, AuthorizationRequestInterface $authRequest, Client $client, AcrLevels $levels, bool $forResource = false): AuthenticationRequest
@@ -111,16 +112,40 @@ final readonly class AuthenticationRequests
      */
     public function loginHintFor(Request $request): string
     {
+        $hint = $this->intendedQuery($request)['login_hint'] ?? '';
+
+        return is_string($hint) && mb_strlen($hint) <= 255 ? $hint : '';
+    }
+
+    /**
+     * The client of the authorize request a person was sent away from to
+     * sign in or to confirm it's them, as stored (never fetched), to name it
+     * on those pages. Null when they came from anywhere else.
+     */
+    public function clientFor(Request $request): ?Client
+    {
+        $id = $this->intendedQuery($request)['client_id'] ?? null;
+
+        return is_string($id) ? $this->clients->stored($id) : null;
+    }
+
+    /**
+     * The query of the authorize request in url.intended, where the host's
+     * guest redirect and Keyring's confirm page keep it, or none.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function intendedQuery(Request $request): array
+    {
         $intended = $request->session()->get('url.intended');
 
         if (! is_string($intended) || ! str_starts_with($intended, $this->urls->route('lanyard.authorize').'?')) {
-            return '';
+            return [];
         }
 
         parse_str((string) parse_url($intended, PHP_URL_QUERY), $query);
-        $hint = $query['login_hint'] ?? '';
 
-        return is_string($hint) && mb_strlen($hint) <= 255 ? $hint : '';
+        return $query;
     }
 
     /** A parameter given at most once, as text, or '' without it: prompt[]=none is malformed, not a guess. */

@@ -113,7 +113,7 @@ class BrowserHeadersTest extends OidcTestCase
         $this->assertArrayHasKey(1, $style, 'The page has its stylesheet.');
 
         $hash = base64_encode(hash('sha256', $style[1] ?? '', true));
-        $this->assertSame("default-src 'none'; img-src 'self'; style-src 'sha256-{$hash}'; base-uri 'none'", $policy[1] ?? null, 'The policy names the stylesheet the page serves, by its hash.');
+        $this->assertSame("default-src 'none'; img-src 'self'; style-src 'sha256-{$hash}'; font-src 'self'; base-uri 'none'", $policy[1] ?? null, 'The policy names the stylesheet the page serves, by its hash.');
         $this->assertLessThan(strpos($page, '<style>'), strpos($page, 'Content-Security-Policy'), 'The policy comes before what it covers.');
     }
 

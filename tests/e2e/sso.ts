@@ -119,9 +119,14 @@ export async function signInOnIdp(
     user: { email: string; password: string; totpSecret: string },
 ): Promise<void> {
     await expect(page).toHaveURL(new RegExp(`^${IDP}/login`));
-    await page.getByLabel('Email address').fill(user.email);
-    await page.getByLabel('Password', { exact: true }).fill(user.password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    const password = page.getByLabel('Password', { exact: true });
+    await page.getByLabel('Work email').fill(user.email);
+    // The email comes first, unless a login_hint filled it in already.
+    if (!(await password.isVisible())) {
+        await page.getByRole('button', { name: 'Continue' }).click();
+    }
+    await password.fill(user.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await answerTotp(page, user.totpSecret);
 }
 
@@ -167,7 +172,8 @@ export function artisan(where: 'idp' | 'a' | 'b', ...args: string[]): string {
 }
 
 /**
- * Answer the IdP's step-up (Keyring's "Confirm it's you" page): a fresh
+ * Answer the IdP's step-up (Keyring's confirm page: "Confirm it's you", or
+ * "<app> needs a recent check" for an app's authorize request): a fresh
  * verification meets the sign-in policy, so the authenticator app and the
  * password, in whichever order it asks.
  */
@@ -176,7 +182,9 @@ export async function answerChallenge(
     user: { password: string; totpSecret: string },
 ): Promise<void> {
     await expect(
-        page.getByRole('heading', { name: 'Confirm it’s you' }),
+        page.getByRole('heading', {
+            name: /^Confirm it’s you$|needs a recent check$/,
+        }),
     ).toBeVisible();
 
     const code = page.getByLabel('Code from your authenticator app');

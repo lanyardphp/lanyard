@@ -6,7 +6,9 @@ import {
     emailedLink,
     expectAskedForSecondFactor,
     expectEmailed,
+    expectSignInParts,
     forgetRateLimits,
+    invitationLink,
     mailSentSoFar,
     signInWithPassword,
 } from './helpers';
@@ -21,7 +23,7 @@ const verificationLink =
 async function register(page: Page, email: string): Promise<void> {
     await page.goto('/register');
     await page.getByLabel('Name').fill('New Person');
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -57,9 +59,10 @@ test('registering signs nobody in, and the emailed link and the password verify 
         page.getByText('Sign in to finish verifying your email address.'),
     ).toBeVisible();
 
-    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Work email').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // In, and like everyone else sent to add a second factor first.
     await expectAskedForSecondFactor(page);
@@ -124,6 +127,7 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByRole('button', { name: 'Resend verification email' }),
         ).toBeVisible();
+        await expectSignInParts(page);
 
         const link = await emailedLink(verificationLink, mail);
         await page.goto(link);
@@ -132,6 +136,7 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByText(`Press the button to confirm that ${email}`),
         ).toBeVisible();
+        await expectSignInParts(page);
         await page.goto('/dashboard');
         await expect(page).toHaveURL(/\/email\/verify$/);
 
@@ -165,5 +170,36 @@ test.describe('with registration that says when an address is taken', () => {
         await expect(
             page.getByText('The email has already been taken.'),
         ).toBeVisible();
+    });
+});
+
+/**
+ * The IdP's default: registering takes an invitation. The login page says
+ * to ask for one, unless this browser already holds one.
+ */
+test.describe('with registration by invitation', () => {
+    test.beforeAll(async () => {
+        await configureApp({ OIDC_REGISTRATION: 'invite' });
+    });
+
+    test.afterAll(async () => {
+        await configureApp();
+    });
+
+    test('the login page offers to sign up only to someone holding an invitation', async ({
+        page,
+    }) => {
+        await page.goto('/login');
+        await expect(
+            page.getByText('Ask your admin for an invite.'),
+        ).toBeVisible();
+
+        await page.goto(invitationLink(newAddress()));
+        await page.goto('/login');
+
+        await expect(page.getByRole('link', { name: 'Sign up' })).toBeVisible();
+        await expect(
+            page.getByText('Ask your admin for an invite.'),
+        ).toHaveCount(0);
     });
 });

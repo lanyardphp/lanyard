@@ -48,9 +48,10 @@ test('signing in from app A without a second factor carries on to app A once one
     await page.getByRole('link', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL(new RegExp(`^${IDP}/login`));
-    await page.getByLabel('Email address').fill(DEMO.email);
+    await page.getByLabel('Work email').fill(DEMO.email);
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(DEMO.password);
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Everyone here needs a second factor, so the IdP asks for one first.
     await expect(page).toHaveURL(`${IDP}/settings/security`);
