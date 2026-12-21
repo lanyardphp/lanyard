@@ -15,7 +15,7 @@ composer require lanyard/lanyard lanyard/keyring
 php artisan migrate
 ```
 
-Nothing else to wire: the service provider binds `HostSessions`, `Assurance` and `People` (unless `config/lanyard.php` names classes of your own) and does everything [WHAT-KEYRING-ADDS.md](WHAT-KEYRING-ADDS.md) describes. Keyring's guard (`keyring.guard`), its password broker (`keyring.passwords.broker`) and `lanyard.guard` must use one user provider, since Keyring's events name people by ID: otherwise every request and command fails at boot with a `LogicException` naming the mismatch.
+Nothing else to wire: the service provider binds `HostSessions`, `Assurance` and `People` (unless `config/lanyard.php` names classes of your own), and `SignInGate`, which answers who may hold an admin role as `Keyring::allowSignInWhen()` answers who may sign in, and does everything [WHAT-KEYRING-ADDS.md](WHAT-KEYRING-ADDS.md) describes. Keyring's guard (`keyring.guard`), its password broker (`keyring.passwords.broker`) and `lanyard.guard` must use one user provider, since Keyring's events name people by ID: otherwise every request and command fails at boot with a `LogicException` naming the mismatch.
 
 ## What Keyring adds
 

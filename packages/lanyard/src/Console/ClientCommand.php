@@ -10,8 +10,6 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Lanyard\Access\Access;
-use Lanyard\Access\AccessRequests;
-use Lanyard\Access\Assignments;
 use Lanyard\Access\ClaimGroups;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
@@ -52,7 +50,7 @@ final class ClientCommand extends Command
     /** The registration's options, by the API's word for each, for ReportsRefusals. */
     private const array REGISTRATION_OPTIONS = ['public' => '--public', 'secret' => '--secret', 'backchannel_logout_uri' => '--backchannel-logout-uri', 'client_credentials' => '--client-credentials', 'pkce_optional' => '--pkce-optional', 'keep_previous_secret_for' => '--keep-previous-secret-for'];
 
-    public function handle(Clients $clients, ClientRegistrations $registrations, Assignments $assignments, AccessRequests $requests, Access $access, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db): int
+    public function handle(Clients $clients, ClientRegistrations $registrations, Access $access, ClaimGroups $claimGroups, Resources $resources, DatabaseManager $db): int
     {
         try {
             $registration = $registrations->make(
@@ -71,20 +69,14 @@ final class ClientCommand extends Command
                 resources: $this->givenResources(),
             );
 
+            $settings = $this->givenSettings();
+
             // One transaction, so a refused setting leaves no client behind.
-            [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $assignments, $requests, $claimGroups) {
+            [$client, $losing, $streamGone] = $db->transaction(function () use ($clients, $registration, $settings) {
                 // First, so register() locks the client before anything is read.
                 $registered = $clients->registerWithOutcome($registration);
-                $client = $registered->client;
-                $this->applyRequestable($requests, $client);
-                $this->applyMinimumAcr($clients, $client);
-                $this->applyClaims($clients, $client);
-                $this->applyClaimGroups($claimGroups, $client);
-                $this->applyInitiateLoginUri($clients, $client);
-                $this->applyRefreshTokens($clients, $client);
-                $this->applyFirstParty($clients, $client);
 
-                return [$client, $this->applyAccess($assignments, $client), $registered->streamRemoved];
+                return [$registered->client, $clients->applySettings($registered->client, $settings)['losing'], $registered->streamRemoved];
             });
         } catch (ValidationException $refusal) {
             return $this->refused($refusal, [...self::SETTING_OPTIONS, ...self::REGISTRATION_OPTIONS]);

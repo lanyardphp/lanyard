@@ -8,13 +8,16 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\Config\Repository;
 use Lanyard\Contracts\People;
+use Lanyard\Contracts\SignInGate;
 use LogicException;
 
 /**
  * The host's people through its guard's user provider (lanyard.guard): no
- * user model or users table assumed. A login is the email address.
+ * user model or users table assumed. A login is the email address. Nothing
+ * here says who may not sign in, so everyone may (SignInGate): an adapter
+ * that knows says otherwise.
  */
-class UserProviderPeople implements People
+class UserProviderPeople implements People, SignInGate
 {
     public function __construct(private readonly AuthManager $auth, private readonly Repository $config) {}
 
@@ -37,6 +40,11 @@ class UserProviderPeople implements People
     public function findByLogin(string $login): ?Authenticatable
     {
         return $this->provider()->retrieveByCredentials(['email' => trim($login)]);
+    }
+
+    public function allowsSignIn(Authenticatable $person): bool
+    {
+        return true;
     }
 
     /**

@@ -1,0 +1,13 @@
+<?php
+
+namespace Lanyard\Http\Controllers;
+
+function named(object $db, object $tables, string $prefix): void
+{
+    $db->table($tables->name('audit_events'))->insert([]);
+    \Lanyard\Lanyard::table("audit_events");
+    $db->table("{$prefix}audit_events")->delete();
+    $db->table('lanyard_audit_events')->update([]);
+    $db->table($tables->name('security_events'));
+    $action = 'audit_exported';
+}

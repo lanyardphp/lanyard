@@ -2,8 +2,11 @@
 
 namespace Lanyard\Consent;
 
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
+use Lanyard\Events\ConsentGiven;
+use Lanyard\Events\ConsentWithdrawn;
 use Lanyard\Models\Client;
 use Lanyard\Tables;
 use Psr\Clock\ClockInterface;
@@ -20,7 +23,7 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class Consents
 {
-    public function __construct(private DatabaseManager $db, private Tables $tables, private ClockInterface $clock) {}
+    public function __construct(private DatabaseManager $db, private Tables $tables, private ClockInterface $clock, private Dispatcher $events) {}
 
     public static function isThirdParty(Client $client): bool
     {
@@ -57,8 +60,8 @@ final readonly class Consents
 
     /**
      * Remember that the person allowed these scopes, beside those allowed
-     * before. Two approvals at once both count: the second waits for the
-     * first under the row's lock.
+     * before, and say so (ConsentGiven). Two approvals at once both count:
+     * the second waits for the first under the row's lock.
      *
      * @param  list<string>  $scopes
      */
@@ -82,16 +85,21 @@ final readonly class Consents
                 'scopes' => json_encode(array_values(array_unique([...$allowed, ...$scopes]))),
                 'updated_at' => $now,
             ]);
+
+            $this->events->dispatch(new ConsentGiven($userId, $client->id, $resource, $scopes));
         });
     }
 
     /**
      * Forget everything the person allowed the client, for every resource
-     * (YourAgents::withdraw()).
+     * (YourAgents::withdraw()), and say so (ConsentWithdrawn).
+     *
+     * @param  string|null  $actorId  who withdrew it: the person, someone else's ID, or null for an operator or the host's code
      */
-    public function withdraw(string $userId, string $clientId): void
+    public function withdraw(string $userId, string $clientId, ?string $actorId = null): void
     {
         $this->table()->where(['user_id' => $userId, 'client_id' => $clientId])->delete();
+        $this->events->dispatch(new ConsentWithdrawn($userId, $clientId, $actorId));
     }
 
     /**

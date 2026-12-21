@@ -3,9 +3,11 @@
 namespace Lanyard\Signals;
 
 use Closure;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\Client;
 use Lanyard\Models\SignalSender;
 use Lanyard\Security\HttpsRequirement;
@@ -26,7 +28,7 @@ final readonly class Senders
     /** The settings a sender has, each one a save() may change. */
     public const array SETTINGS = ['jwks_uri', 'jwks', 'event_types', 'client_id', 'email_subjects'];
 
-    public function __construct(private Factory $validation, private HttpsRequirement $https) {}
+    public function __construct(private Factory $validation, private HttpsRequirement $https, private Dispatcher $events) {}
 
     /**
      * Register the sender with this issuer, or change the one registered,
@@ -36,10 +38,11 @@ final readonly class Senders
      * URI and an inline JWKS replace each other. The result is checked whole.
      *
      * @param  array{jwks_uri?: string|null, jwks?: string|null, event_types?: list<string>, client_id?: string|null, email_subjects?: bool}  $settings
+     * @param  string|null  $actorId  who saved it: a person's ID, or null for an operator or the host's code
      *
      * @throws ValidationException
      */
-    public function save(string $issuer, array $settings): SignalSender
+    public function save(string $issuer, array $settings, ?string $actorId = null): SignalSender
     {
         $this->checkGiven($issuer, $settings);
 
@@ -57,6 +60,10 @@ final readonly class Senders
 
         $this->checkWhole($sender);
         $sender->save();
+        $this->events->dispatch(new ProviderChanged(ProviderChanged::SIGNAL_SENDER_SAVED, $sender->client_id, $actorId, [
+            'issuer' => $issuer,
+            'settings' => array_keys(array_intersect_key($settings, array_flip(self::SETTINGS))),
+        ]));
 
         return $sender;
     }
@@ -71,11 +78,15 @@ final readonly class Senders
     /**
      * Its SETs are refused from now on.
      *
+     * @param  string|null  $actorId  who removed it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException when no sender has the issuer
      */
-    public function remove(string $issuer): void
+    public function remove(string $issuer, ?string $actorId = null): void
     {
-        $this->named($issuer)->delete();
+        $sender = $this->named($issuer);
+        $sender->delete();
+        $this->events->dispatch(new ProviderChanged(ProviderChanged::SIGNAL_SENDER_REMOVED, $sender->client_id, $actorId, ['issuer' => $issuer]));
     }
 
     /** @return Collection<int, SignalSender> by issuer, each with its client */

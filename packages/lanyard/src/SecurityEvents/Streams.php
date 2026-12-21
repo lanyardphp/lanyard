@@ -2,6 +2,7 @@
 
 namespace Lanyard\SecurityEvents;
 
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -9,6 +10,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Clients\ClientRegistrations;
+use Lanyard\Events\ProviderChanged;
 use Lanyard\Exceptions\MayNoLongerManageStream;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
@@ -50,6 +52,7 @@ final readonly class Streams
         private DatabaseManager $db,
         private SsfDeliveries $deliveries,
         private ClockInterface $clock,
+        private Dispatcher $events,
     ) {}
 
     public function of(Client $client): ?Stream
@@ -98,22 +101,26 @@ final readonly class Streams
      * sends: made, or the client's stream replaced under its ID, keeping
      * its subject format and status.
      *
+     * @param  string|null  $actorId  who set it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException
      */
-    public function setByOperator(Client $client, string $deliveryMethod, ?string $endpointUrl): Stream
+    public function setByOperator(Client $client, string $deliveryMethod, ?string $endpointUrl, ?string $actorId = null): Stream
     {
         $this->check($client, $deliveryMethod, $endpointUrl);
 
-        return $this->save($this->of($client) ?? new Stream, $client, $deliveryMethod, $endpointUrl, null, self::EVENTS, Stream::OPERATOR);
+        return $this->save($this->of($client) ?? new Stream, $client, $deliveryMethod, $endpointUrl, null, self::EVENTS, Stream::OPERATOR, $actorId);
     }
 
     /**
      * How the client's stream names people in its SETs: complex (person and
      * session) or iss_sub (the person only).
      *
+     * @param  string|null  $actorId  who set it: a person's ID, or null for an operator or the host's code
+     *
      * @throws ValidationException
      */
-    public function setSubjectFormat(Client $client, string $subjectFormat): void
+    public function setSubjectFormat(Client $client, string $subjectFormat, ?string $actorId = null): void
     {
         $this->checkMayHaveOne($client);
         $this->validation->make(['subject_format' => $subjectFormat], ['subject_format' => [Rule::in([Stream::COMPLEX, Stream::ISS_SUB])]], [
@@ -121,14 +128,26 @@ final readonly class Streams
         ])->validate();
 
         $stream = $this->of($client) ?? throw ValidationException::withMessages(['subject_format' => 'There is no stream to set the subject format (subject_format) of.']);
-        $stream->forceFill(['subject_format' => $subjectFormat])->save();
+        $stream->forceFill(['subject_format' => $subjectFormat]);
+
+        if ($stream->isDirty()) {
+            $stream->save();
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::STREAM_SET, $client->id, $actorId, ['subject_format' => $subjectFormat]));
+        }
     }
 
-    /** The client's stream goes, and the SETs it was still owed are cancelled. */
-    public function remove(Client $client): void
+    /**
+     * The client's stream goes, and the SETs it was still owed are cancelled.
+     *
+     * @param  string|null  $actorId  who removed it: a person's ID, or null for an operator, the host's code or the client itself (the management API)
+     */
+    public function remove(Client $client, ?string $actorId = null): void
     {
-        $this->db->transaction(function () use ($client) {
-            Stream::query()->where('client_id', $client->id)->delete();
+        $this->db->transaction(function () use ($client, $actorId) {
+            if (Stream::query()->where('client_id', $client->id)->delete() > 0) {
+                $this->events->dispatch(new ProviderChanged(ProviderChanged::STREAM_REMOVED, $client->id, $actorId, []));
+            }
+
             $this->deliveries->cancelOwedTo($client->id);
         });
     }
@@ -176,8 +195,11 @@ final readonly class Streams
         }
     }
 
-    /** @param  list<string>  $events */
-    private function save(Stream $stream, Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $events, string $createdBy): Stream
+    /**
+     * @param  list<string>  $events
+     * @param  string|null  $actorId  who set it, in the audit log: never the client, whose own stream is nobody's
+     */
+    private function save(Stream $stream, Client $client, string $deliveryMethod, ?string $endpointUrl, #[SensitiveParameter] ?string $authorizationHeader, array $events, string $createdBy, ?string $actorId = null): Stream
     {
         $push = $deliveryMethod === Stream::PUSH;
 
@@ -191,6 +213,11 @@ final readonly class Streams
             'events_delivered' => array_values(array_intersect(self::EVENTS, $events)),
             'created_by' => $createdBy,
         ])->save();
+        $this->events->dispatch(new ProviderChanged(ProviderChanged::STREAM_SET, $client->id, $actorId, [
+            'delivery_method' => $deliveryMethod,
+            'endpoint_url' => $stream->endpoint_url,
+            'created_by' => $createdBy,
+        ]));
 
         return $stream;
     }

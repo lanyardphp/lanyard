@@ -14,11 +14,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
 use Illuminate\Routing\Router;
+use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Claims\AttributeClaims;
 use Lanyard\Clients\Resources;
 use Lanyard\Console\AccessRequestsCommand;
+use Lanyard\Console\AdminCommand;
 use Lanyard\Console\ApplyMinimumCommand;
 use Lanyard\Console\AssignCommand;
+use Lanyard\Console\BreakGlassCommand;
 use Lanyard\Console\ClientCommand;
 use Lanyard\Console\ClientSettingsCommand;
 use Lanyard\Console\DeliveriesCommand;
@@ -34,6 +37,7 @@ use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\ClaimsResolver;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
+use Lanyard\Contracts\SignInGate;
 use Lanyard\Exceptions\MissingAdapter;
 use Lanyard\Http\Controllers\AccessRequestController;
 use Lanyard\Http\Controllers\AgentRevocationController;
@@ -119,6 +123,8 @@ final class LanyardServiceProvider extends PackageServiceProvider
                 PurgeCommand::class,
                 DeliveriesCommand::class,
                 SignalSenderCommand::class,
+                AdminCommand::class,
+                BreakGlassCommand::class,
             ]);
     }
 
@@ -147,6 +153,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
         $this->migrations();
 
         $this->app->bindIf(People::class, UserProviderPeople::class);
+        $this->app->bindIf(SignInGate::class, UserProviderPeople::class);
         $this->app->bindIf(ClaimsResolver::class, AttributeClaims::class);
 
         $this->app->bindIf(HostSessions::class, fn () => throw MissingAdapter::for(HostSessions::class, 'adapter.sessions', 'session'));
@@ -154,6 +161,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
         $this->refuseCookielessCrossSiteRequests();
         $this->forgetDeletedUsers();
+        $this->app->make(Dispatcher::class)->subscribe(RecordInAuditLog::class);
         $this->callAfterResolving(Schedule::class, $this->schedule(...));
 
         // As loadRoutesFrom() does: a host's route:cache holds them already.

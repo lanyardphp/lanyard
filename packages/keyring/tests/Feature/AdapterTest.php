@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Keyring\Enums\Assurance as Level;
 use Keyring\Enums\Category;
 use Keyring\Events\EveryoneSignedOut;
+use Keyring\Facades\Keyring;
 use Keyring\Factors\Password;
 use Keyring\Factors\Totp;
 use Keyring\Login\Verification;
@@ -21,6 +22,7 @@ use Lanyard\Assurance\AssuranceRequirement;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
+use Lanyard\Contracts\SignInGate;
 use Lanyard\Keyring\KeyringAssurance;
 use Lanyard\Keyring\KeyringPeople;
 use Lanyard\Keyring\KeyringServiceProvider;
@@ -202,6 +204,17 @@ final class AdapterTest extends TestCase
         $this->assertSame($user->getKey(), app(People::class)->findByLogin("  {$user->email}  ")?->getAuthIdentifier());
         $this->assertSame($user->getKey(), app(People::class)->findByLogin(strtoupper($user->email))?->getAuthIdentifier());
         $this->assertNull(app(People::class)->findByLogin('nobody@example.test'));
+    }
+
+    public function test_who_may_sign_in_is_keyrings_answer(): void
+    {
+        $ada = User::fixture('Ada');
+        $grace = User::fixture('Grace');
+        Keyring::allowSignInWhen(fn (User $user) => $user->isNot($ada));
+
+        $this->assertInstanceOf(KeyringPeople::class, app(SignInGate::class));
+        $this->assertFalse(app(SignInGate::class)->allowsSignIn($ada));
+        $this->assertTrue(app(SignInGate::class)->allowsSignIn($grace));
     }
 
     public function test_the_apps_own_classes_in_config_win(): void

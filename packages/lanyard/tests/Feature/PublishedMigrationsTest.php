@@ -40,7 +40,7 @@ final class PublishedMigrationsTest extends TestCase
         $this->assertSame([], $this->lanyardTables(), 'Each copy drops its own table.');
         $this->assertSame(0, Artisan::call('migrate', ['--path' => self::MIGRATIONS, '--realpath' => true]), Artisan::output());
 
-        $this->assertCount(21, $fromCopies);
+        $this->assertCount(23, $fromCopies);
         $this->assertSame($this->schema(), $fromCopies, "The copies build the tables Lanyard's own migrations build.");
     }
 
@@ -50,7 +50,7 @@ final class PublishedMigrationsTest extends TestCase
         $this->assertSame(0, Artisan::call('migrate'), Artisan::output());
 
         $this->assertSame([], array_diff($this->migrationNames(self::MIGRATIONS), DB::table('migrations')->pluck('migration')->all()));
-        $this->assertCount(21, $this->lanyardTables());
+        $this->assertCount(23, $this->lanyardTables());
     }
 
     /** On boot: Testbench runs defineEnvironment(), which turns the switch off, after this. */

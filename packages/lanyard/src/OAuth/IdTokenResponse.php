@@ -50,7 +50,7 @@ final class IdTokenResponse extends BearerTokenResponse
             $extra = ['id_token' => $this->idTokens->refreshed($refreshing, $accessToken)];
         }
 
-        $this->events->dispatch(new TokenIssued($accessToken->getClient()->getIdentifier(), $accessToken->getUserIdentifier(), $grantType, $session));
+        $this->events->dispatch(new TokenIssued($accessToken->getClient()->getIdentifier(), $accessToken->getUserIdentifier(), $grantType, $session, $context['acr'] ?? null, $context['amr'] ?? []));
 
         return $extra;
     }

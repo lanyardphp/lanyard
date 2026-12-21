@@ -14,6 +14,8 @@ use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\ClientClaimGroup;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\RoleScope;
 use Lanyard\Assurance\DeclaredLevel;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Models\Client;
@@ -29,7 +31,7 @@ final readonly class Groups
 {
     private const int LOCKING_ATTEMPTS = 3;
 
-    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance) {}
+    public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance, private RaisedMinimums $minimums, private AdminRoles $adminRoles) {}
 
     /**
      * Make the group, or keep the one with the name, renamed when it's given
@@ -89,8 +91,44 @@ final readonly class Groups
     }
 
     /**
-     * The group goes, and its memberships, its assignments and its place in
-     * clients' groups claims with it: deleted here, not left to the foreign
+     * The group's display name (rename()) and minimum level
+     * (setMinimumAcr()), each one given replacing its own, in one
+     * transaction, so a refused level renames nothing; with $create the
+     * group is made first, or kept, as create() does, and a refused level
+     * makes nothing. With $applyNow its members are then signed out of
+     * every app they have signed in to (RaisedMinimums::applyToMembersOf()),
+     * once the new minimum has committed: RaisedMinimums locks each client
+     * in turn, and a code issued below the minimum meanwhile redeems nothing
+     * (Redemptions). Holding every client locked until the minimum commits
+     * would stop every sign in and refresh at once. A run stopped part way
+     * has set the minimum; applying it now again signs out the rest.
+     *
+     * @param  array{display_name?: string|null, min_acr?: string|null}  $settings  a display name null only with $create, for the name
+     * @param  string|null  $actorId  who changed it: a person's ID, or null for an operator or the host's code
+     * @return array{group: Group, signed_out: array<string, int>} the group, and with $applyNow how many were signed out of each client, by client ID
+     *
+     * @throws ValidationException
+     */
+    public function applySettings(string $name, array $settings, bool $applyNow = false, ?string $actorId = null, bool $create = false): array
+    {
+        $group = $this->db->transaction(function () use ($name, $settings, $actorId, $create) {
+            $displayName = $settings['display_name'] ?? null;
+            $group = $create ? $this->create($name, $displayName, $actorId) : $this->named($name, 'name');
+
+            if (! $create && $displayName !== null) {
+                $group = $this->rename($group->name, $displayName, $actorId);
+            }
+
+            return array_key_exists('min_acr', $settings) ? $this->setMinimumAcr($group->name, $settings['min_acr'], $actorId) : $group;
+        });
+
+        return ['group' => $group, 'signed_out' => $applyNow ? $this->minimums->applyToMembersOf($group) : []];
+    }
+
+    /**
+     * The group goes, and its memberships, its assignments, its place in
+     * clients' groups claims and the admin roles over it (each revoked with
+     * its row) with it: deleted here, not left to the foreign
      * keys' cascade, which SQLite skips with its foreign keys off and would
      * leave a membership and an assignment that still meet. Its assignments
      * go first, so its members who can't use a client it gave them another
@@ -111,6 +149,7 @@ final readonly class Groups
 
             GroupMember::query()->where('group_id', $group->id)->delete();
             ClientClaimGroup::query()->where('group_id', $group->id)->delete();
+            $this->adminRoles->revokeAllOver(RoleScope::group($group->id), $actorId);
             $group->delete();
             $this->changed(AccessChanged::GROUP_DELETED, $group, $actorId);
         });
