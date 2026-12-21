@@ -141,6 +141,29 @@ final class ProviderChangedTest extends TestCase
         $this->assertSame('high', $client->min_acr, 'A setting left out stays.');
     }
 
+    public function test_settings_applied_to_a_copy_loaded_before_another_change_keep_that_change(): void
+    {
+        $clients = app(Clients::class);
+        $loadedEarlier = Client::query()->findOrFail($this->client->id);
+        $clients->applySettings(Client::query()->findOrFail($this->client->id), ['claims' => ['work_email' => 'email']], actorId: self::OP);
+
+        $clients->applySettings($loadedEarlier, ['claims' => ['team' => 'name']], actorId: self::OP);
+
+        $this->assertSame(['team' => 'name', 'work_email' => 'email'], collect(Client::query()->findOrFail($this->client->id)->claim_map)->sortKeys()->all());
+    }
+
+    public function test_a_grant_taken_away_after_a_copy_was_loaded_stays_away_when_that_copy_turns_refresh_tokens_on(): void
+    {
+        $clients = app(Clients::class);
+        $vendor = $this->registerApp('vendor', clientCredentials: true);
+        $loadedEarlier = Client::query()->findOrFail($vendor->id);
+        $clients->register(app(ClientRegistrations::class)->make(name: 'vendor', redirectUris: ['https://vendor.example/callback'], id: $vendor->id, secret: $this->secretOf('vendor')), self::OP);
+
+        $clients->applySettings($loadedEarlier, ['refresh_tokens' => true], actorId: self::OP);
+
+        $this->assertSame(['authorization_code', 'refresh_token'], Client::query()->findOrFail($vendor->id)->grant_types);
+    }
+
     public function test_a_setting_refused_leaves_every_other_as_it_was_and_writes_nothing(): void
     {
         try {

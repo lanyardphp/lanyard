@@ -510,7 +510,8 @@ class Clients
     public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
         return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
-            Client::query()->lockedForUpdate($client->id)->get();
+            $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
+            $client->setRawAttributes($locked->getAttributes(), true);
 
             if (array_key_exists('requestable', $settings)) {
                 $this->accessRequests->setRequestable($client, $settings['requestable'], $actorId);
