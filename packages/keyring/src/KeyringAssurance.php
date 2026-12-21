@@ -40,43 +40,49 @@ final readonly class KeyringAssurance implements Assurance
 
     /**
      * The claims as Keyring's step-up docs say to read them ("Reading What
-     * Was Proved"): acr and amr from what was proved since the requirement's
-     * moment, so they describe the proof this authorization asked for, and
-     * auth_time the oldest of the verifications amr is built from, since the
-     * claims say every method in amr was proved at or after it. Proved by
-     * when the person proved each one rather than when Keyring checked it,
-     * as Keyring's freshness counts it (provedSince()), so auth_time is
-     * never before the moment a max_age asked for; with one, a verification
-     * that can't say when it was proved counts for nothing.
+     * Was Proved"): acr and amr from what the level stands on, as Keyring's
+     * step-up decided it for the requirement's moment (provedToward()), so
+     * they describe the proof this authorization asked for, and auth_time
+     * the oldest of the verifications amr is built from, since the claims
+     * say every method in amr was proved at or after it. Proved by when the
+     * person proved each one rather than when Keyring checked it, and with
+     * a moment only what Keyring's freshness took as proved since then
+     * (provedSince()), so auth_time is never before the moment a max_age
+     * asked for.
      */
     public function context(Request $request, AssuranceRequirement $requirement): AuthenticationContext
     {
         $since = $requirement->verifiedSince ?? 0;
-        $level = Level::highest(fn (Level $level) => $this->provedToward($level, $since));
-        $holding = $this->holding($level, $since);
+        $level = Level::highest(fn (Level $level) => $this->provedToward($request, $level, $since));
+        $holding = $this->holding($request, $level, $since);
 
         return new AuthenticationContext(
             acr: strtolower($level->name),
             amr: self::amr($holding),
-            authTime: $this->authTime($request, $holding),
+            authTime: $this->authTime($request, $holding, $since),
         );
     }
 
     /**
      * When the oldest of the verifications amr is built from was proved,
      * which an identity provider's sign in may put before Keyring checked
-     * it. Keyring's docs leave the claim out when a factor didn't say when;
-     * Lanyard always sends it, so that one counts from when it was checked.
-     * With none (a session at no level, which no authorization gets a code
-     * for), the latest verification the session recorded, or else its sign
-     * in.
+     * it. With a moment, only those proved since then count, as Keyring's
+     * freshness has it: where it took the level in turn, what still counts
+     * toward the level from before is no proof within max_age. Keyring's
+     * docs leave the claim out when a factor didn't say when; Lanyard
+     * always sends it, so without a moment that one counts from when it was
+     * checked. With none (a session at no level, which no authorization
+     * gets a code for), the latest verification the session recorded, or
+     * else its sign in.
      *
      * @param  list<Verification>  $holding
      */
-    private function authTime(Request $request, array $holding): int
+    private function authTime(Request $request, array $holding, int $since): int
     {
-        if ($holding !== []) {
-            return min(array_map(self::provedOrCheckedAt(...), $holding));
+        $proved = array_filter($holding, fn (Verification $verification) => $verification->provedAt() >= $since);
+
+        if ($proved !== []) {
+            return min(array_map(self::provedOrCheckedAt(...), $proved));
         }
 
         return max([0, ...array_column($this->assurance->all(), 'at')]) ?: $this->signedInAt($request);
@@ -90,13 +96,13 @@ final readonly class KeyringAssurance implements Assurance
      *
      * @return list<Verification>
      */
-    private function holding(Level $level, int $since): array
+    private function holding(Request $request, Level $level, int $since): array
     {
         if ($level === Level::None) {
             return [];
         }
 
-        $proved = $this->provedToward($level, $since);
+        $proved = $this->provedToward($request, $level, $since);
 
         if ($level !== Level::AAL1) {
             return $proved;
@@ -109,18 +115,29 @@ final readonly class KeyringAssurance implements Assurance
     }
 
     /**
-     * What still counts toward the level and was proved since the timestamp,
-     * by Verification::provedAt(): one proved at an unknown time (0) only
-     * counts without one.
+     * What the level stands on with the timestamp, as Keyring's step-up
+     * decides it (StepUp::meets()): what still counts toward the level and
+     * was proved since then, by Verification::provedAt() as its freshness
+     * counts it, so one proved at an unknown time (0) only counts without a
+     * timestamp. Except where Keyring takes the level and the freshness in
+     * turn, as the account can't freshly prove the level (a link whose sign
+     * ins are never fresh beside an app, say): the level then stands on
+     * what still counts toward it, and only the fresh verification on the
+     * timestamp.
      *
      * @return list<Verification>
      */
-    private function provedToward(Level $level, int $since): array
+    private function provedToward(Request $request, Level $level, int $since): array
     {
-        return array_values(array_filter(
-            $this->assurance->countingToward($level, $since),
-            fn (Verification $verification) => $verification->provedAt() >= $since,
-        ));
+        $counting = $this->assurance->countingToward($level);
+        $proved = array_values(array_filter($counting, fn (Verification $verification) => $verification->provedAt() >= $since));
+        $requirement = Requirement::for($level);
+
+        if ($requirement->isMetBy($proved) || ! $requirement->isMetBy($counting)) {
+            return $proved;
+        }
+
+        return $this->keyringStepUp->meets($request, $level, DateTimeImmutable::createFromTimestamp($since)) ? $counting : $proved;
     }
 
     /** When the person proved it, or when Keyring checked it if the factor didn't say (Verification::UNKNOWN): auth_time is never left out. */
