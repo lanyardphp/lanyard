@@ -4,7 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Admin\AdminRoles;
@@ -76,6 +78,34 @@ class SigningKeysPageTest extends OidcTestCase
         $this->travel(1)->minute();
         $this->console()->post(route('admin.keys.rotate'))->assertRedirect(route('admin.keys'));
         $this->assertNotSame($current, $this->kid(SigningKeyState::Current));
+    }
+
+    /**
+     * Another owner's rotation, or this one sent twice, commits as this
+     * request's rotation begins its transaction: the next key it made is
+     * moments old, so this request doesn't promote it.
+     */
+    public function test_a_rotation_committed_as_this_one_starts_makes_it_wait_too(): void
+    {
+        SigningKey::query()->whereKey($this->kid(SigningKeyState::Next))->update(['created_at' => now()->subHour()]);
+        $other = true;
+        $othersNext = null;
+        Event::listen(TransactionBeginning::class, function () use (&$other, &$othersNext) {
+            if ($other && collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))->contains('class', SigningKeys::class)) {
+                $other = false;
+                app(SigningKeys::class)->rotate();
+                $othersNext = $this->kid(SigningKeyState::Next);
+            }
+        });
+
+        $this->console()->post(route('admin.keys.rotate'))
+            ->assertRedirect(route('admin.keys'))
+            ->assertSessionHas('inertia.flash_data.toast', [
+                'type' => 'error',
+                'message' => 'Not rotated: the next key was published 0 seconds ago, and relying parties may keep the key set they have for an hour. Rotate again in 1 hour.',
+            ]);
+        $this->assertNotNull($othersNext);
+        $this->assertNotSame($othersNext, $this->kid(SigningKeyState::Current));
     }
 
     public function test_the_page_lists_each_published_key_and_offers_an_owner_the_forms(): void
