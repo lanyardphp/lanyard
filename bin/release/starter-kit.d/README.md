@@ -69,7 +69,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the kit reads these:
 
 | Variable | Sets | Unset |
 |---|---|---|
-| `LANYARD_SECRETS` | `id:base64-secret` pairs, comma-separated, at least 32 random bytes each, the current one first. They MAC access tokens and encrypt the signing keys; to rotate, put a new one in front and run `php artisan lanyard:keys:rotate` | required |
+| `LANYARD_SECRETS` | `id:base64-secret` pairs, comma-separated, at least 32 random bytes each, the current one first. They MAC access tokens and encrypt the signing keys; to rotate, put a new one in front and run `php artisan lanyard:keys:rotate --unless-too-soon` | required |
 | `LANYARD_ISSUER` | the issuer: the exact value in discovery and in every token's `iss` | `APP_URL` |
 | `LANYARD_CA_BUNDLE` | a CA bundle for calls to apps (back-channel logout) served with a private CA | the system's |
 | `LANYARD_MINIMUM_ACR` | the provider's minimum level for every sign in | the weakest level |
