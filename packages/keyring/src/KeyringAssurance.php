@@ -43,10 +43,11 @@ final readonly class KeyringAssurance implements Assurance
      * Was Proved"): acr and amr from what was proved since the requirement's
      * moment, so they describe the proof this authorization asked for, and
      * auth_time the oldest of the verifications amr is built from, since the
-     * claims say every method in amr was proved at or after it. Proved as
-     * Keyring's freshness counts it, by when the person proved each one
-     * rather than when Keyring checked it, so auth_time is never before the
-     * moment a max_age asked for.
+     * claims say every method in amr was proved at or after it. Proved by
+     * when the person proved each one rather than when Keyring checked it,
+     * so auth_time is never before the moment a max_age asked for; one that
+     * can't say when counts from when Keyring checked it, as Keyring's
+     * provedOrCameBackSince() counts it.
      */
     public function context(Request $request, AssuranceRequirement $requirement): AuthenticationContext
     {
@@ -75,7 +76,7 @@ final readonly class KeyringAssurance implements Assurance
     private function authTime(Request $request, array $holding): int
     {
         if ($holding !== []) {
-            return min(array_map(self::provedAt(...), $holding));
+            return min(array_map(self::provedOrCheckedAt(...), $holding));
         }
 
         return max([0, ...array_column($this->assurance->all(), 'at')]) ?: $this->signedInAt($request);
@@ -101,7 +102,7 @@ final readonly class KeyringAssurance implements Assurance
             return $proved;
         }
 
-        usort($proved, fn (Verification $a, Verification $b) => self::provedAt($b) <=> self::provedAt($a));
+        usort($proved, fn (Verification $a, Verification $b) => self::provedOrCheckedAt($b) <=> self::provedOrCheckedAt($a));
         $newest = array_find($proved, fn (Verification $verification) => Requirement::aal1()->isMetBy([$verification]));
 
         return $newest === null ? [] : [$newest];
@@ -116,12 +117,12 @@ final readonly class KeyringAssurance implements Assurance
     {
         return array_values(array_filter(
             $this->assurance->countingToward($level, $since),
-            fn (Verification $verification) => self::provedAt($verification) >= $since,
+            fn (Verification $verification) => self::provedOrCheckedAt($verification) >= $since,
         ));
     }
 
-    /** When the person proved it, or when Keyring checked it if the factor didn't say: auth_time is never left out. */
-    private static function provedAt(Verification $verification): int
+    /** When the person proved it, or when Keyring checked it if the factor didn't say (Verification::UNKNOWN): auth_time is never left out. */
+    private static function provedOrCheckedAt(Verification $verification): int
     {
         return $verification->provedAtIfKnown() ?? $verification->at;
     }
