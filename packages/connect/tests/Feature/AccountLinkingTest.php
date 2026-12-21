@@ -444,7 +444,8 @@ class AccountLinkingTest extends TestCase
     public function a_password_reset_of_another_user_tables_user_with_the_same_id_leaves_the_users_identities_alone(?string $subjectColumn): void
     {
         config(['lanyard-connect.users.subject_column' => $subjectColumn]);
-        $admin = Admin::query()->create(['email' => 'admin@example.com', 'password' => Hash::make('admins-password')]);
+        // Bob's ID given outright: PostgreSQL's and MySQL's sequences don't roll back with the test.
+        $admin = Admin::query()->forceCreate(['id' => $this->bob->id, 'email' => 'admin@example.com', 'password' => Hash::make('admins-password')]);
         $this->assertSame($this->bob->id, $admin->id);
         $idp = new FakeIdp;
         $provider = app(Providers::class)->named();
