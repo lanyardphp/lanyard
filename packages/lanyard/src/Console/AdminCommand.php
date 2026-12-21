@@ -5,6 +5,7 @@ namespace Lanyard\Console;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Logins;
@@ -44,7 +45,7 @@ final class AdminCommand extends Command
     private function grant(AdminRoles $roles, Logins $logins, Groups $groups, Clients $clients): int
     {
         [$login, $role, $scope] = $this->given($groups, $clients);
-        $over = $this->describe($scope, $groups);
+        $over = $this->describe($scope, $groups->all()->pluck('name', 'id'));
 
         $this->components->info($roles->grant($logins->userIdOf($login), $role, $scope, null)
             ? "\"{$login}\" may now take {$role->value} over {$over}."
@@ -56,7 +57,7 @@ final class AdminCommand extends Command
     private function revoke(AdminRoles $roles, Logins $logins, Groups $groups, Clients $clients): int
     {
         [$login, $role, $scope] = $this->given($groups, $clients);
-        $over = $this->describe($scope, $groups);
+        $over = $this->describe($scope, $groups->all()->pluck('name', 'id'));
 
         $this->components->info($roles->revoke($logins->userIdOf($login), $role, $scope, null)
             ? "\"{$login}\" may no longer take {$role->value} over {$over}."
@@ -76,10 +77,11 @@ final class AdminCommand extends Command
             return self::SUCCESS;
         }
 
+        $groupNames = $groups->all()->pluck('name', 'id');
         $this->table(['User ID', 'Role', 'Over', 'Active until', 'Granted by'], array_map(fn (AdminRole $role) => [
             self::printable($role->userId),
             $role->role->value,
-            self::printable($this->describe($role->scope, $groups)),
+            self::printable($this->describe($role->scope, $groupNames)),
             $role->activeUntil === null ? '' : $role->activeUntil->format('Y-m-d\TH:i:s\Z').($role->breakGlass ? ' (break-glass)' : ''),
             $role->grantedBy === null ? 'an operator' : self::printable($role->grantedBy),
         ], $all));
@@ -110,10 +112,11 @@ final class AdminCommand extends Command
         return [$login, $role, $scope];
     }
 
-    private function describe(RoleScope $scope, Groups $groups): string
+    /** @param  Collection<int, string>  $groupNames  each group's name, by its ID */
+    private function describe(RoleScope $scope, Collection $groupNames): string
     {
         return match ($scope->type) {
-            RoleScope::GROUP => 'group "'.($groups->all()->firstWhere('id', $scope->groupId())->name ?? "#{$scope->id}").'"',
+            RoleScope::GROUP => 'group "'.($groupNames[$scope->groupId()] ?? "#{$scope->id}").'"',
             RoleScope::CLIENT => "client \"{$scope->id}\"",
             default => 'everything',
         };
