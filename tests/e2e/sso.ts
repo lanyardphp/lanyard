@@ -125,6 +125,18 @@ export async function signInOnIdp(
     await answerTotp(page, user.totpSecret);
 }
 
+/**
+ * Log out of the IdP from the header's menu, which ends the session there,
+ * so a spec leaves no IdP session behind: sso-demo.spec.ts counts Two-Factor
+ * User's.
+ */
+export async function logOutOfIdp(page: Page, name: string): Promise<void> {
+    await page.goto(`${IDP}/dashboard`);
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(`${IDP}/`);
+}
+
 export async function answerTotp(page: Page, secret: string): Promise<void> {
     await page
         .getByLabel('Code from your authenticator app')

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The SSO browser suite (tests/e2e/sso-*.spec.ts) in docker compose
-# (tests/e2e/compose) instead of Valet: brings the demo up
-# (tests/e2e/compose/up), runs Playwright in its own container, and always
-# tears it all down. After a failure, test-results/ holds the failed tests'
-# traces and both apps' Laravel logs.
+# The SSO and console browser suites (tests/e2e/sso-*.spec.ts and
+# console-*.spec.ts) in docker compose (tests/e2e/compose) instead of Valet:
+# brings the demo up (tests/e2e/compose/up), runs Playwright in its own
+# container, and always tears it all down. After a failure, test-results/
+# holds the failed tests' traces and both apps' Laravel logs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export COMPOSE_FILE=tests/e2e/compose/compose.yaml

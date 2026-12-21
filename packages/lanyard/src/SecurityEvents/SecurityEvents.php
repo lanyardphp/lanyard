@@ -37,6 +37,9 @@ final readonly class SecurityEvents
     /** The person took back what they allowed a client (YourAgents::withdraw()). */
     public const string CONSENT_WITHDRAWN = 'consent.withdrawn';
 
+    /** The client was retired (Clients::retire()): everyone signed in to it is signed out of it. */
+    public const string CLIENT_RETIRED = 'client.retired';
+
     public const string CREDENTIAL_CHANGED = 'credential.changed';
 
     public const string ASSURANCE_CHANGED = 'assurance.changed';
@@ -54,6 +57,8 @@ final readonly class SecurityEvents
     public const string USER_TARGET = 'user';
 
     public const string STREAM_TARGET = 'stream';
+
+    public const string CLIENT_TARGET = 'client';
 
     /** What a receiver's admin is told (reason_admin) when the person is signed out of their app alone, with no IdP session ending. */
     private const array SIGNED_OUT_OF_REASONS = [
@@ -135,6 +140,33 @@ final readonly class SecurityEvents
     public function consentWithdrawn(string $userId, Client $client): void
     {
         $this->signOutOf($userId, $client, self::CONSENT_WITHDRAWN, revokingTokens: false);
+    }
+
+    /**
+     * The client was retired, inside Clients::retire()'s transaction: an
+     * event aimed at it, and a logout token owed for each live IdP session
+     * it is in, sent once that commits, so everyone signed in to it is
+     * signed out of it and their IdP sessions go on. Its rows are ended by
+     * the event, so nothing is owed to it after. Its stream goes with it,
+     * so no SET.
+     */
+    public function clientRetired(Client $client): void
+    {
+        $eventId = (string) Str::ulid();
+
+        $this->db->table($this->tables->name('security_events'))->insert(
+            $this->event($eventId, self::CLIENT_RETIRED, self::CLIENT_TARGET, ['client_id' => $client->id]),
+        );
+
+        $this->owe(
+            $this->db->table($this->tables->name('session_clients'))
+                ->where('client_id', $client->id)
+                ->whereIn('idp_session_id', fn (Builder $sessions) => $sessions->select('id')->from($this->tables->name('sessions'))->whereNull('ended_at')),
+            $eventId,
+            [$eventId],
+        );
+
+        $this->db->afterCommit(fn () => $this->deliveries->send([$eventId]));
     }
 
     /**

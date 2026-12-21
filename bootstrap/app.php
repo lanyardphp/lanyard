@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AdminConsole;
 use App\Http\Middleware\ContentSecurityPolicy;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -19,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
+        $middleware->alias(['admin' => AdminConsole::class]);
 
         // Lanyard puts its refusal of cookieless cross-site requests in
         // front of this group itself (lanyard.cross_site_refusal).

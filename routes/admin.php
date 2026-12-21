@@ -1,0 +1,28 @@
+<?php
+
+use App\Http\Controllers\Admin\AppsController;
+use Illuminate\Support\Facades\Route;
+
+// The admin console. Every page wants a second factor and a verification
+// from the last 15 minutes; then the admin middleware wants an admin role
+// active now, or sends someone eligible to activate one.
+Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::inertia('activate', 'admin/activate')->middleware('admin:eligible')->name('activate');
+
+        Route::middleware('admin')->group(function () {
+            Route::inertia('/', 'admin/home')->name('home');
+            Route::get('apps', [AppsController::class, 'index'])->name('apps');
+            Route::inertia('apps/new', 'admin/apps/create')->name('apps.create');
+            Route::post('apps', [AppsController::class, 'store'])->name('apps.store');
+            // An app's ID is a UUID, or the URL of its metadata document.
+            Route::get('apps/{client}', [AppsController::class, 'show'])->where('client', '.+')->name('apps.show');
+            Route::patch('apps/{client}/access', [AppsController::class, 'updateAccess'])->where('client', '.+')->name('apps.access');
+            Route::patch('apps/{client}/settings', [AppsController::class, 'updateSettings'])->where('client', '.+')->name('apps.settings');
+            Route::post('apps/{client}/secret', [AppsController::class, 'rotateSecret'])->where('client', '.+')->name('apps.secret');
+            Route::post('apps/{client}/retire', [AppsController::class, 'retire'])->where('client', '.+')->name('apps.retire');
+            Route::get('agents', [AppsController::class, 'agents'])->name('agents');
+        });
+    });

@@ -368,6 +368,20 @@ final class ConsentTest extends TestCase
         $this->getJson('/.well-known/openid-configuration')->assertJsonPath('prompt_values_supported', ['none', 'login', 'consent']);
     }
 
+    public function test_it_counts_the_people_who_allowed_each_client_once_whatever_the_resources(): void
+    {
+        $consents = app(Consents::class);
+        $ada = (string) $this->ada->getKey();
+        $grace = (string) User::fixture('Grace')->getKey();
+        $consents->remember($ada, $this->third, null, ['openid']);
+        $consents->remember($ada, $this->third, 'https://api.example/mcp', ['mcp:use']);
+        $consents->remember($grace, $this->third, null, ['openid']);
+        $consents->remember($grace, $this->first, null, ['openid']);
+        $consents->withdraw($grace, $this->first->id);
+
+        $this->assertSame([$this->third->id => 2], $consents->peopleAllowing());
+    }
+
     /** @param  TestResponse<Response>  $page */
     private function assertConsentPage(TestResponse $page, string $heading, string $message = ''): void
     {

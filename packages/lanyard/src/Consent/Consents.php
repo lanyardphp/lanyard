@@ -103,6 +103,18 @@ final readonly class Consents
     }
 
     /**
+     * How many people have allowed each client something, by client ID,
+     * whatever the resources: for an admin's list of agents.
+     *
+     * @return array<string, int>
+     */
+    public function peopleAllowing(): array
+    {
+        return $this->table()->groupBy('client_id')->selectRaw('client_id, count(distinct user_id) as people')
+            ->pluck('people', 'client_id')->map(fn (mixed $people) => (int) $people)->all();
+    }
+
+    /**
      * Forget everything anyone allowed any client for these resources, once
      * their client no longer owns them (Resources::set()).
      *
