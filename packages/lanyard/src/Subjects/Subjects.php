@@ -102,7 +102,7 @@ final readonly class Subjects
     /**
      * The user is gone: so is who they were to every client, every client
      * they had signed in to, their access (Access::forget()) and their admin
-     * roles (AdminRoles::revokeAllOf()).
+     * roles (AdminRoles::revokeAll()).
      */
     public function forget(string $userId): void
     {
@@ -110,7 +110,7 @@ final readonly class Subjects
             $this->db->table($this->tables->name('subjects'))->where('user_id', $userId)->delete();
             $this->db->table($this->tables->name('grants'))->where('user_id', $userId)->delete();
             $this->access->forget($userId);
-            $this->adminRoles->revokeAllOf($userId, null);
+            $this->adminRoles->revokeAll($userId, null);
         });
     }
 

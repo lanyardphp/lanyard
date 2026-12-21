@@ -108,17 +108,6 @@ final readonly class AdminRoles
     }
 
     /**
-     * Revoke every role the person is eligible for (Subjects::forget()), each
-     * with its row, as revoke() does.
-     *
-     * @param  string|null  $actorId  who removed them: a person's ID, or null for an operator or the host's code
-     */
-    public function revokeAllOf(string $userId, ?string $actorId): void
-    {
-        $this->revokeEach($this->table()->where('user_id', $userId), $actorId);
-    }
-
-    /**
      * Revoke everyone's role over the scope (Groups::delete()), each with its
      * row, as revoke() does.
      *
