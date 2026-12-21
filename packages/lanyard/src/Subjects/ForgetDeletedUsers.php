@@ -5,7 +5,6 @@ namespace Lanyard\Subjects;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Lanyard\Admin\AdminRoles;
 use Lanyard\People\UserProviderPeople;
 
 /**
@@ -20,7 +19,7 @@ use Lanyard\People\UserProviderPeople;
  */
 final readonly class ForgetDeletedUsers
 {
-    public function __construct(private Subjects $subjects, private UserProviderPeople $people, private AdminRoles $roles) {}
+    public function __construct(private Subjects $subjects, private UserProviderPeople $people) {}
 
     /**
      * The Eloquent event that says a user of this model is really gone.
@@ -41,6 +40,5 @@ final readonly class ForgetDeletedUsers
         }
 
         $this->subjects->forget((string) $user->getAuthIdentifier());
-        $this->roles->revokeAll((string) $user->getAuthIdentifier(), null);
     }
 }

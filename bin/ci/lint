@@ -7,6 +7,13 @@
 # names packages/keyring/WHAT-KEYRING-ADDS.md cites and the starter kit's env
 # table are checked in lanyardphp/server, where its tests and config are.)
 #
+# Then the steps that rotate LANYARD_SECRETS: wherever the docs, READMEs,
+# .env.example files and config comments say to put a new secret in front
+# and rotate the keys, the command is lanyard:keys:rotate --unless-too-soon,
+# as the schedule runs it. Without the option the next key becomes current at
+# once, maybe before the apps have it in the JWKS they cache. A miss prints
+# the file.
+#
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
 # packages/ through bin/ci/with-siblings, as bin/ci/package-tests does) and
@@ -119,6 +126,18 @@ while IFS= read -r name; do
     env_tables=missing
 done < <(grep -ohE '\bOIDC_[A-Z0-9_]+' bin/release/example-app.d/README.md bin/release/example-app.d/.env.example | sort -u)
 [[ $env_tables == ok ]] || exit 1 # bash 3.2 (macOS) takes no errexit from [[ ]]
+
+printf 'the steps that rotate LANYARD_SECRETS rotate the keys with --unless-too-soon\n'
+rotation_steps=ok
+while IFS= read -r file; do
+    # One line, comment markers gone, the guarded command taken out: what's
+    # left of a sentence from "in front" to lanyard:keys:rotate rotates at once.
+    text=$(sed -E 's@^[[:space:]]*(//|#)@@' "$file" | tr -s '\n\t ' ' ' | sed 's/lanyard:keys:rotate --unless-too-soon//g')
+    grep -qE 'in front[^.]*lanyard:keys:rotate' <<<"$text" || continue
+    echo "$file: the steps to rotate LANYARD_SECRETS run lanyard:keys:rotate without --unless-too-soon, which makes the next key current at once" >&2
+    rotation_steps=missing
+done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'config/*.php' 'packages/*/config/*.php')
+[[ $rotation_steps == ok ]] || exit 1
 
 vendor/bin/pint --test
 
