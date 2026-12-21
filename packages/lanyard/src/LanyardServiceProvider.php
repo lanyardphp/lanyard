@@ -245,8 +245,9 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
         // The next key has been in the JWKS since the last rotation, so a
         // client that refreshes its copy at least monthly has it before it
-        // signs anything.
-        $schedule->command('lanyard:keys:rotate')->monthly()->onOneServer();
+        // signs anything. A rotation from the console within the hour before
+        // counts as this month's: its next key isn't promoted yet.
+        $schedule->command('lanyard:keys:rotate --unless-too-soon')->monthly()->onOneServer();
     }
 
     /**

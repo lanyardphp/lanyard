@@ -3,9 +3,11 @@
 namespace Lanyard\Tests\Feature;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Lanyard\Access\Groups;
+use Lanyard\Access\Models\Group;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
@@ -110,6 +112,31 @@ final class AdminCommandTest extends TestCase
             "| {$grace->getAuthIdentifier()} | access-admin | group \"staff\" | 2026-11-27T10:15:00Z | {$ada} |",
         ], $this->tableRows($lines));
         $this->assertSame(["| {$ada} | owner | everything | | an operator |"], $this->tableRows($this->runCommand('lanyard:admin', ['action' => 'list', 'person' => $this->ada->email])[1]));
+    }
+
+    public function test_list_reads_the_groups_once_however_many_roles_name_one(): void
+    {
+        $groups = app(Groups::class);
+        $grace = (string) User::fixture('Grace')->getAuthIdentifier();
+
+        $groups->create('sales', null, null);
+        $groups->create('support', null, null);
+
+        foreach (['staff', 'sales', 'support'] as $name) {
+            app(AdminRoles::class)->grant($grace, Role::AccessAdmin, RoleScope::group($groups->named($name)->id), null);
+        }
+
+        $table = (new Group)->getTable();
+        $reads = 0;
+        DB::listen(function (QueryExecuted $query) use (&$reads, $table) {
+            $reads += str_contains($query->sql, $table) ? 1 : 0;
+        });
+
+        [$exitCode, $lines] = $this->runCommand('lanyard:admin', ['action' => 'list']);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertCount(3, $this->tableRows($lines));
+        $this->assertSame(1, $reads);
     }
 
     public function test_break_glass_makes_an_eligible_owner_one_for_an_hour_and_says_the_console_still_asks_for_a_verification(): void

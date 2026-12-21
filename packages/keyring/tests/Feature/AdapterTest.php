@@ -14,8 +14,10 @@ use Keyring\Enums\Category;
 use Keyring\Events\EveryoneSignedOut;
 use Keyring\Facades\Keyring;
 use Keyring\Factors\Password;
+use Keyring\Factors\SingleSignOn;
 use Keyring\Factors\Totp;
 use Keyring\Login\Verification;
+use Keyring\Models\Authenticator;
 use Keyring\Sessions\SessionAssurance;
 use Keyring\WebAuthn\Profile;
 use Lanyard\Assurance\AssuranceRequirement;
@@ -180,6 +182,7 @@ final class AdapterTest extends TestCase
      */
     public function test_with_max_age_acr_and_amr_count_only_what_was_proved_within_it(): void
     {
+        $this->actingAs(User::fixture()); // every level within reach afresh, so Keyring asks a level and max_age at once
         $now = now()->getTimestamp();
         app(SessionAssurance::class)->reset([
             new Verification(Profile::SECURITY_KEY, null, [Category::Possession, Category::Inherence], phishingResistant: true, at: $now - 600, deviceBound: true, attested: true),
@@ -190,6 +193,117 @@ final class AdapterTest extends TestCase
         $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
 
         $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 90], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /**
+     * Within a max_age goes by when each factor was proved, as Keyring's
+     * freshness does: a sign in through an identity provider checked a
+     * moment ago on a session the person started there an hour ago counts
+     * for neither the claims nor auth_time, which stays within max_age.
+     */
+    public function test_with_max_age_a_factor_checked_within_it_but_proved_before_it_counts_for_nothing(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 100),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 50),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 100], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /**
+     * Without the sign in proved before max_age, the code checked within it
+     * is the only factor left: acr says aal1, not the aal2 the two would
+     * have held together.
+     */
+    public function test_with_max_age_the_level_stands_only_on_what_was_proved_within_it(): void
+    {
+        $this->actingAs(User::fixture()); // every level within reach afresh, so Keyring asks a level and max_age at once
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 50),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal1', ['otp'], $now - 50], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /**
+     * As Keyring's freshness has it (provedSince()): a factor that can't say
+     * when it was proved wasn't proved within max_age, however recently
+     * Keyring checked it, so the code checked within it holds aal1 alone.
+     */
+    public function test_with_max_age_a_factor_proved_at_an_unknown_time_counts_for_nothing(): void
+    {
+        $this->actingAs(User::fixture()); // every level within reach afresh, so Keyring asks a level and max_age at once
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 120, authenticatedAt: Verification::UNKNOWN),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal1', ['otp'], $now - 60], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /** @return iterable<string, array{int}> how long ago the person came back from the link */
+    public static function roundTrips(): iterable
+    {
+        yield 'within max_age' => [30];
+        yield 'before it' => [3600];
+    }
+
+    /**
+     * Keyring takes a level and a max_age in turn when the account can't
+     * freshly prove the level (StepUp::meets()): with a link whose sign ins
+     * are never fresh and an authenticator app, and no password, the level
+     * stands on the round trip and the app, and only the app has to be
+     * within max_age. The claims say what Keyring decided, so the code's
+     * level meets the client's aal2; auth_time is the app, the proof
+     * Keyring took as fresh, never the round trip's unknown time.
+     */
+    #[DataProvider('roundTrips')]
+    public function test_with_max_age_a_level_keyring_takes_in_turn_stands_on_what_still_counts_toward_it(int $cameBack): void
+    {
+        config(['keyring.sso.providers.fake' => ['driver' => 'oidc', 'issuer' => 'https://idp.test', 'client_id' => 'x', 'client_secret' => 'y', 'freshness' => 'never']]);
+        Keyring::factors([Password::class, Totp::class, SingleSignOn::class]);
+        // No password: as signed in, never saved (the table requires one).
+        $user = User::withPasswordOnly()->forceFill(['password' => null]);
+        $sso = Authenticator::factory()->sso()->established()->for($user, 'authenticatable')->create();
+        $totp = Authenticator::factory()->totp()->established()->for($user, 'authenticatable')->create();
+        $this->actingAs($user);
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(SingleSignOn::KEY, (string) $sso->id, [Category::Knowledge], at: $now - $cameBack, authenticatedAt: Verification::UNKNOWN),
+            new Verification(Totp::KEY, (string) $totp->id, [Category::Possession], at: $now - 10),
+        ]);
+        $requirement = new AssuranceRequirement('aal2', verifiedSince: $now - 300);
+
+        $this->assertTrue(app(Assurance::class)->meets($this->navigation(), $requirement));
+        $context = app(Assurance::class)->context($this->navigation(), $requirement);
+
+        $this->assertSame(['aal2', ['otp', 'mfa'], $now - 10], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /** At AAL1 the factor reported is the one proved last, not the one checked last on an older sign in. */
+    public function test_at_aal1_amr_names_the_factor_proved_last(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 100),
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame(['aal1', ['pwd'], $now - 100], [$context->acr, $context->amr, $context->authTime]);
     }
 
     public function test_a_session_meets_what_it_has_proved(): void
