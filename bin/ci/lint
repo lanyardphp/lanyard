@@ -19,6 +19,11 @@
 # moving to a new Keyring comes with the steps it takes: Keyring's UPGRADE.md
 # and the migrations it only publishes.
 #
+# Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
+# request, with no if: or needs:, since vp check formats the whole repo and
+# tsc types the specs, the conformance bridges and the Playwright configs:
+# more than bin/ci/touched could map from the changed paths.
+#
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
 # packages/ through bin/ci/with-siblings, as bin/ci/package-tests does) and
@@ -149,6 +154,13 @@ printf 'the upgrade guide names the keyring/keyring version lanyard/keyring requ
 keyring_constraint=$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["require"]["keyring/keyring"];' packages/keyring/composer.json)
 if ! grep -qF "\`keyring/keyring\` \`$keyring_constraint\`" packages/lanyard/UPGRADING.md; then
     echo "packages/lanyard/UPGRADING.md doesn't say lanyard/keyring requires \`keyring/keyring\` \`$keyring_constraint\`, nor how to move to it" >&2
+    exit 1
+fi
+
+printf 'CI runs the frontend check on every pull request\n'
+frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
+if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
+    echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
     exit 1
 fi
 

@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # The SQLite suites a pull request runs (.github/workflows/ci.yml). Reads the
 # changed paths on stdin, one per line (git diff --name-only), and prints each
-# suite once, as the bin/ci command without its database, and "frontend"
-# (bin/ci/frontend) for TypeScript and JavaScript, package.json,
-# package-lock.json and tsconfig.json, beside their suites:
+# suite once, as the bin/ci command without its database:
 # - packages/<p>/: package-tests <p>, and the suite of every package and the
 #   relying party whose composer.json requires it (only <p>'s for its tests/);
-# - tests/relying-party/: rp-tests; bin/ci/ and .github/: every suite and
-#   frontend;
+# - tests/relying-party/: rp-tests; bin/ci/ and .github/: every suite;
 # - anything else (Markdown, docs/, and what only workflow_dispatch tests:
 #   the browser specs, conformance/, bin/release/): none.
-# Lint runs on every pull request regardless. Try it with a sample list:
+# Lint and the frontend check run on every pull request regardless. Try it
+# with a sample list:
 #   printf '%s\n' packages/connect/src/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -41,13 +39,9 @@ every_suite() {
         echo "package-tests ${dir#packages/}"
     done
     echo rp-tests
-    echo frontend
 }
 
 while IFS= read -r path; do
-    case $path in
-        *.ts | *.js | package.json | package-lock.json | tsconfig.json) echo frontend ;;
-    esac
     case $path in
         bin/ci/* | .github/*) every_suite ;;
         packages/*/*)
