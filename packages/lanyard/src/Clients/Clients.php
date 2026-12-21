@@ -17,6 +17,8 @@ use Lanyard\Access\ClaimGroups;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\RaisedMinimums;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\RoleScope;
 use Lanyard\Claims\MappedClaims;
 use Lanyard\Events\ProviderChanged;
 use Lanyard\Models\Client;
@@ -54,6 +56,7 @@ class Clients
         private readonly ClaimGroups $claimGroups,
         private readonly RaisedMinimums $minimums,
         private readonly SecurityEvents $securityEvents,
+        private readonly AdminRoles $adminRoles,
     ) {}
 
     /**
@@ -731,9 +734,10 @@ class Clients
      * allowed there (Resources::set()), so a new client may own them and
      * revives nothing, a logout token owed for each live IdP session it is
      * in (SecurityEvents::clientRetired()), and its stream removed with the
-     * SETs still owed on it (Streams::remove()). Its assignments, grants,
-     * the consents people gave it and audit rows stay. A client known by its
-     * metadata document is never fetched again.
+     * SETs still owed on it (Streams::remove()), and the admin roles over it
+     * revoked, each with its row (AdminRoles::revokeAllOver()). Its
+     * assignments, grants, the consents people gave it and audit rows stay. A
+     * client known by its metadata document is never fetched again.
      *
      * @param  string|null  $actorId  who retired it: a person's ID, or null for an operator or the host's code
      *
@@ -753,6 +757,7 @@ class Clients
             $this->resources->set($locked, [], $actorId);
             $this->securityEvents->clientRetired($locked);
             $this->streams->remove($locked, $actorId);
+            $this->adminRoles->revokeAllOver(RoleScope::client($locked->id), $actorId);
             $this->events->dispatch(new ProviderChanged(ProviderChanged::CLIENT_RETIRED, $locked->id, $actorId, ['name' => $locked->name]));
         });
     }
