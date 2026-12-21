@@ -50,7 +50,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh api repos/lanyardphp/lanyard/git/refs -f ref=refs/tags/v0.1.0 -f sha="$(gh api repos/lanyardphp/lanyard/commits/main --jq .sha)"
    ```
 
-6. **Robert**, as a separate step, creates the six repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v0.1.0`, in a clone of the tag in a fresh folder, never from a branch or its export, which would miss what `main` gained in step 4. With `--push` it refuses any other commit: `HEAD` must be the one `v0.1.0` tags, on `origin/main`:
+6. **Robert**, as a separate step, creates the six repositories that don't exist yet and pushes the release to them, each with its `v0.1.0` tag as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v0.1.0`, in a clone of the tag in a fresh folder, never from a branch or its export, which would miss what `main` gained before the merge. With `--push` it refuses any other commit: `HEAD` must be the one `v0.1.0` tags, on `origin/main`:
 
    ```bash
    mkdir release-v0.1.0 && cd release-v0.1.0
