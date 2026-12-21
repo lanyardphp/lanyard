@@ -213,6 +213,24 @@ final class AdapterTest extends TestCase
         $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 100], [$context->acr, $context->amr, $context->authTime]);
     }
 
+    /**
+     * Without the sign in proved before max_age, the code checked within it
+     * is the only factor left: acr says aal1, not the aal2 the two would
+     * have held together.
+     */
+    public function test_with_max_age_the_level_stands_only_on_what_was_proved_within_it(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 50),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal1', ['otp'], $now - 50], [$context->acr, $context->amr, $context->authTime]);
+    }
+
     /** At AAL1 the factor reported is the one proved last, not the one checked last on an older sign in. */
     public function test_at_aal1_amr_names_the_factor_proved_last(): void
     {
