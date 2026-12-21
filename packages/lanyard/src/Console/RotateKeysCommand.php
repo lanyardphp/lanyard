@@ -6,15 +6,26 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Lanyard\Models\SigningKey;
+use Lanyard\Signing\RotationTooSoon;
 use Lanyard\Signing\SigningKeys;
 
-#[Signature('lanyard:keys:rotate')]
+#[Signature('lanyard:keys:rotate {--unless-too-soon : Leave the keys as they are while the next key is younger than the JWKS may be cached (an hour), as the schedule does}')]
 #[Description('Rotate the signing keys: next becomes current, current is retired, a new next is made (the first run makes current and next)')]
 final class RotateKeysCommand extends Command
 {
     public function handle(SigningKeys $keys): int
     {
-        $keys->rotate();
+        try {
+            if ($this->option('unless-too-soon')) {
+                $keys->rotateUnlessTooSoon();
+            } else {
+                $keys->rotate();
+            }
+        } catch (RotationTooSoon $tooSoon) {
+            $this->components->warn($tooSoon->getMessage());
+
+            return self::SUCCESS;
+        }
 
         $this->components->info('Signing keys rotated. The JWKS now publishes:');
         $this->table(['kid', 'state', 'retired at'], $keys->published()->map(fn (SigningKey $key) => [
