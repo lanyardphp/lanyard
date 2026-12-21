@@ -49,6 +49,9 @@ final readonly class AdminConsole
         'Activity' => [
             ['Activity', 'admin.activity', Ability::ReadConsole],
         ],
+        'Settings' => [
+            ['Signing keys', 'admin.keys', Ability::ReadConsole],
+        ],
     ];
 
     public function __construct(

@@ -5,7 +5,7 @@ import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { apps, requests } from '@/routes/admin';
+import { apps, keys, requests } from '@/routes/admin';
 import { create, show } from '@/routes/admin/apps';
 
 export type App = {
@@ -291,7 +291,15 @@ function SigningKey({
                             : 'Not yet'}
                     </dd>
                     <dt className="text-muted-foreground">Rotate</dt>
-                    <dd>{command}</dd>
+                    <dd className="text-soft">
+                        <Link
+                            href={keys()}
+                            className="text-link underline underline-offset-4 hover:text-ink"
+                        >
+                            Signing keys
+                        </Link>
+                        , or {command}
+                    </dd>
                 </dl>
             )}
         </Panel>

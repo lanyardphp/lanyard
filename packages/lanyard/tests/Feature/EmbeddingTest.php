@@ -61,7 +61,7 @@ final class EmbeddingTest extends TestCase
             'lanyard:sweep' => ['* * * * *', true, true],
             'lanyard:prune' => ['0 * * * *', false, true],
             'lanyard:purge --expired' => ['0 * * * *', false, true],
-            'lanyard:keys:rotate' => ['0 0 1 * *', false, true],
+            'lanyard:keys:rotate --unless-too-soon' => ['0 0 1 * *', false, true],
         ], $events->map(fn (Event $event) => [$event->expression, $event->withoutOverlapping, $event->onOneServer])->all());
         $this->assertSame(10, $events['lanyard:sweep']->expiresAt, 'A lost overlap lock runs out after 10 minutes.');
     }

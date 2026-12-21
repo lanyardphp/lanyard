@@ -18,6 +18,7 @@ use RuntimeException;
  * @property SigningKeyState $state
  * @property non-empty-string $public_key PEM
  * @property string $private_key PEM, encrypted with the OIDC secret
+ * @property CarbonInterface $created_at when it was made and published
  * @property CarbonInterface|null $retired_at
  */
 class SigningKey extends Model
