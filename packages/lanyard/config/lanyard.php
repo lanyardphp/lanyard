@@ -59,6 +59,16 @@ return [
         'consent' => 'lanyard::consent',
     ],
 
+    // A frontend of your own that shows those pages instead, such as a
+    // single-page app on this site: the path it serves them under (such as
+    // /interaction), where the browser goes to {frontend}/{consent,
+    // no-access,logout,error}?handle=… and the page reads and answers the
+    // handle at {prefix}/interactions/{kind}/{handle}. A path on this site
+    // only. Null: the views above.
+    'interactions' => [
+        'frontend' => null,
+    ],
+
     // The host's page that shows a person their apps (Lanyard\Access\Launcher):
     // asking for access there comes back to this path.
     'launcher_path' => '/dashboard',

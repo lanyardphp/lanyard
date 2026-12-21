@@ -50,22 +50,33 @@ final readonly class AccessRequestController
     {
         $guard = $this->config->get('lanyard.guard');
         $user = $this->auth->guard($guard)->user() ?? throw new AuthenticationException('Unauthenticated.', [$guard]);
-        $userId = (string) $user->getAuthIdentifier();
-
-        $this->throttle($userId);
-
         $parameters = self::authorizeParameters($request);
         $back = isset($parameters['redirect_uri'])
             ? $this->redirector->route('lanyard.authorize', $parameters, 303)
             : $this->redirector->to((string) $this->config->get('lanyard.launcher_path'), 303);
 
         try {
-            $accessRequests->request($userId, $parameters['client_id'] ?? '', $this->reason($request));
+            $this->ask($request, $accessRequests, (string) $user->getAuthIdentifier(), $parameters['client_id'] ?? '');
         } catch (ValidationException $refusal) {
             return $back->withErrors($refusal->errors())->withInput($request->only('reason'));
         }
 
         return $back;
+    }
+
+    /**
+     * The person asks to use the app, with the request's reason, within
+     * their limit: this form's step, and a frontend's answer to the
+     * no-access page (InteractionController).
+     *
+     * @throws ThrottleRequestsException past the limit
+     * @throws ValidationException when the app can't be asked for or the reason isn't one
+     */
+    public function ask(Request $request, AccessRequests $accessRequests, string $userId, string $clientId): void
+    {
+        $this->throttle($userId);
+
+        $accessRequests->request($userId, $clientId, $this->reason($request));
     }
 
     /**

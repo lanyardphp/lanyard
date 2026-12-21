@@ -27,6 +27,7 @@ use Lanyard\Clients\Resources;
 use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
+use Lanyard\Http\Interactions;
 use Lanyard\Models\AccessToken;
 use Lanyard\Models\AuthCode;
 use Lanyard\Models\Client;
@@ -59,7 +60,9 @@ use Symfony\Component\HttpFoundation\Response;
  * prompt=none, every way a session ends, codes redeemed late or twice,
  * who may use an app, asking for it included, the minimum levels, the
  * claims an app maps to the host's user model, the groups claim, the
- * consent page, and an agent's tokens for an app's resource.
+ * consent page, and an agent's tokens for an app's resource. A host whose
+ * own frontend shows Lanyard's pages (lanyard.interactions.frontend) has
+ * them read and answered through their handles, as that frontend does.
  * Route names only, so it runs wherever Lanyard's routes are, in a
  * Testbench case or a host app's own test case, with PHPUnit or Pest.
  *
@@ -259,10 +262,10 @@ trait ProtocolConformance
         $signIns = [$this->protocolSignIn($this->protocolApp), $this->protocolSignIn($this->protocolOtherApp)];
         $logout = ['client_id' => $this->protocolApp->id, 'post_logout_redirect_uri' => 'https://app.example/signed-out'];
 
-        $this->get($this->protocolRoute('lanyard.logout', $logout))->assertOk();
+        $question = $this->get($this->protocolRoute('lanyard.logout', $logout));
         $this->assertAuthenticated($this->app->make(Repository::class)->get('lanyard.guard'));
 
-        $this->post($this->protocolRoute('lanyard.logout.confirm'), $logout)->assertRedirect('https://app.example/signed-out');
+        $this->assertSame('https://app.example/signed-out', $this->protocolSignOutAsked($question, $logout));
 
         $this->assertSessionEndedFor($signIns);
         $this->assertSignedOutOfTheHost();
@@ -326,7 +329,7 @@ trait ProtocolConformance
         $this->protocolAdmitOnlyThoseAssigned();
         $this->signInAt($this->lanyardUser(), $this->protocolLevels()->weakest());
 
-        $this->assertNoAccessPage($this->get($this->protocolAuthorizeUrl()));
+        $this->assertNoAccessPage($this->protocolAuthorizeUrl());
     }
 
     public function test_a_silent_request_from_an_unassigned_person_gets_access_denied_with_the_issuer_and_state(): void
@@ -345,7 +348,7 @@ trait ProtocolConformance
         $user = $this->lanyardUser();
         $this->protocolAdmitOnlyThoseAssigned();
         $this->signInAt($user, $this->protocolLevels()->weakest());
-        $this->assertNoAccessPage($this->get($this->protocolAuthorizeUrl()));
+        $this->assertNoAccessPage($this->protocolAuthorizeUrl());
 
         $this->protocolGiveAccessThroughAGroup($user);
 
@@ -461,7 +464,7 @@ trait ProtocolConformance
         $this->signInAt($this->lanyardUser(), $this->protocolLevels()->weakest());
         $this->travel(1)->seconds();
 
-        $this->assertNoAccessPage($this->get($this->protocolAuthorizeUrl(['prompt' => 'login'])));
+        $this->assertNoAccessPage($this->protocolAuthorizeUrl(['prompt' => 'login']));
     }
 
     /**
@@ -476,20 +479,17 @@ trait ProtocolConformance
         $this->protocolAdmitOnlyThoseAssigned();
         $this->app->make(AccessRequests::class)->setRequestable($this->protocolApp, true, null);
         $this->signInAt($user, $this->protocolLevels()->weakest());
-        $page = $this->get($this->protocolAuthorizeUrl());
-        $this->assertNoAccessPage($page);
-        $form = $this->protocolAccessRequestForm($page);
-        $this->assertNotSame([], $form, 'The page offers the form to ask for access.');
+        $page = $this->assertNoAccessPage($this->protocolAuthorizeUrl());
+        $this->assertTrue($this->protocolOffersToAsk($page), 'The page offers the form to ask for access.');
 
-        $back = $this->post($this->protocolRoute('lanyard.access-requests'), [...$form, 'reason' => 'For the quarterly report']);
+        $back = $this->protocolAskForAccess($page, 'For the quarterly report');
 
-        $back->assertStatus(303);
-        $this->assertSame($this->protocolRoute('lanyard.authorize'), strtok((string) $back->headers->get('Location'), '?'), 'Back to the authorize request.');
+        $this->assertSame($this->protocolRoute('lanyard.authorize'), strtok($back, '?'), 'Back to the authorize request.');
         parse_str((string) parse_url($this->protocolAuthorizeUrl(), PHP_URL_QUERY), $asked);
-        $this->assertEquals($asked, $this->protocolRedirectQuery($back), 'The very request the page came from.');
-        $again = $this->get((string) $back->headers->get('Location'));
-        $this->assertNoAccessPage($again);
-        $this->assertSame([], $this->protocolAccessRequestForm($again), 'Asked once, the page offers the form no more.');
+        parse_str((string) parse_url($back, PHP_URL_QUERY), $query);
+        $this->assertEquals($asked, $query, 'The very request the page came from.');
+        $again = $this->assertNoAccessPage($back);
+        $this->assertFalse($this->protocolOffersToAsk($again), 'Asked once, the page offers the form no more.');
 
         $pending = $this->app->make(AccessRequests::class)->listPending()->sole();
         $this->assertSame([(string) $user->getAuthIdentifier(), $this->protocolApp->id, 'For the quarterly report'], [$pending->user_id, $pending->client_id, $pending->reason]);
@@ -747,14 +747,32 @@ trait ProtocolConformance
     }
 
     /**
-     * The host's no-access page, in whatever look the host gives it: the
-     * app's name, and a way back to the app with access_denied. No code was
-     * issued.
+     * The host's no-access page for this authorize request, in whatever look
+     * the host gives it: the app's name, and a way back to the app with
+     * access_denied. No code was issued. A frontend of the host's own gives
+     * the way back only as the answer to leave, which uses its handle up, so
+     * the page returned is the authorize request's again, still unanswered.
      *
-     * @param  TestResponse<Response>  $response
+     * @return TestResponse<Response> the page
      */
-    private function assertNoAccessPage(TestResponse $response): void
+    private function assertNoAccessPage(string $authorizeUrl): TestResponse
     {
+        $response = $this->get($authorizeUrl);
+
+        if ($this->protocolHeadless()) {
+            $handle = $this->protocolHandle($response, Interactions::NO_ACCESS, 403);
+            $this->protocolInteraction(Interactions::NO_ACCESS, $handle)->assertJsonPath('client.name', $this->protocolApp->name);
+            $this->assertFalse(AuthCode::query()->exists(), 'No code was issued.');
+            $back = $this->protocolDecide(Interactions::NO_ACCESS, $handle, ['decision' => 'leave']);
+            $this->assertStringStartsWith('https://app.example/callback?', $back, 'The way back is to the app\'s redirect URI.');
+            parse_str((string) parse_url($back, PHP_URL_QUERY), $query);
+
+            /** @var array<string, string> $query */
+            $this->assertAccessDenied($query);
+
+            return $this->get($authorizeUrl);
+        }
+
         $response->assertForbidden()->assertSeeText('Back to '.$this->protocolApp->name);
         $this->assertFalse(AuthCode::query()->exists(), 'No code was issued.');
 
@@ -766,6 +784,60 @@ trait ProtocolConformance
 
         /** @var array<string, string> $query */
         $this->assertAccessDenied($query);
+
+        return $response;
+    }
+
+    /**
+     * Whether the host's no-access page offers to ask for access: its form,
+     * or for a frontend of the host's own, the page's data saying so.
+     *
+     * @param  TestResponse<Response>  $page
+     */
+    private function protocolOffersToAsk(TestResponse $page): bool
+    {
+        if (! $this->protocolHeadless()) {
+            return $this->protocolAccessRequestForm($page) !== [];
+        }
+
+        $shown = $this->protocolInteraction(Interactions::NO_ACCESS, $this->protocolHandle($page, Interactions::NO_ACCESS, 403))->json();
+
+        return $shown['requestable'] === true && $shown['pending'] === false;
+    }
+
+    /**
+     * The person asks for access on the host's no-access page, as its form
+     * (or a frontend of the host's own) sends it: where the browser goes next.
+     *
+     * @param  TestResponse<Response>  $page
+     */
+    private function protocolAskForAccess(TestResponse $page, string $reason): string
+    {
+        if ($this->protocolHeadless()) {
+            return $this->protocolDecide(Interactions::NO_ACCESS, $this->protocolHandle($page, Interactions::NO_ACCESS, 403), ['reason' => $reason]);
+        }
+
+        $back = $this->post($this->protocolRoute('lanyard.access-requests'), [...$this->protocolAccessRequestForm($page), 'reason' => $reason]);
+
+        return (string) $back->assertStatus(303)->assertRedirect()->headers->get('Location');
+    }
+
+    /**
+     * The host's logout question, shown, answered yes as its form (or a
+     * frontend of the host's own) sends it: where the browser goes next.
+     *
+     * @param  TestResponse<Response>  $question
+     * @param  array<string, string>  $logout  the logout request's parameters
+     */
+    private function protocolSignOutAsked(TestResponse $question, array $logout): string
+    {
+        if ($this->protocolHeadless()) {
+            return $this->protocolDecide(Interactions::LOGOUT, $this->protocolHandle($question, Interactions::LOGOUT, 200));
+        }
+
+        $question->assertOk();
+
+        return (string) $this->post($this->protocolRoute('lanyard.logout.confirm'), $logout)->assertRedirect()->headers->get('Location');
     }
 
     /**
@@ -814,21 +886,75 @@ trait ProtocolConformance
 
     /**
      * The host's consent page: shown (200, so no code went back), with a form
-     * posting to the consent route, which the person answers with decision=approve.
+     * posting to the consent route, which the person answers with decision=approve,
+     * or on a frontend of the host's own, answered with allow.
      * Returns the code the authorize request then gives.
      *
      * @param  TestResponse<Response>  $page
      */
     private function protocolApprove(TestResponse $page): string
     {
-        $form = $this->protocolForm($page->assertOk(), 'lanyard.consent');
-        $this->assertNotSame([], $form, 'The consent page, not a code, offers its form.');
-
-        $back = $this->post($this->protocolRoute('lanyard.consent'), [...$form, 'decision' => 'approve'])->assertStatus(303);
-        $query = $this->protocolRedirectQuery($this->get((string) $back->headers->get('Location')));
+        $back = $this->protocolHeadless()
+            ? $this->protocolDecide(Interactions::CONSENT, $this->protocolHandle($page, Interactions::CONSENT, 200), ['decision' => 'allow'])
+            : $this->protocolApproveThroughTheForm($page);
+        $query = $this->protocolRedirectQuery($this->get($back));
         $this->assertArrayHasKey('code', $query, 'Approved, the authorize request answers with a code: '.json_encode($query));
 
         return $query['code'];
+    }
+
+    /**
+     * @param  TestResponse<Response>  $page
+     * @return string where the consent page's form sends the browser
+     */
+    private function protocolApproveThroughTheForm(TestResponse $page): string
+    {
+        $form = $this->protocolForm($page->assertOk(), 'lanyard.consent');
+        $this->assertNotSame([], $form, 'The consent page, not a code, offers its form.');
+
+        return (string) $this->post($this->protocolRoute('lanyard.consent'), [...$form, 'decision' => 'approve'])->assertStatus(303)->headers->get('Location');
+    }
+
+    /** Whether the host shows Lanyard's pages on a frontend of its own (lanyard.interactions.frontend). */
+    private function protocolHeadless(): bool
+    {
+        return $this->app->make(Repository::class)->get('lanyard.interactions.frontend') !== null;
+    }
+
+    /**
+     * The handle a response sent the browser to the host's frontend with,
+     * for its page of this kind, which reads with the status Lanyard's own
+     * page would have answered.
+     *
+     * @param  TestResponse<Response>  $response
+     */
+    private function protocolHandle(TestResponse $response, string $kind, int $status): string
+    {
+        $location = (string) $response->assertStatus(303)->headers->get('Location');
+        $this->assertStringContainsString("/{$kind}?handle=", $location, "The {$kind} page, on the host's frontend.");
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $handle = $query['handle'] ?? null;
+        $this->assertIsString($handle, 'One handle.');
+        $this->protocolInteraction($kind, $handle)->assertJsonPath('status', $status);
+
+        return $handle;
+    }
+
+    /** @return TestResponse<Response> the page behind a handle, as the host's frontend reads it */
+    private function protocolInteraction(string $kind, string $handle): TestResponse
+    {
+        return $this->getJson($this->protocolRoute('lanyard.interactions.show', ['kind' => $kind, 'handle' => $handle]))->assertOk()->assertJsonPath('kind', $kind);
+    }
+
+    /**
+     * The person's answer to the page behind a handle, as the host's frontend sends it.
+     *
+     * @param  array<string, string>  $answer
+     * @return string where the browser goes next
+     */
+    private function protocolDecide(string $kind, string $handle, array $answer = []): string
+    {
+        return (string) $this->postJson($this->protocolRoute('lanyard.interactions.decide', ['kind' => $kind, 'handle' => $handle]), $answer)->assertOk()->json('redirect');
     }
 
     /** @return array<string, string> an HTML tag's quoted attributes, decoded */

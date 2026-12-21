@@ -37,14 +37,26 @@ final readonly class ConsentController
         $user = $this->auth->guard($guard)->user() ?? throw new AuthenticationException('Unauthenticated.', [$guard]);
         $parameters = AccessRequestController::authorizeParameters($request);
 
-        $request->session()->put(self::DECISION, [
-            'request' => self::requestKey($parameters),
-            'user' => (string) $user->getAuthIdentifier(),
-            'approved' => $request->input('decision') === 'approve',
-            'at' => $this->clock->now()->getTimestamp(),
-        ]);
+        self::decide($request, $parameters, (string) $user->getAuthIdentifier(), $request->input('decision') === 'approve', $this->clock->now()->getTimestamp());
 
         return $this->redirector->route('lanyard.authorize', $parameters, 303);
+    }
+
+    /**
+     * Keeps the person's answer to the authorize request with these
+     * parameters for decided(), in place of any earlier one: the page's
+     * form, and a frontend's answer (InteractionController).
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public static function decide(Request $request, array $parameters, string $userId, bool $approved, int $now): void
+    {
+        $request->session()->put(self::DECISION, [
+            'request' => self::requestKey($parameters),
+            'user' => $userId,
+            'approved' => $approved,
+            'at' => $now,
+        ]);
     }
 
     /**

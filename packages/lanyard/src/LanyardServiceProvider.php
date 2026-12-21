@@ -45,6 +45,7 @@ use Lanyard\Http\Controllers\AuthorizeController;
 use Lanyard\Http\Controllers\ConsentController;
 use Lanyard\Http\Controllers\DiscoveryController;
 use Lanyard\Http\Controllers\EndSessionController;
+use Lanyard\Http\Controllers\InteractionController;
 use Lanyard\Http\Controllers\IntrospectionController;
 use Lanyard\Http\Controllers\JwksController;
 use Lanyard\Http\Controllers\RevocationController;
@@ -53,6 +54,7 @@ use Lanyard\Http\Controllers\SsfConfigurationController;
 use Lanyard\Http\Controllers\StreamController;
 use Lanyard\Http\Controllers\TokenController;
 use Lanyard\Http\Controllers\UserinfoController;
+use Lanyard\Http\Interactions;
 use Lanyard\Http\Middleware\AnswerSilentRequests;
 use Lanyard\Http\Middleware\AuthenticateClientToken;
 use Lanyard\Http\Middleware\AuthenticateUserToken;
@@ -148,6 +150,9 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        // Refused here, before anything is handed to it (Interactions::frontendPath()).
+        $headless = Interactions::frontendPath($this->config('interactions.frontend')) !== null;
+
         Lanyard::useTablePrefix($this->app->make(Tables::class)->prefix);
 
         $this->migrations();
@@ -166,7 +171,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
 
         // As loadRoutesFrom() does: a host's route:cache holds them already.
         if (! ($this->app instanceof CachesRoutes && $this->app->routesAreCached())) {
-            $this->callAfterResolving(Router::class, $this->routes(...));
+            $this->callAfterResolving(Router::class, fn (Router $router) => $this->routes($router, $headless));
         }
     }
 
@@ -250,12 +255,12 @@ final class LanyardServiceProvider extends PackageServiceProvider
      * URLs out of other origins' Referer (IsolateBrowserPages), and may not
      * be framed.
      */
-    private function routes(Router $router): void
+    private function routes(Router $router, bool $headless): void
     {
-        $router->middleware(NoSniff::class)->group(fn (Router $router) => $this->endpoints($router));
+        $router->middleware(NoSniff::class)->group(fn (Router $router) => $this->endpoints($router, $headless));
     }
 
-    private function endpoints(Router $router): void
+    private function endpoints(Router $router, bool $headless): void
     {
         // Under the issuer's own path, as OpenID Connect Discovery 1.0 section 4 says.
         $issuerPath = trim((string) parse_url((string) $this->config('issuer'), PHP_URL_PATH), '/');
@@ -288,7 +293,7 @@ final class LanyardServiceProvider extends PackageServiceProvider
             $router->post('logout', fn (Request $request, Redirector $redirector) => $redirector->route('lanyard.logout', $request->post(), 303));
         });
 
-        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($headers, $web, $browser) {
+        $router->prefix($prefix)->name('lanyard.')->group(function (Router $router) use ($headers, $web, $browser, $headless) {
             // Server to server: no session. A body that isn't a form is
             // refused before the limits read it (RequireFormBody).
             $router->get('jwks', JwksController::class)->name('jwks');
@@ -311,6 +316,17 @@ final class LanyardServiceProvider extends PackageServiceProvider
             $router->post('access-requests', AccessRequestController::class)->middleware($browser)->name('access-requests');
             $router->post('consent', ConsentController::class)->middleware($browser)->name('consent');
             $router->post('agents/revoke', AgentRevocationController::class)->middleware($browser)->name('agents.revoke');
+
+            // For a frontend of the host's own that shows the pages above
+            // (lanyard.interactions.frontend): what one shows, and the
+            // person's answer, which holds the session's lock (block()), so
+            // a second answer at once reads the handle the first used.
+            if ($headless) {
+                $router->get('interactions/{kind}/{handle}', [InteractionController::class, 'show'])
+                    ->whereIn('kind', [...Interactions::ANSWERED, Interactions::ERROR])->middleware($browser)->name('interactions.show');
+                $router->post('interactions/{kind}/{handle}', [InteractionController::class, 'decide'])
+                    ->whereIn('kind', Interactions::ANSWERED)->middleware($browser)->block()->name('interactions.decide');
+            }
         });
 
         $this->ssfRoutes($router, $issuerPath, $prefix);
