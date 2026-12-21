@@ -37,6 +37,12 @@ final readonly class AdminConsole
             ['Apps', 'admin.apps', Ability::ReadConsole],
             ['Agents', 'admin.agents', Ability::ReadConsole],
         ],
+        'Access' => [
+            ['Requests', 'admin.requests', Ability::ReadConsole],
+        ],
+        'Activity' => [
+            ['Activity', 'admin.activity', Ability::ReadConsole],
+        ],
     ];
 
     public function __construct(

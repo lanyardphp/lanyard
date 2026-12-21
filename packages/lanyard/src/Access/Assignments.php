@@ -138,6 +138,33 @@ final readonly class Assignments
     }
 
     /**
+     * Give the person's own assignment to the client a new expiry, or none:
+     * an extension, say. Who asked and who approved stay. Only an
+     * assignment the sweep hasn't ended changes; one it ended comes back
+     * through assignPerson() or an approval, as a renewal.
+     *
+     * @return bool whether they had an assignment to change
+     *
+     * @throws ValidationException
+     */
+    public function setPersonExpiry(Client $client, string $login, DateTimeInterface|string|null $expires, ?string $actorId): bool
+    {
+        $userId = $this->logins->userIdOf($login);
+        $expiresAt = $this->expiries->parse($expires);
+
+        $changed = ClientAssignment::query()->where(['client_id' => $client->id, 'user_id' => $userId])->tap(new NotEnded)
+            ->update(['expires_at' => $expiresAt === null ? null : UtcDateTime::of($expiresAt)]);
+
+        if ($changed === 0) {
+            return false;
+        }
+
+        $this->changed(AccessChanged::ASSIGNMENT_EXPIRY_SET, $userId, $actorId, ['client_id' => $client->id, 'expires_at' => $expiresAt?->toIso8601ZuluString()]);
+
+        return true;
+    }
+
+    /**
      * The group no longer gives its members the client: each who can't use
      * it any other way is signed out of it, unless the sweep ended the
      * assignment and signed them out then.

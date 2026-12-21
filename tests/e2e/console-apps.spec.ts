@@ -13,7 +13,9 @@ import { ALICE, APP_A, IDP, artisan, logOutOfIdp, signInOnIdp } from './sso';
 test.describe.configure({ mode: 'serial' });
 
 const RUN = randomUUID().slice(0, 8);
-const PHONE = `Phone app ${RUN}`;
+// Not "Phone app ${RUN}": a run ID starting with a or b would make that row
+// match the filters for App A and App B too, since hasText ignores case.
+const PHONE = `Phone ${RUN}`;
 const INTRANET = `Old intranet ${RUN}`;
 const AGENT = `${APP_A}/demo-agent.json`;
 

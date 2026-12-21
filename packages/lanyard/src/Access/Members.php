@@ -49,6 +49,33 @@ final readonly class Members
     }
 
     /**
+     * Give the person's membership a new expiry, or none: an extension, say.
+     * Who added them stays. Only a membership the sweep hasn't ended
+     * changes; one it ended comes back through add(), as a renewal.
+     *
+     * @return bool whether they had a membership to change
+     *
+     * @throws ValidationException
+     */
+    public function setExpiry(string $group, string $login, DateTimeInterface|string|null $expires, ?string $actorId): bool
+    {
+        $group = $this->groups->named($group);
+        $userId = $this->logins->userIdOf($login);
+        $expiresAt = $this->expiries->parse($expires);
+
+        $changed = GroupMember::query()->where(['group_id' => $group->id, 'user_id' => $userId])->tap(new NotEnded)
+            ->update(['expires_at' => $expiresAt === null ? null : UtcDateTime::of($expiresAt)]);
+
+        if ($changed === 0) {
+            return false;
+        }
+
+        $this->changed(AccessChanged::MEMBER_EXPIRY_SET, $group, $userId, $actorId, ['expires_at' => $expiresAt?->toIso8601ZuluString()]);
+
+        return true;
+    }
+
+    /**
      * The person leaves the group, and is signed out of each client it gave
      * them that they can't use another way, unless the sweep ended the
      * membership and signed them out then.

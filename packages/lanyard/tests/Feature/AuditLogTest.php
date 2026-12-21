@@ -222,6 +222,26 @@ final class AuditLogTest extends TestCase
         ))['events']));
     }
 
+    public function test_a_filter_by_clients_reads_any_of_them_and_an_empty_list_reads_none(): void
+    {
+        $log = app(AuditLog::class);
+        $log->record('signed_in', 'ada', 'ada', 'app');
+        $log->record('signed_in', 'bob', 'bob', 'https://agent.example/client.json');
+        $log->record('signed_in', 'cy', 'cy', 'other');
+        $log->record('member_added', 'op', 'dee', groupId: 1);
+        $people = fn (AuditFilter $filter) => array_map(fn (AuditEvent $event) => $event->userId, $log->page($filter)['events']);
+
+        $this->assertSame(['bob', 'ada'], $people(new AuditFilter(clientIds: ['app', 'https://agent.example/client.json'])));
+        $this->assertSame(['bob'], $people(new AuditFilter(actions: ['signed_in'], clientIds: ['https://agent.example/client.json', 'gone'])));
+        $this->assertSame([], $people(new AuditFilter(clientIds: [])));
+        $this->assertSame(['dee', 'cy', 'bob', 'ada'], $people(new AuditFilter));
+
+        $lines = iterator_to_array($log->export(new AuditFilter(clientIds: []), ExportFormat::Csv, 'owner'), false);
+
+        $this->assertCount(1, $lines);
+        $this->assertSame(['format' => 'csv', 'filter' => ['client_ids' => []]], $this->rows()[4]['details']);
+    }
+
     public function test_csv_export_neutralises_cells_a_spreadsheet_would_run_and_records_who_exported_what(): void
     {
         $log = app(AuditLog::class);

@@ -362,8 +362,9 @@ final class AppsController extends Controller
     private function waiting(AccessRequests $requests, string $adminId): array
     {
         // One allows() per request waiting: fine for a short queue, per app if it grows long.
+        // A retired app's requests stay pending, with nothing left to give.
         $waiting = $requests->listPending()->reverse()
-            ->filter(fn (AccessRequest $request) => $this->authorizer->allows($adminId, Ability::DecideAccessRequests, RoleScope::client($request->client_id)))
+            ->filter(fn (AccessRequest $request) => ! $request->client->revoked && $this->authorizer->allows($adminId, Ability::DecideAccessRequests, RoleScope::client($request->client_id)))
             ->take(5);
         $names = User::query()->whereKey($waiting->pluck('user_id'))->pluck('name', 'id');
 
@@ -468,8 +469,7 @@ final class AppsController extends Controller
 
         return array_map(fn (AuditEvent $event) => [
             'at' => $event->occurredAt->format(DATE_ATOM),
-            // ponytail: the action's own words, until the Activity page names each.
-            'action' => Str::of($event->action)->replace('_', ' ')->replaceStart('client ', 'app ')->ucfirst()->toString(),
+            'action' => ActivityController::label($event->action),
             'actor' => $event->actorId === null ? null : (string) ($names[$event->actorId] ?? $event->actorId),
         ], $events);
     }

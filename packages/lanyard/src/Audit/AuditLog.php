@@ -150,6 +150,10 @@ final readonly class AuditLog
             }
         }
 
+        if ($filter->clientIds !== null) {
+            $query->whereIn('client_id', $filter->clientIds);
+        }
+
         if ($filter->since !== null) {
             $query->where('occurred_at', '>=', UtcDateTime::of($filter->since));
         }

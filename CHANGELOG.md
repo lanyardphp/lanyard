@@ -6,7 +6,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 ### `lanyard/lanyard`
 
-- An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
+- An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines, filtered by action, person, app (or any of several), group or time; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
 - `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
 - The audit log also records clients registered and their settings changed, security event streams set or removed, signing keys rotated or revoked and signal senders saved or removed, through the new `ProviderChanged` event; the API calls behind them take who made the change (`?string $actorId = null`).
 - `Clients::applySettings()` and `Groups::applySettings()` change several settings in one transaction, with "apply now"; `lanyard:client`, `lanyard:client-settings` and `lanyard:group` use them.
@@ -14,10 +14,12 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - `Consents::peopleAllowing()` counts the people who allowed each client, by client ID.
 - Admin roles held just in time: an owner, an app admin or an access admin, over everything or one group or app, made eligible with `lanyard:admin` (or `Lanyard\Admin\AdminRoles`), activated for at most four hours with a reason, ended at their time, and checked by `AdminRoles::allows()`. `lanyard:break-glass` makes an eligible owner one for an hour from the shell. Each change is in the audit log.
 - `AuthenticationRequests::clientFor()` gives the client of the authorize request a person was sent away from to sign in or confirm it's them, as stored, so those pages can name the app.
+- `Members::setExpiry()` and `Assignments::setPersonExpiry()` give a membership or a person's own assignment a new end, or none, without renewing one the sweep has ended; each is in the audit log (`member_expiry_set`, `assignment_expiry_set`).
 
 ### `lanyard/keyring`
 
 - Answers Lanyard's new `SignInGate` from `Keyring::allowSignInWhen()`, so someone the app turns away can't hold an admin role.
+- A new end for someone's membership or assignment goes in their security log, off their activity list, as the other changes to their access do.
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
 
 ### `lanyard/starter-kit`
@@ -35,6 +37,8 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - Registering, the password reset pages and the pages emailed links open are built like the sign-in page: 44 px fields and buttons (the show-password toggle and the sign-out links too), "Work email", and "Sign in" and "Sign out" where they said "Log in" and "Log out".
 - The launcher ("Your apps") greets the person and says when this session signed in, with which factors and at what level. Each app they can open is a letter saying when they last signed in there, and the apps to ask for and the apps signed in to are panels beside each other. Security and agents use 44 px buttons and fields, and the agents page is a panel list.
 - The consent, no-access, sign-out and error pages that Lanyard shows from the app's own views look like its other pages: the app's name above a paper card, Lanyard's colours in light and dark, chosen by the system or by the appearance setting without a script, and the webfonts, which their policy now allows from the app's own origin (`font-src 'self'`). Their buttons and fields are 44 px; the consent page's scopes are a list with ticks and its warning is ink, never amber; the no-access page says the decision shows on the person's apps page.
+- Access requests in the console (`/admin/requests`): a chip each for those waiting, approved, declined and ended, and a card for each request with the person's reason, the app's minimum level and the person's sign-in methods. An access admin over the app (or over every app) approves one, until the end of a day if they choose, or declines it; nobody decides their own, and only an owner decides an admin's. Below, the access that ends in the next 30 days, people's own and through a group, each with "Extend". A retired app's requests no longer wait for anyone. Each decision and extension names the admin in the audit log.
+- Activity in the console (`/admin/activity`): the audit log newest first, one line a row with what happened, to whom, at which app or group and who did it, a hundred rows a page, with a chip each for sign-ins, access, logout, signals and agents. Beside it each app's stream with its last signal delivered and any waiting or failed, and each signal sender with the last signal taken from it. An owner exports every row a chip reads as CSV or JSON Lines, after a verification in the last 5 minutes; the export is a row of its own. An app's activity tab names each action the same way.
 
 ## 0.1.0 (2026-11-24)
 

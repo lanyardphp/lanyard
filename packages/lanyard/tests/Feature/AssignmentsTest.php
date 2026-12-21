@@ -2,6 +2,7 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Access\Access;
 use Lanyard\Access\Assignments;
@@ -167,7 +168,60 @@ final class AssignmentsTest extends TestCase
         $this->assertRefused('group', ['There is no group "devs" (group).'], fn (Assignments $assignments) => $assignments->unassignGroup($this->client, 'devs', null));
         $this->assertRefused('person', ['Nobody signs in as "nobody@example.test" (person).'], fn (Assignments $assignments) => $assignments->assignPerson($this->client, 'nobody@example.test', null, null));
         $this->assertRefused('person', ['Nobody signs in as "nobody@example.test" (person).'], fn (Assignments $assignments) => $assignments->unassignPerson($this->client, 'nobody@example.test', null));
+        $this->assertRefused('person', ['Nobody signs in as "nobody@example.test" (person).'], fn (Assignments $assignments) => $assignments->setPersonExpiry($this->client, 'nobody@example.test', null, null));
         $this->assertSame(0, ClientAssignment::query()->count());
+    }
+
+    public function test_a_persons_assignment_gets_a_new_expiry_with_who_set_it_and_its_approval_kept(): void
+    {
+        $this->freezeSecond();
+        $ada = User::fixture('Ada');
+        $op = (string) User::fixture('Op')->getKey();
+        app(Assignments::class)->assignApproved($this->client, (string) $ada->getKey(), now()->addHour()->toImmutable(), $op);
+
+        $this->assertTrue(app(Assignments::class)->setPersonExpiry($this->client, $ada->email, '+1 day', $op));
+
+        $assignment = ClientAssignment::query()->sole();
+        $this->assertEquals(now()->addDay(), $assignment->expires_at);
+        $this->assertSame([(string) $ada->getKey(), $op], [$assignment->requested_by, $assignment->approved_by]);
+        $row = DB::table('lanyard_audit_events')->orderByDesc('id')->first();
+        $this->assertSame(['assignment_expiry_set', $op, (string) $ada->getKey(), $this->client->id], [$row?->action, $row?->actor_id, $row?->user_id, $row?->client_id]);
+        $this->assertSame(['expires_at' => now()->addDay()->toIso8601ZuluString()], json_decode((string) $row?->details, true));
+        $this->travel(2)->hours();
+        $this->assertTrue(app(Access::class)->mayUse((string) $ada->getKey(), $this->client));
+
+        app(Assignments::class)->setPersonExpiry($this->client, $ada->email, null, null);
+
+        $this->assertNull(ClientAssignment::query()->sole()->expires_at);
+    }
+
+    public function test_only_a_persons_own_assignment_the_sweep_hasnt_ended_gets_a_new_expiry(): void
+    {
+        $this->freezeSecond();
+        $ada = User::fixture('Ada');
+        $bob = User::fixture('Bob');
+        app(Members::class)->add('staff', $bob->email, null, null);
+        app(Assignments::class)->assignGroup($this->client, 'staff', '+1 hour', null);
+        app(Assignments::class)->assignPerson($this->client, $ada->email, '+1 hour', null);
+        $this->travel(2)->hours();
+        ClientAssignment::query()->whereNotNull('user_id')->update(['ended_at' => now()]);
+
+        $this->assertFalse(app(Assignments::class)->setPersonExpiry($this->client, $ada->email, '+1 day', null));
+        $this->assertFalse(app(Assignments::class)->setPersonExpiry($this->client, $bob->email, '+1 day', null));
+
+        $this->assertEquals([now()->subHour(), now()->subHour()], ClientAssignment::query()->orderBy('id')->pluck('expires_at')->all());
+        $this->assertFalse(app(Access::class)->mayUse((string) $ada->getKey(), $this->client));
+        $this->assertSame(0, DB::table('lanyard_audit_events')->where('action', 'assignment_expiry_set')->count());
+    }
+
+    public function test_an_expiry_in_the_past_changes_no_assignment(): void
+    {
+        $this->freezeSecond();
+        $ada = User::fixture('Ada');
+        app(Assignments::class)->assignPerson($this->client, $ada->email, '+1 hour', null);
+
+        $this->assertRefused('expires', ['The expiry (expires) has to be in the future, and '.now()->subMinute()->toIso8601ZuluString().' isn\'t.'], fn (Assignments $assignments) => $assignments->setPersonExpiry($this->client, $ada->email, '-1 minute', null));
+        $this->assertEquals(now()->addHour(), ClientAssignment::query()->sole()->expires_at);
     }
 
     public function test_an_expiry_in_the_past_assigns_nobody(): void
