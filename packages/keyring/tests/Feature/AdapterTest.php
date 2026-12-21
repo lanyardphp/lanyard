@@ -231,6 +231,24 @@ final class AdapterTest extends TestCase
         $this->assertSame(['aal1', ['otp'], $now - 50], [$context->acr, $context->amr, $context->authTime]);
     }
 
+    /**
+     * As Keyring's freshness has it (provedSince()): a factor that can't say
+     * when it was proved wasn't proved within max_age, however recently
+     * Keyring checked it, so the code checked within it holds aal1 alone.
+     */
+    public function test_with_max_age_a_factor_proved_at_an_unknown_time_counts_for_nothing(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 120, authenticatedAt: Verification::UNKNOWN),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 60),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal1', ['otp'], $now - 60], [$context->acr, $context->amr, $context->authTime]);
+    }
+
     /** At AAL1 the factor reported is the one proved last, not the one checked last on an older sign in. */
     public function test_at_aal1_amr_names_the_factor_proved_last(): void
     {
