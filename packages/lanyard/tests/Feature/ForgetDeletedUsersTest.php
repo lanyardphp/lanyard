@@ -2,6 +2,7 @@
 
 namespace Lanyard\Tests\Feature;
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -70,5 +71,23 @@ final class ForgetDeletedUsersTest extends TestCase
         $this->assertFalse(DB::table('lanyard_admin_roles')->where('user_id', $adaId)->exists());
         $this->assertCount(1, $roles->of($grace));
         $this->assertSame(2, DB::table('lanyard_audit_events')->where(['action' => 'admin_role_revoked', 'user_id' => $adaId, 'actor_id' => null])->count());
+    }
+
+    public function test_deleting_a_user_reads_their_admin_roles_once(): void
+    {
+        $ada = User::fixture('Ada');
+        $adaId = (string) $ada->getKey();
+        $roles = app(AdminRoles::class);
+        $roles->grant($adaId, Role::Owner, RoleScope::everything(), null);
+        $roles->grant($adaId, Role::AccessAdmin, RoleScope::group(7), null);
+
+        $readsOfAllTheirRoles = 0;
+        DB::listen(function (QueryExecuted $query) use (&$readsOfAllTheirRoles, $adaId) {
+            $readsOfAllTheirRoles += str_contains($query->sql, 'lanyard_admin_roles') && $query->bindings === [$adaId] ? 1 : 0;
+        });
+
+        $ada->delete();
+
+        $this->assertSame(1, $readsOfAllTheirRoles);
     }
 }
