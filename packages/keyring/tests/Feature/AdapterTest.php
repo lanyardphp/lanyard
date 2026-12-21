@@ -14,6 +14,7 @@ use Keyring\Enums\Category;
 use Keyring\Events\EveryoneSignedOut;
 use Keyring\Facades\Keyring;
 use Keyring\Factors\Password;
+use Keyring\Factors\SingleSignOn;
 use Keyring\Factors\Totp;
 use Keyring\Login\Verification;
 use Keyring\Sessions\SessionAssurance;
@@ -190,6 +191,40 @@ final class AdapterTest extends TestCase
         $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
 
         $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 90], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /**
+     * Within a max_age goes by when each factor was proved, as Keyring's
+     * freshness does: a sign in through an identity provider checked a
+     * moment ago on a session the person started there an hour ago counts
+     * for neither the claims nor auth_time, which stays within max_age.
+     */
+    public function test_with_max_age_a_factor_checked_within_it_but_proved_before_it_counts_for_nothing(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 100),
+            new Verification(Totp::KEY, null, [Category::Possession], at: $now - 50),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: $now - 300));
+
+        $this->assertSame(['aal2', ['pwd', 'otp', 'mfa'], $now - 100], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /** At AAL1 the factor reported is the one proved last, not the one checked last on an older sign in. */
+    public function test_at_aal1_amr_names_the_factor_proved_last(): void
+    {
+        $now = now()->getTimestamp();
+        app(SessionAssurance::class)->reset([
+            new Verification(Password::KEY, null, [Category::Knowledge], at: $now - 100),
+            new Verification(SingleSignOn::KEY, null, [Category::Knowledge], at: $now - 50, authenticatedAt: $now - 3600),
+        ]);
+
+        $context = app(Assurance::class)->context(Request::create('/'), new AssuranceRequirement('aal1', verifiedSince: null));
+
+        $this->assertSame(['aal1', ['pwd'], $now - 100], [$context->acr, $context->amr, $context->authTime]);
     }
 
     public function test_a_session_meets_what_it_has_proved(): void
