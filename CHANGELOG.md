@@ -34,6 +34,10 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - A password removed (`DELETE /user/password`, or `PasswordChanges::forceRemove()`) goes to apps with a stream as a CAEP credential-change, `password` `delete`.
 - A step-up Keyring refuses with a 403 (nothing the account counts on can confirm it, an impersonation, or no enrollment page) sends the client `access_denied`, where Keyring's 403 page used to show.
 
+### `lanyard/connect`
+
+- A password reset disconnects identities only for a user of the connector's user model and table: a reset on another user table's broker (an admins table, even of a subclass of the user model) no longer disconnects the identities, and ends the sessions, of the user with the same ID. With `users.subject_column`, it no longer fails on a table without the column.
+
 ### `lanyard/starter-kit`
 
 Retired: no more releases of the kit, and `composer create-project lanyard/starter-kit` goes with it. The standalone identity provider is lanyardphp/server, released from its own repository; its changes are in [its changelog](https://github.com/lanyardphp/server/blob/main/CHANGELOG.md).
