@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 use Lanyard\Events\ProviderChanged;
+use Lanyard\Http\Controllers\JwksController;
 use Lanyard\Models\SigningKey;
 use Lanyard\Security\Secrets;
 use Lanyard\Support\UtcDateTime;
@@ -81,15 +82,43 @@ class SigningKeys
     }
 
     /**
+     * rotate(), once the next key has been in the JWKS for as long as
+     * relying parties may cache it (JwksController::MAX_AGE_SECONDS): until
+     * then, those that don't fetch it again for a kid they don't know would
+     * reject what it signs. What the schedule and the console run. The next
+     * key is read under the rotation's lock, so of two rotations at once the
+     * second sees the next key the first made.
+     *
+     * @param  string|null  $actorId  as for rotate()
+     *
+     * @throws RotationTooSoon
+     */
+    public function rotateUnlessTooSoon(?string $actorId = null): void
+    {
+        $this->db->transaction(function () use ($actorId) {
+            $this->events->dispatch(new ProviderChanged(ProviderChanged::SIGNING_KEY_ROTATED, null, $actorId, $this->promote(unlessTooSoon: true)));
+        });
+    }
+
+    /**
      * rotate()'s keys, in the caller's transaction.
      *
      * @return array{kid: string, retired_kid: string|null, next_kid: string} the key now current, the one it retired (none the first time) and the new next one
+     *
+     * @throws RotationTooSoon
      */
-    private function promote(): array
+    private function promote(bool $unlessTooSoon = false): array
     {
         $now = $this->clock->now();
         $current = SigningKey::query()->where('state', SigningKeyState::Current)->lockForUpdate()->first();
-        $promoted = SigningKey::query()->where('state', SigningKeyState::Next)->lockForUpdate()->first() ?? SigningKey::generate($this->secrets);
+        $promoted = SigningKey::query()->where('state', SigningKeyState::Next)->lockForUpdate()->first();
+        $nextPublishedAt = $promoted?->created_at->toImmutable();
+
+        if ($unlessTooSoon && $nextPublishedAt?->addSeconds(JwksController::MAX_AGE_SECONDS)->isAfter($now)) {
+            throw new RotationTooSoon($nextPublishedAt, JwksController::MAX_AGE_SECONDS);
+        }
+
+        $promoted ??= SigningKey::generate($this->secrets);
         $next = SigningKey::generate($this->secrets);
 
         $current?->forceFill(['state' => SigningKeyState::Retired, 'retired_at' => $now])->save();

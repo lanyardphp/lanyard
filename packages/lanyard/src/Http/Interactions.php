@@ -64,7 +64,7 @@ final readonly class Interactions
             return null;
         }
 
-        if (! is_string($configured) || preg_match('~^/(?!/)[^\x00-\x20\x7F\\\\?#]*$~', $configured) !== 1) {
+        if (! is_string($configured) || preg_match('~^/(?!/)[^\x00-\x20\x7F\\\\?#]*$~D', $configured) !== 1) {
             throw UnsafeInteractionsFrontend::for($configured);
         }
 

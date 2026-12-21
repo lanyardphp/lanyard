@@ -358,7 +358,7 @@ final class HeadlessInteractionsTest extends TestCase
 
     public function test_boot_refuses_a_frontend_that_isnt_a_path_on_this_site(): void
     {
-        foreach (['interaction', '', ' /interaction', 'https://evil.example/interaction', '//evil.example', '/\\evil.example', '/interaction?page=1', '/inter action', 42, ['/interaction']] as $frontend) {
+        foreach (['interaction', '', ' /interaction', 'https://evil.example/interaction', '//evil.example', '/\\evil.example', '/interaction?page=1', '/inter action', "/interaction\n", "/\n", 42, ['/interaction']] as $frontend) {
             config(['lanyard.interactions.frontend' => $frontend]);
 
             try {
