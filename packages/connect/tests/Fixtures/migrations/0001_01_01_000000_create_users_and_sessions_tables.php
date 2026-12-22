@@ -21,6 +21,15 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // A second user table (Fixtures\Admin), with no subject column.
+        Schema::create('admins', function (Blueprint $table) {
+            $table->id();
+            $table->string('email')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->foreignId('user_id')->nullable()->index();

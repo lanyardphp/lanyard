@@ -10,7 +10,9 @@
 #
 # Without --push it takes no outward step and prints the commands of
 # RELEASING.md's go list, read from it. With --push, which refuses to start
-# while this checkout has uncommitted changes, it then pushes, by URL
+# while this checkout has uncommitted changes, or anywhere but at the commit
+# tagged v<release_version> on origin/main (a clone of the tag, as the go
+# list makes it), it then pushes, by URL
 # (push_url in bin/release/repos, never a configured remote, never a token in
 # the URL), to the repos named, or all of them: the splits and the example
 # app get main and their v<release_version> tag. The monorepo, developed on
@@ -53,6 +55,15 @@ if [[ -n $push && -n $(git -C "$idp" status --porcelain) ]]; then
     echo "publish: $idp has uncommitted changes, which --push would leave out of what it pushes though its tests ran them; commit them first" >&2
     exit 73
 fi
+# The splits hold this checkout's packages/: with --push, the release as
+# tagged on main, never a release branch, which lacks what main gained.
+if [[ -n $push ]]; then
+    tagged=$(git -C "$idp" rev-parse -q --verify "refs/tags/v$release_version^{commit}" || true)
+    if [[ $(git -C "$idp" rev-parse HEAD) != "$tagged" ]] || ! git -C "$idp" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
+        echo "publish: --push builds the release only from the commit tagged v$release_version on origin/main, in a clone of the tag (RELEASING.md); $idp is at $(git -C "$idp" rev-parse --short HEAD)" >&2
+        exit 65
+    fi
+fi
 out=${release_out:-${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-release}
 mono=$out/export/$monorepo splits_dir=$out/splits dist=$out/dist
 example=$out/apps/$example_app
@@ -81,7 +92,7 @@ step 'export, example app, splits, dist'
 [[ -d $out/apps ]] || marked_dir "$out/apps"
 "$here/export" "$out/export"
 "$here/example-app" "$mono/$rp_dir" "$example"
-"$here/split" "$mono" "$splits_dir" | sed '/^# Not pushed/,$d' # publish prints its own
+"$here/split" "$mono" "$splits_dir"
 "$here/dist" "$splits_dir" "$dist"
 
 step 'scan'

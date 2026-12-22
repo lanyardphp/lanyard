@@ -3,10 +3,8 @@
 # <dir>/lanyard): for each package in bin/release/repos's splits, the export
 # gets a branch split/<folder> by git subtree split, and <dir>/<repo>.git, a
 # bare repo with no remote, takes it as main, tagged v<release_version>.
-#
-# With --push, each bare repo then pushes main and the tag to push_url <repo>
-# (never a configured remote, never a token in the URL); without it, the push
-# commands are printed and nothing leaves this machine.
+# Nothing leaves this machine: bin/release/publish --push pushes them, from
+# the release's tag on main only.
 #
 # A folder this makes gets a .lanyard-split marker; <dir>/<repo>.git is
 # replaced only when it carries one.
@@ -16,12 +14,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=bin/release/repos
 . "$here/repos"
 
-usage='usage: bin/release/split [--push] <export> <dir>'
-push=
-if [[ ${1-} == --push ]]; then
-    push=1
-    shift
-fi
+usage='usage: bin/release/split <export> <dir>'
 if [[ $# -ne 2 ]]; then
     echo "$usage" >&2
     exit 64
@@ -37,7 +30,6 @@ tag=v$release_version
 # No hooks, and no automatic maintenance in the export or the splits.
 git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
 
-commands=()
 for entry in "${splits[@]}"; do
     folder=${entry%%:*} repo=${entry#*:}
     git -C "$src" rev-parse -q --verify "HEAD:packages/$folder" >/dev/null ||
@@ -57,15 +49,4 @@ for entry in "${splits[@]}"; do
     rm -f "$bare/FETCH_HEAD" # it names the export's path
     git -C "$bare" tag "$tag" main
     printf '%s %s\n' "$(git -C "$bare" rev-parse main)" "$bare"
-    commands+=("$(printf 'git -C %q push %q refs/heads/main refs/tags/%q' "$bare" "$(push_url "$repo")" "$tag")")
-done
-
-if [[ -z $push ]]; then
-    echo '# Not pushed. bin/release/split --push runs:'
-    printf '%s\n' "${commands[@]}"
-    exit 0
-fi
-for entry in "${splits[@]}"; do
-    repo=${entry#*:}
-    git -C "$dir/$repo.git" push "$(push_url "$repo")" refs/heads/main "refs/tags/$tag"
 done
