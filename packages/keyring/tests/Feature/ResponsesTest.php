@@ -216,7 +216,7 @@ final class ResponsesTest extends TestCase
     /** @return TestResponse<Response> */
     private function addAuthenticatorApp(): TestResponse
     {
-        $secret = $this->postJson(route('keyring.authenticators.store', 'totp'))->assertOk()->json('enrollment.secret');
+        $secret = $this->postJson(route('keyring.authenticators.store', 'totp'), ['password' => 'password'])->assertOk()->json('enrollment.secret');
 
         return $this->postJson(route('keyring.authenticators.confirm', 'totp'), ['code' => $this->totpCode($secret)]);
     }

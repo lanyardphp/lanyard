@@ -14,6 +14,11 @@
 # once, maybe before the apps have it in the JWKS they cache. A miss prints
 # the file.
 #
+# Then the upgrade guide: packages/lanyard/UPGRADING.md names the version of
+# keyring/keyring that lanyard/keyring requires (`keyring/keyring` `^…`), so
+# moving to a new Keyring comes with the steps it takes: Keyring's UPGRADE.md
+# and the migrations it only publishes.
+#
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
 # packages/ through bin/ci/with-siblings, as bin/ci/package-tests does) and
@@ -138,6 +143,14 @@ while IFS= read -r file; do
     rotation_steps=missing
 done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'config/*.php' 'packages/*/config/*.php')
 [[ $rotation_steps == ok ]] || exit 1
+
+printf 'the upgrade guide names the keyring/keyring version lanyard/keyring requires\n'
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+keyring_constraint=$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["require"]["keyring/keyring"];' packages/keyring/composer.json)
+if ! grep -qF "\`keyring/keyring\` \`$keyring_constraint\`" packages/lanyard/UPGRADING.md; then
+    echo "packages/lanyard/UPGRADING.md doesn't say lanyard/keyring requires \`keyring/keyring\` \`$keyring_constraint\`, nor how to move to it" >&2
+    exit 1
+fi
 
 vendor/bin/pint --test
 

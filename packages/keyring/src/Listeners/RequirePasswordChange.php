@@ -14,10 +14,10 @@ use Lanyard\Signals\Effects;
  * The hold doesn't refuse the reported password: it still signs in (with the
  * account's second factor, if it has one), and every page then sends whoever
  * signed in to choose a new one, so on an account without a second factor
- * whoever has the password and signs in first keeps it. Keyring 0.3 gives the
- * adapter no way to refuse a password outright. In the transaction that accepts
- * the signal, so a hold that fails takes the sign-out back and the sender sends
- * again.
+ * whoever has the password and signs in first keeps it. Keyring 0.8.2 gives
+ * the adapter no way to refuse a password outright. In the transaction that
+ * accepts the signal, so a hold that fails takes the sign-out back and the
+ * sender sends again.
  */
 final readonly class RequirePasswordChange
 {

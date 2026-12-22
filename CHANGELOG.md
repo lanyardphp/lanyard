@@ -21,12 +21,17 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - The monthly key rotation (`lanyard:keys:rotate --unless-too-soon`) waits until the next key has been in the JWKS for as long as relying parties may cache it (an hour), so a rotation from the console just before doesn't promote a key they may not have. `SigningKeys::rotateUnlessTooSoon()` checks it under the rotation's lock and throws `RotationTooSoon` until then.
 - `Lanyard\Health\Readiness` answers a load balancer's readiness probe: 200 while the database, the cache and a current signing key work, 503 when one doesn't, with the scheduler's heartbeat (left by `lanyard:sweep`) reported as `ok` or `late` without deciding it.
 - A frontend of the host's own, such as a single-page app on the same site, can show the consent, no-access, logout and error pages: with `interactions.frontend` set, Lanyard sends the browser there with a short-lived handle, and the app reads the page and sends the person's answer through two JSON routes. Lanyard's own pages stay the default. `Lanyard\Testing\ProtocolConformance` runs against such a host too, reading and answering each page through its handle.
+- A step-up the host can't make (`Assurance::stepUp()` throws the new `CannotStepUp`) sends the client `access_denied` instead of leaving the person on an error page at the provider.
 
 ### `lanyard/keyring`
 
 - Answers Lanyard's new `SignInGate` from `Keyring::allowSignInWhen()`, so someone the app turns away can't hold an admin role.
 - A new end for someone's membership or assignment goes in their security log, off their activity list, as the other changes to their access do.
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
+- Requires `keyring/keyring` `^0.8.2`, which fixes GHSA-w55q-fgxg-w3gg (a sign-in method added from a stolen session or password could approve account changes at once), and so Laravel 13.46.0 and Keyring's three new migrations. A password reset that takes off a key added within the week, as 0.8.2 does, reports it as a credential-change `delete`.
+- `auth_time` is when the oldest verification behind `amr` was proved, as Keyring's step-up docs say, which an identity provider's sign in may put before Keyring checked it; before, it was when Keyring checked it. With `max_age`, `acr`, `amr` and `auth_time` count only what was proved since its moment, so `auth_time` is never before it, and a verification that can't say when it was proved counts for nothing. Where Keyring asks the level and the `max_age` in turn (an account that can't prove the level afresh), `acr` and `amr` stand on what still counts toward the level, as Keyring's step-up lets it through, so the code meets the client's minimum level.
+- A password removed (`DELETE /user/password`, or `PasswordChanges::forceRemove()`) goes to apps with a stream as a CAEP credential-change, `password` `delete`.
+- A step-up Keyring refuses with a 403 (nothing the account counts on can confirm it, an impersonation, or no enrollment page) sends the client `access_denied`, where Keyring's 403 page used to show.
 
 ### `lanyard/starter-kit`
 
