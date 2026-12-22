@@ -230,6 +230,29 @@ final class AuditLogTest extends TestCase
     }
 
     /**
+     * Ada, in staff, is signed in to two apps. A minimum set and applied
+     * now at the first, then at staff, reads set, applied, then the logout
+     * token it delivered: the row comes before the sign-outs it makes.
+     */
+    public function test_a_minimum_applied_now_is_logged_before_the_sign_outs_it_makes(): void
+    {
+        $other = $this->registerApp('other');
+        app(Groups::class)->create('staff', null, null);
+        app(Members::class)->add('staff', $this->ada->email, null, null);
+        $this->host()->signIn($this->ada, 'low');
+        $this->signInTo($this->client);
+        $this->signInTo($other);
+        DB::table(self::TABLE)->delete();
+
+        app(Clients::class)->applySettings($this->client, ['min_acr' => 'high'], applyNow: true, actorId: 'op');
+        $this->assertSame(['client_minimum_set', 'minimum_applied', 'logout_delivered'], array_column($this->rows(), 'action'));
+        DB::table(self::TABLE)->delete();
+
+        app(Groups::class)->applySettings('staff', ['min_acr' => 'high'], applyNow: true, actorId: 'op');
+        $this->assertSame(['group_minimum_set', 'minimum_applied', 'logout_delivered'], array_column($this->rows(), 'action'));
+    }
+
+    /**
      * Ada, in staff, is signed in to the app. Apply now where no minimum
      * would result (none kept, or one cleared with it) is refused under
      * min_acr, changes nothing and signs nobody out.

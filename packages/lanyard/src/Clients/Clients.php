@@ -539,7 +539,7 @@ class Clients
      */
     public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
-        return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
+        $changes = function () use ($client, $settings, $applyNow, $actorId): array {
             $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
             $client->setRawAttributes($locked->getAttributes(), true);
 
@@ -592,13 +592,21 @@ class Clients
                 default => $this->assignments->replaceGroups($client, $access, $actorId),
             };
 
-            if (! $applyNow) {
-                return ['losing' => $losing, 'signed_out' => []];
+            if ($applyNow) {
+                $this->events->dispatch(new AccessChanged(AccessChanged::MINIMUM_APPLIED, null, $actorId, ['client_id' => $client->id, 'min_acr' => $client->min_acr]));
             }
 
-            $this->events->dispatch(new AccessChanged(AccessChanged::MINIMUM_APPLIED, null, $actorId, ['client_id' => $client->id, 'min_acr' => $client->min_acr]));
+            return $losing;
+        };
 
-            return ['losing' => $losing, 'signed_out' => $this->minimums->applyAt($client)];
+        return $this->db->transaction(function () use ($changes, $client, $applyNow) {
+            // A transaction of their own inside this one: what nested
+            // transactions dispatch after commit runs in the order they
+            // committed, so the changes' rows, minimum_applied last, come
+            // ahead of the logout tokens applyAt()'s own transaction owes.
+            $losing = $this->db->transaction($changes);
+
+            return ['losing' => $losing, 'signed_out' => $applyNow ? $this->minimums->applyAt($client) : []];
         });
     }
 
