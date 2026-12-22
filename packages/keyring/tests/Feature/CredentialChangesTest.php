@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Keyring\Changes\PasswordChanges;
 use Keyring\Events\AuthenticatorAdded;
 use Keyring\Events\AuthenticatorRemoved;
+use Keyring\Events\PasswordRemoved;
 use Keyring\Facades\Keyring;
 use Keyring\Models\Authenticator;
 use Lanyard\Keyring\Tests\Fixtures\UpdatePassword;
@@ -60,7 +61,8 @@ final class CredentialChangesTest extends TestCase
         $this->assertSame([['password', 'update']], $this->credentialChanges());
     }
 
-    public function test_a_password_reset_is_a_password_update(): void
+    /** Since keyring 0.8.2 a reset takes off a key added within the week, which is a delete of its own. */
+    public function test_a_password_reset_is_a_password_update_and_takes_off_a_key_added_this_week(): void
     {
         $user = User::fixture();
         $this->streamedAppFor($user);
@@ -69,7 +71,32 @@ final class CredentialChangesTest extends TestCase
             $user->forceFill(['password' => 'a-new-long-passphrase'])->save();
         });
 
+        $this->assertSame([['fido2-roaming', 'delete'], ['password', 'update']], $this->credentialChanges());
+    }
+
+    public function test_a_password_reset_beside_a_key_older_than_a_week_is_only_a_password_update(): void
+    {
+        $this->travel(-8)->days();
+        $user = User::fixture();
+        $this->travelBack();
+        $this->streamedAppFor($user);
+
+        app(PasswordChanges::class)->reset($user, function () use ($user) {
+            $user->forceFill(['password' => 'a-new-long-passphrase'])->save();
+        });
+
         $this->assertSame([['password', 'update']], $this->credentialChanges());
+    }
+
+    /** By the person (DELETE /user/password) or by the app (forceRemove()): Keyring's PasswordRemoved either way. */
+    public function test_a_password_removed_is_a_password_delete(): void
+    {
+        $user = User::fixture();
+        $this->streamedAppFor($user);
+
+        PasswordRemoved::dispatch($user);
+
+        $this->assertSame([['password', 'delete']], $this->credentialChanges());
     }
 
     /** @param  callable(): Authenticator  $authenticator */

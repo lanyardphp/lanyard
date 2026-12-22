@@ -126,7 +126,9 @@ class ConnectServiceProvider extends PackageServiceProvider
      * to the account before it can't be trusted: whoever registered the
      * address before its owner came may have connected their own. Each is
      * disconnected and the sessions it signed in end; the owner connects
-     * theirs again. Breeze's and Fortify's resets fire the event.
+     * theirs again. Breeze's and Fortify's resets fire the event, for any
+     * broker: a reset of another user table's is someone else's and
+     * disconnects nothing (ShadowUsers::unlinkAll()).
      */
     private function disconnectIdentitiesAtPasswordReset(Dispatcher $events): void
     {

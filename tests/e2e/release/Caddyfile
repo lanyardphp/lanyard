@@ -1,4 +1,4 @@
-# TLS for the four hosts with the run's certificate (prepare), and PHP over
+# TLS for both hosts with the run's certificate (prepare), and PHP over
 # FastCGI, as tests/e2e/compose/Caddyfile serves the demo.
 {
 	admin off
@@ -7,20 +7,6 @@
 lanyard-breeze.test {
 	tls /ca/server.crt /ca/server.key
 	root * /src/lanyard-breeze/public
-	php_fastcgi web:9000
-	file_server
-}
-
-lanyard-kit.test {
-	tls /ca/server.crt /ca/server.key
-	root * /src/my-idp/public
-	php_fastcgi web:9000
-	file_server
-}
-
-example-kit.test {
-	tls /ca/server.crt /ca/server.key
-	root * /src/example-kit/public
 	php_fastcgi web:9000
 	file_server
 }

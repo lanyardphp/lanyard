@@ -149,12 +149,18 @@ final readonly class ShadowUsers
     }
 
     /**
-     * Disconnect the user from every provider, configured or not.
+     * Disconnect the user from every provider, configured or not. A user of
+     * another table (another model, or the user model's subclass on a table
+     * of its own) is someone else, whatever their ID, and has none.
      *
      * @return array<string, string> the subjects that were linked, by the name of their provider; one no longer configured is left out
      */
     public function unlinkAll(Authenticatable&Model $user): array
     {
+        if (! $this->isOfUserModel($user)) {
+            return [];
+        }
+
         $column = $this->subjectColumn();
 
         if ($column !== null) {
@@ -177,6 +183,17 @@ final readonly class ShadowUsers
         $identities()->delete();
 
         return $subs;
+    }
+
+    /** A record of the user model: an instance of it (a subclass too) on its connection and table. */
+    private function isOfUserModel(Model $user): bool
+    {
+        $model = $this->model();
+        $users = new $model;
+
+        return $user instanceof $users
+            && $user->getConnection()->getName() === $users->getConnection()->getName()
+            && $user->getTable() === $users->getTable();
     }
 
     /** @return string|null the subject the column held */

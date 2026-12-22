@@ -9,6 +9,7 @@ use Keyring\Events\AuthenticatorAdded;
 use Keyring\Events\AuthenticatorRemoved;
 use Keyring\Events\EveryoneSignedOut;
 use Keyring\Events\PasswordChanged;
+use Keyring\Events\PasswordRemoved;
 use Keyring\Events\PasswordReset;
 use Keyring\Events\RegisteredSessionEnded;
 use Keyring\KeyringManager;
@@ -140,6 +141,7 @@ final class KeyringServiceProvider extends PackageServiceProvider
     private function reportCredentialChanges(Dispatcher $events): void
     {
         $events->listen([PasswordChanged::class, PasswordReset::class], [ReportCredentialChanges::class, 'passwordChanged']);
+        $events->listen(PasswordRemoved::class, [ReportCredentialChanges::class, 'passwordRemoved']);
         $events->listen(AuthenticatorAdded::class, [ReportCredentialChanges::class, 'authenticatorAdded']);
         $events->listen(AuthenticatorRemoved::class, [ReportCredentialChanges::class, 'authenticatorRemoved']);
     }

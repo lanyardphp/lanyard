@@ -1,8 +1,7 @@
 # shellcheck shell=bash disable=SC2034
 # The one place for what publishing names: the repositories and their push
 # URLs, the exported commits' author and date, the test relying party's folder,
-# the server checkout the starter kit is built from, the export's name
-# rewrites and what never leaves this machine. Sourced by the
+# the export's name rewrites and what never leaves this machine. Sourced by the
 # scripts beside it (. "$(dirname "$0")/repos"); a different answer is a
 # one-line change here and a rerun. Bash 3.2 (macOS), so no associative arrays.
 # (SC2034: the variables are for the scripts that source this file.)
@@ -13,7 +12,6 @@ monorepo=lanyard
 # packages/<folder>:<split repository>; the Composer names (lanyard/lanyard,
 # lanyard/keyring, ...) are in each package's composer.json.
 splits=(lanyard:lanyard-core keyring:lanyard-keyring laravel:lanyard-laravel directory:lanyard-directory connect:lanyard-connect)
-starter_kit=starter-kit
 example_app=example-app
 # Every package's version, in lockstep: the splits' tag is v<this>, the
 # dist's packages.json gives it.
@@ -40,9 +38,6 @@ as_release_author() {
 
 # The test relying party's folder in the monorepo: never published, never hosted.
 rp_dir=tests/relying-party
-# The server checkout (lanyardphp/server) beside this one, ../<this>, which
-# bin/release/publish builds the starter kit from.
-server_dir=lanyard-server
 
 # The private checkouts' names, rewritten in the export to the monorepo's, in
 # this order, as literal strings (from|to): hosts (keyring-sso-idp.test),
@@ -82,8 +77,3 @@ private_path() { # path from the monorepo's root; matches at any depth too
 # The only files in the export that may hold a PEM private key header
 # (bin/release/export refuses any other): none.
 private_keys=()
-# The same for the starter kit (bin/release/starter-kit refuses any other):
-kit_private_keys=(
-    # Holds no key: it asserts that stored signing keys never hold a PEM header.
-    tests/Feature/Oidc/SecretsTest.php
-)

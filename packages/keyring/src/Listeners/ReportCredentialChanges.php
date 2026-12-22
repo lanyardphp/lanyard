@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Keyring\Events\AuthenticatorAdded;
 use Keyring\Events\AuthenticatorRemoved;
 use Keyring\Events\PasswordChanged;
+use Keyring\Events\PasswordRemoved;
 use Keyring\Events\PasswordReset;
 use Keyring\Factors\Totp;
 use Keyring\Models\Authenticator;
@@ -14,13 +15,13 @@ use Lanyard\SecurityEvents\SecurityEvents;
 /**
  * Keyring's credential changes, reported to Lanyard in CAEP's words
  * (SecurityEvents::credentialChanged()), so apps with a stream are sent
- * credential-change: a password changed or reset is an update, an
- * authenticator added a create and one removed a delete. An authenticator
- * app is app, a security key or passkey fido2-platform when it said it's
- * built in (the internal transport) and fido2-roaming otherwise. CAEP has
- * no type for recovery codes, email codes or an app's own factor, so those
- * report nothing: recovery codes only go with a factor that does, and an
- * email code is never a factor.
+ * credential-change: a password changed or reset is an update and one
+ * removed a delete, an authenticator added a create and one removed a
+ * delete. An authenticator app is app, a security key or passkey
+ * fido2-platform when it said it's built in (the internal transport) and
+ * fido2-roaming otherwise. CAEP has no type for recovery codes, email codes
+ * or an app's own factor, so those report nothing: recovery codes only go
+ * with a factor that does, and an email code is never a factor.
  *
  * Synchronous, after Keyring saved the change: the SET is owed before the
  * request answers. By the user's ID, which names the same person to Lanyard
@@ -34,6 +35,11 @@ final readonly class ReportCredentialChanges
     public function passwordChanged(PasswordChanged|PasswordReset $event): void
     {
         $this->report($event->user, 'password', 'update');
+    }
+
+    public function passwordRemoved(PasswordRemoved $event): void
+    {
+        $this->report($event->user, 'password', 'delete');
     }
 
     public function authenticatorAdded(AuthenticatorAdded $event): void

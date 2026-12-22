@@ -25,12 +25,11 @@ Each package is MIT licensed and has its own README and test suite. They're rele
 ```bash
 composer require lanyard/lanyard lanyard/laravel     # embed it into an app on Laravel's own auth
 composer require lanyard/lanyard lanyard/keyring     # embed it into an app on Keyring
-composer create-project lanyard/starter-kit my-idp   # a standalone identity provider
 composer require lanyard/connect                     # an app that signs in through it
 ```
 
 1. **Embed it into an existing app.** The core plus the adapter for how your app signs people in: [`lanyard/laravel`](packages/laravel/README.md) (its README's install block is a complete install, which CI runs as written in a fresh Breeze app) or [`lanyard/keyring`](packages/keyring/README.md). The IdP then shares your app's code and database, so a bug in your app can reach it; [the threat model](docs/threat-model.md) says what that means.
-2. **A standalone identity provider.** The starter kit, `lanyard/starter-kit`: a Laravel app (React and Inertia) whose sign-in is Keyring (passwords, passkeys, security keys, two-factor), with the core, the Keyring adapter and the directory installed. Its source is the app in [lanyardphp/server](https://github.com/lanyardphp/server), and [its README](https://github.com/lanyardphp/server/blob/main/bin/release/starter-kit.d/README.md) has the first run.
+2. **A standalone identity provider.** The server, [lanyardphp/server](https://github.com/lanyardphp/server): a Laravel app whose sign-in is Keyring (passwords, passkeys, security keys, two-factor), with the core, the Keyring adapter and the directory installed. It ships as releases of that repository, not as a Composer package, and its README says how to run it.
 3. **Connect an app.** [`lanyard/connect`](packages/connect/README.md) signs an app in through Lanyard or any other OpenID provider. An app with a login of its own keeps it, in one of three setups its README describes: an SSO button beside it, a local account linked to its SSO identity, or SSO required per email domain.
 
 ## This repository

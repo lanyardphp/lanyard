@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Writes <dir>, a Composer repository (type composer) of zips standing in for
-# Packagist: for each split in <splits> (bin/release/split's <dir>), and the
-# starter kit when <kit> (bin/release/starter-kit's <dir>) is given, the zip
+# Packagist: for each split in <splits> (bin/release/split's <dir>), the zip
 # git archive makes of v<release_version>, left exactly as made, and
 # packages.json, giving each package's composer.json at that tag plus its
 # version and dist (type zip, the zip's file_url and sha1). Each zip's listing
-# is checked against an allow-list below (the kit's holds its tests), and
-# packages.json is written only when every zip passes.
+# is checked against an allow-list below, and packages.json is written only
+# when every zip passes.
 #
 # Use it as a repository of type composer whose url is file_url <dir>.
 # A folder this makes gets a .lanyard-dist marker, and <dir> is replaced only
@@ -17,8 +16,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=bin/release/repos
 . "$here/repos"
 
-usage='usage: bin/release/dist <splits> <dir> [<kit>]'
-if [[ $# -lt 2 || $# -gt 3 ]]; then
+usage='usage: bin/release/dist <splits> <dir>'
+if [[ $# -ne 2 ]]; then
     echo "$usage" >&2
     exit 64
 fi
@@ -27,10 +26,6 @@ fi
 # never holds at any depth: the tests and their tools, dependencies, builds.
 allowed='^(\.gitattributes|LICENSE|README\.md|UPGRADING\.md|WHAT-KEYRING-ADDS\.md|composer\.json)$|^(config|database|resources|src)/'
 denied='(^|/)(tests|vendor|build)/|(^|/)(composer\.lock|phpunit\.xml|phpstan\.neon|testbench\.yaml)$'
-# The kit's: the app with its tests and tools, never dependencies, a lock, an
-# .env, the browser suite or the monorepo's folders.
-kit_allowed='^(\.editorconfig|\.env\.example|\.gitattributes|\.gitignore|\.npmrc|LICENSE|README\.md|artisan|components\.json|composer\.json|maizzle\.config\.js|package-lock\.json|package\.json|phpstan\.neon|phpunit\.xml|pint\.json|pnpm-workspace\.yaml|tsconfig\.json|vite\.config\.ts)$|^(app|bootstrap|config|database|public|resources|routes|storage|tests)/'
-kit_denied='(^|/)(vendor|node_modules|e2e)/|(^|/)(composer\.lock|\.env|playwright[^/]*)$'
 
 splits_dir=$(cd "$1" && pwd)
 if [[ -f $2/.lanyard-dist ]]; then
@@ -45,12 +40,12 @@ dir=$(cd "$2" && pwd)
 tag=v$release_version
 
 entries=() failed=
-add() { # <repo> <name> <allowed> <denied>: its zip, checked, and its packages.json entry
+add() { # <repo> <name>: its zip, checked, and its packages.json entry
     local zip=$2-$release_version.zip listing bad sha
     git -C "$1" archive --format=zip -o "$dir/$zip" "$tag"
 
     listing=$(unzip -Z1 "$dir/$zip")
-    bad=$({ grep -vE "$3" <<<"$listing" || [ $? -eq 1 ]; grep -E "$4" <<<"$listing" || [ $? -eq 1 ]; } | sort -u)
+    bad=$({ grep -vE "$allowed" <<<"$listing" || [ $? -eq 1 ]; grep -E "$denied" <<<"$listing" || [ $? -eq 1 ]; } | sort -u)
     if [[ -n $bad ]]; then
         printf 'dist: %s holds what its allow-list does not:\n%s\n' "$zip" "$bad" >&2
         failed=1
@@ -65,11 +60,8 @@ add() { # <repo> <name> <allowed> <denied>: its zip, checked, and its packages.j
 }
 for entry in "${splits[@]}"; do
     repo=${entry#*:}
-    add "$splits_dir/$repo.git" "$repo" "$allowed" "$denied"
+    add "$splits_dir/$repo.git" "$repo"
 done
-if [[ $# -eq 3 ]]; then
-    add "$(cd "$3" && pwd)" "$starter_kit" "$kit_allowed" "$kit_denied"
-fi
 if [[ -n $failed ]]; then
     exit 1
 fi

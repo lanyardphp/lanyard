@@ -37,4 +37,48 @@ final class StepUpTest extends TestCase
 
         $this->assertSame((string) $keyProvedAt, $this->claim($this->redeem($client, $code)->json('id_token'), 'auth_time'));
     }
+
+    /**
+     * Nothing the account counts on can confirm (its password turned off,
+     * with nothing else beside it), so Keyring refuses the confirm with a
+     * 403. The client hears access_denied, and the person isn't left on an
+     * error page here.
+     */
+    public function test_a_max_age_nothing_the_account_counts_on_can_confirm_sends_access_denied_to_the_client(): void
+    {
+        $client = $this->registerApp('app');
+        $this->inABrowserOf(User::withPasswordOnly());
+        $this->travel(2)->minutes();
+        Keyring::allowPasswordsWhen(fn () => false);
+
+        $response = $this->get($this->authorizeUrl($client, ['max_age' => '60']));
+
+        $response->assertRedirectContains('https://app.example/callback?');
+        $this->assertSame('access_denied', $this->redirectQuery($response)['error'] ?? null);
+    }
+
+    /** A level the account can't reach with what it has, and no enrollment page to send the person to add it: Keyring's 403 is access_denied too. */
+    public function test_a_level_with_nowhere_to_enroll_for_it_sends_access_denied_to_the_client(): void
+    {
+        config(['keyring.enrollment_url' => null]);
+        $client = $this->registerApp('app');
+        $this->inABrowserOf(User::withPasswordOnly());
+
+        $response = $this->get($this->authorizeUrl($client, ['acr_values' => 'aal2']));
+
+        $response->assertRedirectContains('https://app.example/callback?');
+        $this->assertSame('access_denied', $this->redirectQuery($response)['error'] ?? null);
+    }
+
+    public function test_prompt_none_that_nothing_can_confirm_still_gets_login_required(): void
+    {
+        $client = $this->registerApp('app');
+        $this->inABrowserOf(User::withPasswordOnly());
+        $this->travel(2)->minutes();
+        Keyring::allowPasswordsWhen(fn () => false);
+
+        $response = $this->get($this->authorizeUrl($client, ['max_age' => '60', 'prompt' => 'none']));
+
+        $this->assertSame('login_required', $this->redirectQuery($response)['error'] ?? null);
+    }
 }

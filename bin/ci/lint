@@ -4,7 +4,7 @@
 # is a row in packages/<p>/README.md, and every row is read there. Every
 # OIDC_… the example app's README and .env.example (bin/release/example-app.d)
 # name is a row in packages/connect/README.md. A miss prints the name. (The
-# names packages/keyring/WHAT-KEYRING-ADDS.md cites and the starter kit's env
+# names packages/keyring/WHAT-KEYRING-ADDS.md cites and the server's env
 # table are checked in lanyardphp/server, where its tests and config are.)
 #
 # Then the steps that rotate LANYARD_SECRETS: wherever the docs, READMEs,
@@ -13,6 +13,23 @@
 # as the schedule runs it. Without the option the next key becomes current at
 # once, maybe before the apps have it in the JWKS they cache. A miss prints
 # the file.
+#
+# Then the upgrade guide: packages/lanyard/UPGRADING.md names the version of
+# keyring/keyring that lanyard/keyring requires (`keyring/keyring` `^…`), so
+# moving to a new Keyring comes with the steps it takes: Keyring's UPGRADE.md
+# and the migrations it only publishes.
+#
+# Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
+# request, with no if: or needs:, since vp check formats the whole repo and
+# tsc types the specs, the conformance bridges and the Playwright configs:
+# more than bin/ci/touched could map from the changed paths.
+#
+# Then bin/release/publish --push, which builds the split repositories from
+# the checkout it runs in, refuses any HEAD but the commit tagged
+# v<release_version> on origin/main: a release branch's checkout would miss
+# what main gained before the tag. Run on a scratch clone holding only the
+# script and bin/release/repos, beside a publish folder without its marker,
+# so a run let through stops there before it builds or pushes anything.
 #
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
@@ -138,6 +155,52 @@ while IFS= read -r file; do
     rotation_steps=missing
 done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'config/*.php' 'packages/*/config/*.php')
 [[ $rotation_steps == ok ]] || exit 1
+
+printf 'the upgrade guide names the keyring/keyring version lanyard/keyring requires\n'
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+keyring_constraint=$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["require"]["keyring/keyring"];' packages/keyring/composer.json)
+if ! grep -qF "\`keyring/keyring\` \`$keyring_constraint\`" packages/lanyard/UPGRADING.md; then
+    echo "packages/lanyard/UPGRADING.md doesn't say lanyard/keyring requires \`keyring/keyring\` \`$keyring_constraint\`, nor how to move to it" >&2
+    exit 1
+fi
+
+printf 'CI runs the frontend check on every pull request\n'
+frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
+if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
+    echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
+    exit 1
+fi
+
+printf 'bin/release/publish --push builds only from the commit tagged for the release on main\n'
+release=$(mktemp -d "$copies/release.XXXXXX")
+release_git() { git -c user.name=lint -c user.email=lint@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null -c advice.detachedHead=false "$@"; }
+# shellcheck disable=SC2016 # expanded by the inner shell
+release_tag=v$(bash -c '. bin/release/repos && echo "$release_version"')
+mkdir -p "$release/main/bin/release" "$release/out/publish"
+cp bin/release/publish bin/release/repos "$release/main/bin/release/"
+(
+    cd "$release/main"
+    release_git init -q -b main
+    release_git add -A
+    release_git commit -q -m 'the release, merged'
+    release_git tag "$release_tag"
+    release_git switch -q -c release/next
+    release_git commit -q --allow-empty -m 'on a branch after it'
+)
+release_git clone -q "$release/main" "$release/clone"
+publish_says() { # <commit> <text>: bin/release/publish --push says the text, in the clone at that commit
+    local said
+    release_git -C "$release/clone" checkout -q --detach "$1"
+    said=$(release_out=$release/out "$release/clone/bin/release/publish" --push 2>&1 >/dev/null) || true
+    grep -qF "$2" <<<"$said" && return 0
+    printf 'bin/release/publish --push at %s said:\n%s\nnot: %s\n' "$1" "$said" "$2" >&2
+    return 1
+}
+refused="builds the release only from the commit tagged $release_tag on origin/main"
+publish_says "$release_tag" "is not publish's"
+publish_says origin/release/next "$refused"
+release_git -C "$release/clone" tag -f "$release_tag" origin/release/next >/dev/null
+publish_says "$release_tag" "$refused"
 
 vendor/bin/pint --test
 

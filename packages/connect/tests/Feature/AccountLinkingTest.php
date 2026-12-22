@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Lanyard\Connect\Providers;
 use Lanyard\Connect\ShadowUsers;
 use Lanyard\Connect\Tests\FakeIdp;
+use Lanyard\Connect\Tests\Fixtures\Admin;
 use Lanyard\Connect\Tests\Fixtures\User;
 use Lanyard\Connect\Tests\TestCase;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -429,6 +430,32 @@ class AccountLinkingTest extends TestCase
         $this->get('/')->assertSee('Guest');
         $this->signIn($idp);
         $this->assertNotSame($this->bob->id, auth()->id());
+    }
+
+    /**
+     * A reset on another user table's broker is about someone else, whatever
+     * their ID: an admin with Bob's ID, even of a subclass of the app's user
+     * model, leaves Bob's identity linked and his session signed in.
+     *
+     * @param  string|null  $subjectColumn  users.subject_column
+     */
+    #[Test]
+    #[DataProvider('whereSubjectsAreKept')]
+    public function a_password_reset_of_another_user_tables_user_with_the_same_id_leaves_the_users_identities_alone(?string $subjectColumn): void
+    {
+        config(['lanyard-connect.users.subject_column' => $subjectColumn]);
+        // Bob's ID given outright: PostgreSQL's and MySQL's sequences don't roll back with the test.
+        $admin = Admin::query()->forceCreate(['id' => $this->bob->id, 'email' => 'admin@example.com', 'password' => Hash::make('admins-password')]);
+        $this->assertSame($this->bob->id, $admin->id);
+        $idp = new FakeIdp;
+        $provider = app(Providers::class)->named();
+        app(ShadowUsers::class)->link($provider, $idp->sub, $this->bob);
+        $this->signIn($idp);
+
+        event(new PasswordReset($admin));
+
+        $this->assertSame((string) $this->bob->id, (string) app(ShadowUsers::class)->idOf($provider, $idp->sub));
+        $this->get('/')->assertSee('Signed in as '.$this->bob->id);
     }
 
     /** @return array<string, array{string|null}> */
