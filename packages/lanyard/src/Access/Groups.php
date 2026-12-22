@@ -95,7 +95,9 @@ final readonly class Groups
      * (setMinimumAcr()), each one given replacing its own, in one
      * transaction, so a refused level renames nothing; with $create the
      * group is made first, or kept, as create() does, and a refused level
-     * makes nothing. With $applyNow its members are then signed out of
+     * makes nothing. With $applyNow the group must end up with a minimum,
+     * or nothing changes, and minimum_applied (AccessChanged) follows its
+     * own rows; its members are then signed out of
      * every app they have signed in to (RaisedMinimums::applyToMembersOf()),
      * once the new minimum has committed: RaisedMinimums locks each client
      * in turn, and a code issued below the minimum meanwhile redeems nothing
@@ -107,11 +109,11 @@ final readonly class Groups
      * @param  string|null  $actorId  who changed it: a person's ID, or null for an operator or the host's code
      * @return array{group: Group, signed_out: array<string, int>} the group, and with $applyNow how many were signed out of each client, by client ID
      *
-     * @throws ValidationException
+     * @throws ValidationException for a refused setting, or $applyNow without a minimum (min_acr)
      */
     public function applySettings(string $name, array $settings, bool $applyNow = false, ?string $actorId = null, bool $create = false): array
     {
-        $group = $this->db->transaction(function () use ($name, $settings, $actorId, $create) {
+        $group = $this->db->transaction(function () use ($name, $settings, $applyNow, $actorId, $create) {
             $displayName = $settings['display_name'] ?? null;
             $group = $create ? $this->create($name, $displayName, $actorId) : $this->named($name, 'name');
 
@@ -119,7 +121,17 @@ final readonly class Groups
                 $group = $this->rename($group->name, $displayName, $actorId);
             }
 
-            return array_key_exists('min_acr', $settings) ? $this->setMinimumAcr($group->name, $settings['min_acr'], $actorId) : $group;
+            $group = array_key_exists('min_acr', $settings) ? $this->setMinimumAcr($group->name, $settings['min_acr'], $actorId) : $group;
+
+            if ($applyNow) {
+                if ($group->min_acr === null) {
+                    throw ValidationException::withMessages(['min_acr' => "Group \"{$group->name}\" has no minimum level to apply now: give it one first (min_acr)."]);
+                }
+
+                $this->events->dispatch(new AccessChanged(AccessChanged::MINIMUM_APPLIED, null, $actorId, ['group_id' => $group->id, 'group' => $group->name, 'min_acr' => $group->min_acr]));
+            }
+
+            return $group;
         });
 
         return ['group' => $group, 'signed_out' => $applyNow ? $this->minimums->applyToMembersOf($group) : []];
