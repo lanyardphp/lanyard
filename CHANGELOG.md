@@ -1,6 +1,6 @@
 # Changelog
 
-The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) and the starter kit (`lanyard/starter-kit`) are released together, at one version. This changelog covers the packages; the starter kit's is lanyardphp/server's. Before 1.0 a minor version may break things; `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says how to move to it.
+The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) are released together, at one version. This changelog covers them; the server's is lanyardphp/server's. Before 1.0 a minor version may break things; `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says how to move to it.
 
 ## Unreleased
 
@@ -30,7 +30,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 ### `lanyard/starter-kit`
 
-The starter kit's changes are in [lanyardphp/server's changelog](https://github.com/lanyardphp/server/blob/main/CHANGELOG.md).
+Retired: no more releases of the kit, and `composer create-project lanyard/starter-kit` goes with it. The standalone identity provider is lanyardphp/server, released from its own repository; its changes are in [its changelog](https://github.com/lanyardphp/server/blob/main/CHANGELOG.md).
 
 ## 0.1.0 (2026-11-24)
 

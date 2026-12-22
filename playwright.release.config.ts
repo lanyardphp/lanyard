@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * What a stranger installs: the example app signing in to the Breeze app
- * with Lanyard and to the starter kit, in docker compose
- * (bin/ci/release-e2e, which starts everything first).
+ * with Lanyard, in docker compose (bin/ci/release-e2e, which starts
+ * everything first).
  */
 export default defineConfig({
     testDir: 'tests/e2e',

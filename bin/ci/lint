@@ -4,7 +4,7 @@
 # is a row in packages/<p>/README.md, and every row is read there. Every
 # OIDC_… the example app's README and .env.example (bin/release/example-app.d)
 # name is a row in packages/connect/README.md. A miss prints the name. (The
-# names packages/keyring/WHAT-KEYRING-ADDS.md cites and the starter kit's env
+# names packages/keyring/WHAT-KEYRING-ADDS.md cites and the server's env
 # table are checked in lanyardphp/server, where its tests and config are.)
 #
 # Then the steps that rotate LANYARD_SECRETS: wherever the docs, READMEs,

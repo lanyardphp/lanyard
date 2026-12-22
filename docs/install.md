@@ -3,12 +3,12 @@
 Three ways in, each below:
 
 1. [Embed Lanyard into an existing app](#embed-lanyard-into-an-existing-app): the app your people already sign in to becomes the identity provider.
-2. [A standalone identity provider](#a-standalone-identity-provider): the starter kit, a Laravel app that is only the IdP.
+2. [A standalone identity provider](#a-standalone-identity-provider): the server, a Laravel app that is only the IdP.
 3. [Connect an app](#connect-an-app): an app that signs in through Lanyard, or any other OpenID provider, with `lanyard/connect`.
 
 Each package's README holds its install block; where CI runs a block as written, the README marks it with a "runs this block" comment, and this page links to it rather than repeating it.
 
-Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in [`lanyard/lanyard`](../packages/lanyard/UPGRADING.md) and [`lanyard/connect`](../packages/connect/UPGRADING.md)) say how. The five packages and the starter kit are released together, at the same version. Requirements: PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13; each README lists the rest.
+Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in [`lanyard/lanyard`](../packages/lanyard/UPGRADING.md) and [`lanyard/connect`](../packages/connect/UPGRADING.md)) say how. The five packages are released together, at the same version. Requirements: PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13; each README lists the rest.
 
 ## Before Packagist
 
@@ -43,13 +43,7 @@ Then, either way: `LANYARD_SECRETS` in `.env` (Lanyard's own secret, never `APP_
 
 ## A standalone identity provider
 
-The starter kit, `lanyard/starter-kit`: a Laravel app (React and Inertia) whose sign-in is Keyring (passwords, passkeys, security keys, two-factor), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed and nothing else running in it.
-
-```bash
-composer create-project lanyard/starter-kit my-idp
-```
-
-[The kit README's first run](https://github.com/lanyardphp/server/blob/main/bin/release/starter-kit.d/README.md#first-run) is the whole install, from `create-project` to the first account and the first app, run as written in an empty folder by `bin/ci/release-e2e`; the README then covers connecting apps, running it for real, its tests and upgrading. The kit's source is the app in [lanyardphp/server](https://github.com/lanyardphp/server), and this repository's `bin/release/starter-kit` writes the kit from a checkout of it.
+The server, [lanyardphp/server](https://github.com/lanyardphp/server): a Laravel app whose sign-in is Keyring (passwords, passkeys, security keys, two-factor), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed and nothing else running in it. It ships as releases of that repository, not as a Composer package, and its README says how to run it.
 
 ## Connect an app
 

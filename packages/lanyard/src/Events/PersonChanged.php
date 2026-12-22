@@ -8,7 +8,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
  * A change about a person that the audit log records: an address invited
  * to make an account, a person's sessions ended, their account unlocked,
  * or the person enabled again after offboarding. The host's admin pages
- * dispatch these (the starter kit's console); Lanyard dispatches one itself,
+ * dispatch these (the server's console); Lanyard dispatches one itself,
  * person offboarded (Lanyard\People\Offboarding). The audit log writes one
  * row each. Dispatched once any transaction around it commits. IDs only,
  * never an address, a secret or a token.
