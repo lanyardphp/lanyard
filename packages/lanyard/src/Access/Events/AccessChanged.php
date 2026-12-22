@@ -8,8 +8,11 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
  * A change to who may use what, at what level, or what a client learns
  * about them, through the governance API (Groups, Members, Assignments,
  * AccessRequests, ClaimGroups, and Clients for a client's minimum level
- * and mapped claims): dispatched once the change is committed, so one
- * rolled back says nothing. IDs and strings only, never a request's reason.
+ * and mapped claims), or a minimum level applied now (minimum_applied: a
+ * client's or a group's with applySettings()'s $applyNow, or the
+ * provider's with lanyard:apply-minimum, naming neither): dispatched once
+ * the change is committed, so one rolled back says nothing. IDs and
+ * strings only, never a request's reason.
  */
 final readonly class AccessChanged implements ShouldDispatchAfterCommit
 {
@@ -45,6 +48,8 @@ final readonly class AccessChanged implements ShouldDispatchAfterCommit
 
     public const string GROUP_MINIMUM_SET = 'group_minimum_set';
 
+    public const string MINIMUM_APPLIED = 'minimum_applied';
+
     public const string CLIENT_CLAIM_MAPPED = 'client_claim_mapped';
 
     public const string CLAIM_GROUP_ADDED = 'claim_group_added';
@@ -55,7 +60,7 @@ final readonly class AccessChanged implements ShouldDispatchAfterCommit
      * @param  string  $change  one of the constants above
      * @param  string|null  $userId  the person it's about: the member, the person assigned, or who asked; null for a group or a client
      * @param  string|null  $actorId  who made it: a person's ID (who asked, for a request; who decided, for a decision), or null for an operator or the host's code
-     * @param  array<string, string|int|null>  $details  what it was about: group_id and group (its name), client_id, display_name, access, requestable ("yes" or "no"), request_id, expires_at (ISO 8601, UTC), min_acr (null: none), claim and path (null: no longer mapped)
+     * @param  array<string, string|int|null>  $details  what it was about: group_id and group (its name), client_id, display_name, access, requestable ("yes" or "no"), request_id, expires_at (ISO 8601, UTC), min_acr (null: none; for minimum_applied, the level applied), claim and path (null: no longer mapped)
      */
     public function __construct(
         public string $change,

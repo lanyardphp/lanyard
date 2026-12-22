@@ -7,10 +7,12 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
+use Lanyard\Access\Models\Group;
 use Lanyard\Agents\YourAgents;
 use Lanyard\Audit\AuditEvent;
 use Lanyard\Audit\AuditFilter;
@@ -187,6 +189,126 @@ final class AuditLogTest extends TestCase
         $this->assertSame([
             ['actor_id' => $this->adaId, 'action' => 'person_invited', 'user_id' => null, 'client_id' => null, 'group_id' => null, 'details' => ['invitation' => 'a1b2c3d4e5f60718']],
         ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
+    }
+
+    /** Apply now with the level as it was changes nothing else, and is still a row by whoever applied it. */
+    public function test_a_minimum_applied_now_unchanged_is_a_row_by_whoever_applied_it(): void
+    {
+        $operator = (string) User::fixture('Op')->getKey();
+        $staff = app(Groups::class)->create('staff', null, null)->id;
+        app(Groups::class)->setMinimumAcr('staff', 'high', null);
+        app(Clients::class)->setMinimumAcr($this->client, 'high', null);
+        DB::table(self::TABLE)->delete();
+
+        app(Clients::class)->applySettings($this->client, [], applyNow: true, actorId: $operator);
+        app(Clients::class)->applySettings($this->client, ['min_acr' => 'high'], applyNow: true);
+        app(Groups::class)->applySettings('staff', ['min_acr' => 'high'], applyNow: true, actorId: $operator);
+
+        $this->assertSame([
+            ['actor_id' => $operator, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => $this->client->id, 'group_id' => null, 'details' => ['min_acr' => 'high']],
+            ['actor_id' => null, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => $this->client->id, 'group_id' => null, 'details' => ['min_acr' => 'high']],
+            ['actor_id' => $operator, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => null, 'group_id' => $staff, 'details' => ['group' => 'staff', 'min_acr' => 'high']],
+        ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
+    }
+
+    /** A level set and applied now reads in the order it happened: set, then applied. */
+    public function test_a_minimum_set_and_applied_now_is_the_set_row_then_the_applied_row(): void
+    {
+        $operator = (string) User::fixture('Op')->getKey();
+        $staff = app(Groups::class)->create('staff', null, null)->id;
+        DB::table(self::TABLE)->delete();
+
+        app(Clients::class)->applySettings($this->client, ['min_acr' => 'high'], applyNow: true, actorId: $operator);
+        app(Groups::class)->applySettings('staff', ['min_acr' => 'high'], applyNow: true, actorId: $operator);
+
+        $this->assertSame([
+            ['actor_id' => $operator, 'action' => 'client_minimum_set', 'user_id' => null, 'client_id' => $this->client->id, 'group_id' => null, 'details' => ['min_acr' => 'high']],
+            ['actor_id' => $operator, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => $this->client->id, 'group_id' => null, 'details' => ['min_acr' => 'high']],
+            ['actor_id' => $operator, 'action' => 'group_minimum_set', 'user_id' => null, 'client_id' => null, 'group_id' => $staff, 'details' => ['group' => 'staff', 'min_acr' => 'high']],
+            ['actor_id' => $operator, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => null, 'group_id' => $staff, 'details' => ['group' => 'staff', 'min_acr' => 'high']],
+        ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
+    }
+
+    /**
+     * Ada, in staff, is signed in to two apps. A minimum set and applied
+     * now at the first, then at staff, reads set, applied, then the logout
+     * token it delivered: the row comes before the sign-outs it makes.
+     */
+    public function test_a_minimum_applied_now_is_logged_before_the_sign_outs_it_makes(): void
+    {
+        $other = $this->registerApp('other');
+        app(Groups::class)->create('staff', null, null);
+        app(Members::class)->add('staff', $this->ada->email, null, null);
+        $this->host()->signIn($this->ada, 'low');
+        $this->signInTo($this->client);
+        $this->signInTo($other);
+        DB::table(self::TABLE)->delete();
+
+        app(Clients::class)->applySettings($this->client, ['min_acr' => 'high'], applyNow: true, actorId: 'op');
+        $this->assertSame(['client_minimum_set', 'minimum_applied', 'logout_delivered'], array_column($this->rows(), 'action'));
+        DB::table(self::TABLE)->delete();
+
+        app(Groups::class)->applySettings('staff', ['min_acr' => 'high'], applyNow: true, actorId: 'op');
+        $this->assertSame(['group_minimum_set', 'minimum_applied', 'logout_delivered'], array_column($this->rows(), 'action'));
+    }
+
+    /**
+     * Ada, in staff, is signed in to the app. Apply now where no minimum
+     * would result (none kept, or one cleared with it) is refused under
+     * min_acr, changes nothing and signs nobody out.
+     */
+    public function test_apply_now_without_a_minimum_is_refused_and_signs_nobody_out(): void
+    {
+        $other = $this->registerApp('other');
+        app(Groups::class)->create('staff', null, null);
+        app(Groups::class)->create('ops', null, null);
+        app(Members::class)->add('staff', $this->ada->email, null, null);
+        app(Members::class)->add('ops', $this->ada->email, null, null);
+        $this->host()->signIn($this->ada, 'low');
+        $this->signInTo($this->client);
+        $this->signInTo($other);
+        app(Clients::class)->setMinimumAcr($this->client, 'high', null);
+        app(Groups::class)->setMinimumAcr('staff', 'high', null);
+        DB::table(self::TABLE)->delete();
+
+        foreach ([
+            'a client with none' => fn () => app(Clients::class)->applySettings($other, [], applyNow: true),
+            'a client\'s cleared with it' => fn () => app(Clients::class)->applySettings($this->client, ['min_acr' => null], applyNow: true),
+            'a group with none' => fn () => app(Groups::class)->applySettings('ops', [], applyNow: true),
+            'a group\'s cleared with it' => fn () => app(Groups::class)->applySettings('staff', ['min_acr' => null], applyNow: true),
+            'a group made with none' => fn () => app(Groups::class)->applySettings('qa', ['display_name' => 'QA'], applyNow: true, create: true),
+        ] as $case => $applied) {
+            try {
+                $applied();
+                $this->fail("{$case}: it was not refused.");
+            } catch (ValidationException $refusal) {
+                $this->assertSame(['min_acr'], array_keys($refusal->errors()), $case);
+            }
+        }
+
+        $this->assertSame([], $this->rows());
+        $this->assertDatabaseMissing('lanyard_security_events', ['type' => 'minimum.raised']);
+        $this->assertSame(['high', null], [$this->client->refresh()->min_acr, $other->refresh()->min_acr]);
+        $this->assertSame(['high', null], [app(Groups::class)->named('staff')->min_acr, app(Groups::class)->named('ops')->min_acr]);
+        $this->assertNull(Group::query()->firstWhere('name', 'qa'));
+    }
+
+    /** lanyard:apply-minimum is a row by nobody, naming the provider's level and no app or group, before the sign outs it makes. */
+    public function test_the_providers_minimum_applied_now_is_a_row_by_nobody_before_its_sign_outs(): void
+    {
+        $this->host()->signIn($this->ada, 'low');
+        $this->signInTo($this->client);
+        DB::table(self::TABLE)->delete();
+        config(['lanyard.minimum_acr' => 'high']);
+
+        $this->assertSame(0, Artisan::call('lanyard:apply-minimum'));
+
+        $rows = $this->rows();
+        $this->assertSame(
+            ['actor_id' => null, 'action' => 'minimum_applied', 'user_id' => null, 'client_id' => null, 'group_id' => null, 'details' => ['min_acr' => 'high']],
+            array_diff_key($rows[0], ['occurred_at' => 0, 'reason' => 0]),
+        );
+        $this->assertSame(['minimum_applied', 'logout_delivered'], array_column($rows, 'action'));
     }
 
     public function test_nothing_is_written_for_a_change_rolled_back(): void

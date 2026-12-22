@@ -526,18 +526,20 @@ class Clients
      * resources it owns (resources; Resources::set()), whether people
      * consent (first_party), and last who may use it (access: everyone,
      * assigned, or exactly these groups, keeping the people assigned;
-     * Assignments). Then, with $applyNow, everyone signed in to it is
-     * signed out of it to meet its minimum level at once (RaisedMinimums).
+     * Assignments). Then, with $applyNow, which needs it to end up with a
+     * minimum level of its own, minimum_applied (AccessChanged) and everyone
+     * signed in to it signed out of it to meet that level at once
+     * (RaisedMinimums).
      *
      * @param  array{requestable?: bool, min_acr?: string|null, claims?: array<string, string|null>, claim_groups?: list<string>, initiate_login_uri?: string|null, refresh_tokens?: bool, stream?: array{delivery_method: string, endpoint_url?: string|null}|null, subject_format?: string, resources?: list<string>, first_party?: bool, access?: ClientAccess|list<string>}  $settings
      * @param  string|null  $actorId  who changed them: a person's ID, or null for an operator or the host's code
      * @return array{losing: list<string>, signed_out: array<string, int>} the people signed in to it who lost access, each signed out of it; and with $applyNow how many were signed out of it, by its ID
      *
-     * @throws ValidationException for a retired client, or a setting refused
+     * @throws ValidationException for a retired client, a setting refused, or $applyNow without a minimum (min_acr)
      */
     public function applySettings(Client $client, array $settings, bool $applyNow = false, ?string $actorId = null): array
     {
-        return $this->db->transaction(function () use ($client, $settings, $applyNow, $actorId) {
+        $changes = function () use ($client, $settings, $applyNow, $actorId): array {
             $locked = Client::query()->lockedForUpdate($client->id)->firstOrFail();
             $client->setRawAttributes($locked->getAttributes(), true);
 
@@ -551,6 +553,10 @@ class Clients
 
             if (array_key_exists('min_acr', $settings)) {
                 $this->setMinimumAcr($client, $settings['min_acr'], $actorId);
+            }
+
+            if ($applyNow && $client->min_acr === null) {
+                throw ValidationException::withMessages(['min_acr' => "\"{$client->name}\" has no minimum level of its own to apply now: give it one first (min_acr)."]);
             }
 
             if (array_key_exists('claims', $settings)) {
@@ -585,6 +591,20 @@ class Clients
                 $access instanceof ClientAccess => $this->assignments->setAccess($client, $access, $actorId),
                 default => $this->assignments->replaceGroups($client, $access, $actorId),
             };
+
+            if ($applyNow) {
+                $this->events->dispatch(new AccessChanged(AccessChanged::MINIMUM_APPLIED, null, $actorId, ['client_id' => $client->id, 'min_acr' => $client->min_acr]));
+            }
+
+            return $losing;
+        };
+
+        return $this->db->transaction(function () use ($changes, $client, $applyNow) {
+            // A transaction of their own inside this one: what nested
+            // transactions dispatch after commit runs in the order they
+            // committed, so the changes' rows, minimum_applied last, come
+            // ahead of the logout tokens applyAt()'s own transaction owes.
+            $losing = $this->db->transaction($changes);
 
             return ['losing' => $losing, 'signed_out' => $applyNow ? $this->minimums->applyAt($client) : []];
         });
