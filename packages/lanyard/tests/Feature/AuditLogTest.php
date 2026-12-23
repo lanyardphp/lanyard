@@ -191,6 +191,17 @@ final class AuditLogTest extends TestCase
         ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0, 'reason' => 0]), $this->rows()));
     }
 
+    public function test_a_persons_factors_reset_is_one_row_by_whoever_reset_them_with_the_reason(): void
+    {
+        $operator = (string) User::fixture('Op')->getKey();
+
+        app(Dispatcher::class)->dispatch(new PersonChanged(PersonChanged::FACTORS_RESET, $this->adaId, $operator, ['factors' => ['totp', 'webauthn']], 'Lost her phone'));
+
+        $this->assertSame([
+            ['actor_id' => $operator, 'action' => 'factors_reset', 'user_id' => $this->adaId, 'client_id' => null, 'group_id' => null, 'details' => ['factors' => ['totp', 'webauthn']], 'reason' => 'Lost her phone'],
+        ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0]), $this->rows()));
+    }
+
     /** Apply now with the level as it was changes nothing else, and is still a row by whoever applied it. */
     public function test_a_minimum_applied_now_unchanged_is_a_row_by_whoever_applied_it(): void
     {
