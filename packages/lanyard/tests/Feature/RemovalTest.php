@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Lanyard\Access\AccessReviews;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\ExpiredAccess;
@@ -15,6 +16,7 @@ use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
 use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\GroupMember;
+use Lanyard\Access\ReviewDecision;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
@@ -293,6 +295,27 @@ final class RemovalTest extends TestCase
 
         $this->assertSame([[$this->appA->id], [$this->appA->id, $this->appB->id]], array_slice($locked, 0, 2), 'Begun again with app B locked too.');
         $this->assertSame([['Ada', 'app-a']], $this->accessRemoved());
+    }
+
+    /**
+     * A removal decided in an access review locks the clients before it
+     * decides the item or reads anything, as the removal alone does: else
+     * MySQL's snapshot would be fixed before the lock, and a group's
+     * deletion (clients, then the group, then its reviews' items) and the
+     * decision would take the locks in opposite orders.
+     */
+    public function test_a_removal_decided_in_an_access_review_locks_its_clients_before_anything_else(): void
+    {
+        $ada = $this->member('staff', 'Ada');
+        $bob = User::fixture('Bob');
+        $this->assignGroup('staff', $this->appA, $this->appB);
+        app(Assignments::class)->assignPerson($this->appA, $bob->email, null, null);
+        $reviews = app(AccessReviews::class);
+        [$adaInStaff] = $reviews->items($reviews->start(app(Groups::class)->named('staff'), null));
+        [$bobAtA] = $reviews->items($reviews->start($this->appA, null));
+
+        $this->assertLocksFirst(fn () => $reviews->decide($adaInStaff->id, ReviewDecision::Remove, 'Left', null), [$this->appA, $this->appB], 'Removing a member in a review');
+        $this->assertLocksFirst(fn () => $reviews->decide($bobAtA->id, ReviewDecision::Remove, 'Left', null), [$this->appA], 'Unassigning a person in a review');
     }
 
     public function test_taking_a_group_off_an_apps_list_signs_its_members_out_of_it(): void

@@ -49,6 +49,7 @@ final readonly class AccessReviews
         private Tables $tables,
         private ClockInterface $clock,
         private Dispatcher $events,
+        private Groups $groups,
         private Members $members,
         private Assignments $assignments,
     ) {}
@@ -107,7 +108,9 @@ final readonly class AccessReviews
      * AdminRoles::reason()), which goes into the review_decided row; a keep
      * may have one. The item is decided in one conditional update, with the
      * removal in its transaction, so of two decisions at once one is made
-     * and the other refused, removing nobody.
+     * and the other refused, removing nobody. The transaction locks the
+     * review's clients before it decides or reads anything, as the removal
+     * alone does (Groups::withClientsLocked(), Removals).
      *
      * @param  string|null  $actorId  who decided: a person's ID, never the item's own person, or null for an operator or the host's code
      *
@@ -126,21 +129,16 @@ final readonly class AccessReviews
             throw self::refused('The review ended at '.self::time($review->deadline).', and its unanswered people are kept (item).');
         }
 
-        if ($item->decision !== null) {
-            throw self::refused('It\'s been decided already (item).');
-        }
-
         if ($actorId !== null && $actorId === $item->userId) {
             throw self::refused('Nobody decides on their own access (item).');
         }
 
         $reason = $decision === ReviewDecision::Remove || trim($reason ?? '') !== '' ? AdminRoles::reason($reason ?? '') : null;
-        // Read before the transaction: a removal locks its clients before it reads anything (Removals).
+        // Read before the transaction, which locks the clients first (below).
         $group = $review->groupId === null ? null : Group::query()->find($review->groupId);
         $client = $review->clientId === null ? null : Client::query()->find($review->clientId);
         $decidedAt = $this->now();
-
-        return $this->db->transaction(function () use ($item, $review, $decision, $reason, $actorId, $group, $client, $decidedAt) {
+        $decide = function () use ($item, $review, $decision, $reason, $actorId, $group, $client, $decidedAt) {
             $decided = $this->itemTable()->where('id', $item->id)->whereNull('decided_at')
                 ->update(['decision' => $decision->value, 'decided_by' => $actorId, 'decided_at' => $decidedAt]) === 1;
 
@@ -159,6 +157,14 @@ final readonly class AccessReviews
             $this->changed(AccessReviewChanged::DECIDED, $review, $item->userId, $actorId, $reason, ['item_id' => $item->id, 'decision' => $decision->value]);
 
             return new AccessReviewItem($item->id, $item->reviewId, $item->userId, $item->lastSignInAt, $item->lastSignInClientId, $decision, $actorId, $decidedAt);
+        };
+
+        // The clients first, then (for a group) the group, then the item: the
+        // order a removal alone and a group's deletion take them in.
+        return $group !== null ? $this->groups->withClientsLocked($group, $decide) : $this->db->transaction(function () use ($client, $decide) {
+            Client::query()->lockedForUpdate($client === null ? [] : $client->id)->get();
+
+            return $decide();
         });
     }
 
