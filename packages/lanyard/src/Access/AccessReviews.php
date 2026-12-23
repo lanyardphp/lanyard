@@ -76,12 +76,18 @@ final readonly class AccessReviews
         }
 
         $live = new Live($now);
-        [$people, $clients] = $of instanceof Group
-            ? [fn () => GroupMember::query()->where('group_id', $of->id)->tap($live), ClientAssignment::query()->where('group_id', $of->id)->tap($live)->select('client_id')]
-            : [fn () => ClientAssignment::query()->where('client_id', $of->id)->whereNotNull('user_id')->tap($live), [$of->id]];
+        if ($of instanceof Group) {
+            $people = fn () => GroupMember::query()->where('group_id', $of->id)->tap($live);
+            $clients = ClientAssignment::query()->where('group_id', $of->id)->tap($live)->select('client_id');
+            [$groupId, $clientId] = [$of->id, null];
+        } else {
+            $people = fn () => ClientAssignment::query()->where('client_id', $of->id)->whereNotNull('user_id')->tap($live);
+            $clients = [$of->id];
+            [$groupId, $clientId] = [null, $of->id];
+        }
+
         $userIds = array_map(fn (mixed $id) => (string) $id, $people()->orderBy('id')->pluck('user_id')->all());
         $lastSignIns = $this->lastSignIns($people()->select('user_id'), $clients);
-        [$groupId, $clientId] = $of instanceof Group ? [$of->id, null] : [null, $of->id];
 
         return $this->db->transaction(function () use ($groupId, $clientId, $actorId, $now, $deadline, $userIds, $lastSignIns) {
             $id = (int) $this->reviewTable()->insertGetId(['group_id' => $groupId, 'client_id' => $clientId, 'started_by' => $actorId, 'started_at' => $now, 'deadline' => $deadline]);
