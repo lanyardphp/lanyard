@@ -4,7 +4,7 @@
 
 `lanyard/keyring` requires `keyring/keyring` `^0.8.2`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.
 
-This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn't list may change in any release: classes and members marked `@internal`, private and protected members, the members a class inherits from Laravel, and the views' markup and messages.
+This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn't list may change in any release: classes and members marked `@internal`, private members, protected ones other than abstract methods and a trait's (which the class using it implements or calls), the members a class inherits from Laravel, and the views' markup and messages.
 
 Defaults and paths are those of each package's config file, with the issuer `https://idp.example`; tables are as SQLite has them after the package's migrations. A setting given beside a route is the one that adds it. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.
 
@@ -1310,6 +1310,14 @@ final class FakeHostServiceProvider extends \Illuminate\Support\ServiceProvider
 
 trait ProtocolConformance
 {
+    abstract protected function answerStepUp(\Illuminate\Testing\TestResponse $challenge): \Illuminate\Testing\TestResponse;
+    abstract protected function changePasswordTheHostsWay(\Illuminate\Contracts\Auth\Authenticatable $user): void;
+    abstract protected function endHostSessionTheHostsWay(): void;
+    abstract protected function lanyardUser(): \Illuminate\Contracts\Auth\Authenticatable;
+    abstract protected function lapseHostSession(): void;
+    abstract protected function moveHostSession(): void;
+    protected function setUpProtocolConformance(): void;
+    abstract protected function signInAt(\Illuminate\Contracts\Auth\Authenticatable $user, string $acr): void;
     public function test_a_client_minimum_above_the_session_gets_the_hosts_page_whatever_the_app_asks(): void;
     public function test_a_code_redeemed_after_its_session_ended_gets_invalid_grant_and_its_token_is_revoked(): void;
     public function test_a_code_redeemed_twice_revokes_what_it_gave(): void;

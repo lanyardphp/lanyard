@@ -7,8 +7,9 @@
 # copies are) installed with its dev dependencies, since Testbench boots it:
 #   - every class, interface, trait and enum under src/ that isn't marked
 #     @internal, with its public constants, cases, properties and methods
-#     declared there (none marked @internal), as PHP stubs; inherited ones
-#     are the parent's (a model's are Eloquent's);
+#     declared there (none marked @internal), its abstract methods, and a
+#     trait's protected members, as PHP stubs; inherited ones are the
+#     parent's (a model's are Eloquent's);
 #     native types only, so a docblock's array shape can change unseen
 #     (the @param and @return types could join them when one needs holding);
 #   - its config file's keys with their defaults, read with an env() that
@@ -84,7 +85,6 @@ use ReflectionIntersectionType;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
-use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
 use Reflector;
@@ -147,7 +147,9 @@ function collectPackage(string $dir, string $out): void
     foreach (SWITCHES[$name] ?? [] as $key => $value) {
         $known = array_map(serialize(...), $package['routes']);
         foreach (routes(boot($dir, $composer, [$key => $value]), $owned, $key) as $route) {
-            in_array(serialize([...$route, 'when' => null]), $known, true) || $package['routes'][] = $route;
+            if (! in_array(serialize([...$route, 'when' => null]), $known, true)) {
+                $package['routes'][] = $route;
+            }
         }
     }
 
@@ -185,7 +187,9 @@ function classes(string $src, string $namespace): array
             throw new RuntimeException("{$file} declares no {$name}");
         }
         $class = new ReflectionClass($name);
-        internal($class->getDocComment()) || $stubs[$name] = stub($class);
+        if (! internal($class->getDocComment())) {
+            $stubs[$name] = stub($class);
+        }
     }
     ksort($stubs);
 
@@ -194,7 +198,12 @@ function classes(string $src, string $namespace): array
 
 function stub(ReflectionClass $class): string
 {
-    $mine = fn (Reflector $member): bool => $member->getDeclaringClass()->name === $class->name && ! internal($member->getDocComment());
+    // Public members, and those code using the class must write or may call:
+    // an abstract method, and a trait's protected ones (the hooks and set-up
+    // a test using it implements and calls).
+    $mine = fn (Reflector $member): bool => $member->getDeclaringClass()->name === $class->name
+        && ($member->isPublic() || ($member instanceof ReflectionMethod && $member->isAbstract()) || ($class->isTrait() && $member->isProtected()))
+        && ! internal($member->getDocComment());
     $byName = function (array $members): array {
         usort($members, fn ($a, $b) => strcmp($a->getName(), $b->getName()));
 
@@ -202,10 +211,10 @@ function stub(ReflectionClass $class): string
     };
     $lines = [];
 
-    foreach ($byName($class->getReflectionConstants(ReflectionClassConstant::IS_PUBLIC)) as $constant) {
+    foreach ($byName($class->getReflectionConstants()) as $constant) {
         if ($mine($constant) && ! $constant->isEnumCase()) {
             $type = $constant->hasType() ? type($constant->getType()).' ' : '';
-            $lines[] = "    public const {$type}{$constant->name} = ".export($constant->getValue()).';';
+            $lines[] = '    '.($constant->isPublic() ? 'public' : 'protected')." const {$type}{$constant->name} = ".export($constant->getValue()).';';
         }
     }
     if ($class->isEnum()) {
@@ -213,7 +222,7 @@ function stub(ReflectionClass $class): string
             $lines[] = "    case {$case->name}".($case instanceof ReflectionEnumBackedCase ? ' = '.export($case->getBackingValue()) : '').';';
         }
     } else {
-        foreach ($byName($class->getProperties(ReflectionProperty::IS_PUBLIC)) as $property) {
+        foreach ($byName($class->getProperties()) as $property) {
             if ($mine($property)) {
                 // readonly is protected(set) already, which Reflection names too.
                 $modifiers = Reflection::getModifierNames($property->getModifiers());
@@ -222,7 +231,7 @@ function stub(ReflectionClass $class): string
             }
         }
     }
-    foreach ($byName($class->getMethods(ReflectionMethod::IS_PUBLIC)) as $method) {
+    foreach ($byName($class->getMethods()) as $method) {
         if ($mine($method) && ! $method->isInternal()) {
             $modifiers = array_diff(Reflection::getModifierNames($method->getModifiers()), $class->isInterface() ? ['abstract'] : []);
             $parameters = implode(', ', array_map(parameter(...), $method->getParameters()));
@@ -298,6 +307,9 @@ function configFile(string $dir): ?array
     if ($files === []) {
         return null;
     }
+    if (count($files) > 1) {
+        throw new RuntimeException('packages/'.basename($dir).'/config holds more than one file, and bin/ci/public-api reads one');
+    }
     $file = $files[0];
     $name = basename($file, '.php');
     $read = function (array $env) use ($file, $name): array {
@@ -316,7 +328,9 @@ function configFile(string $dir): ?array
         $set = [];
         foreach (['§', '7', ''] as $value) {
             foreach ($read([$variable => $value]) as $key => $read_value) {
-                $read_value === ($defaults[$key] ?? null) || $set[$key] = true;
+                if ($read_value !== ($defaults[$key] ?? null)) {
+                    $set[$key] = true;
+                }
             }
         }
         if ($set === []) {
@@ -327,7 +341,9 @@ function configFile(string $dir): ?array
             while (! array_key_exists($key, $defaults)) {
                 $key = substr($key, 0, strrpos($key, '.'));
             }
-            in_array($variable, $keys[$key]['env'], true) || $keys[$key]['env'][] = $variable;
+            if (! in_array($variable, $keys[$key]['env'], true)) {
+                $keys[$key]['env'][] = $variable;
+            }
         }
     }
 
@@ -483,7 +499,7 @@ function render(string $dir, string $keyringConstraint): void
         '',
         "`lanyard/keyring` requires `keyring/keyring` `{$keyringConstraint}`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.",
         '',
-        'This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn\'t list may change in any release: classes and members marked `@internal`, private and protected members, the members a class inherits from Laravel, and the views\' markup and messages.',
+        'This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn\'t list may change in any release: classes and members marked `@internal`, private members, protected ones other than abstract methods and a trait\'s (which the class using it implements or calls), the members a class inherits from Laravel, and the views\' markup and messages.',
         '',
         'Defaults and paths are those of each package\'s config file, with the issuer `https://idp.example`; tables are as SQLite has them after the package\'s migrations. A setting given beside a route is the one that adds it. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.',
     ];
