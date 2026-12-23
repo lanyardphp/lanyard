@@ -265,8 +265,8 @@ final class AdapterTest extends TestCase
      * freshly prove the level (StepUp::meets()): with a link whose sign ins
      * are never fresh and an authenticator app, and no password, the level
      * stands on the round trip and the app, and only the app has to be
-     * within max_age. The claims say what Keyring decided, so the code's
-     * level meets the client's aal2; auth_time is the app, the proof
+     * within max_age. acr says what Keyring decided, so the code's level
+     * meets the client's aal2; amr and auth_time are the app, the proof
      * Keyring took as fresh, never the round trip's unknown time.
      */
     #[DataProvider('roundTrips')]
@@ -289,7 +289,39 @@ final class AdapterTest extends TestCase
         $this->assertTrue(app(Assurance::class)->meets($this->navigation(), $requirement));
         $context = app(Assurance::class)->context($this->navigation(), $requirement);
 
-        $this->assertSame(['aal2', ['otp', 'mfa'], $now - 10], [$context->acr, $context->amr, $context->authTime]);
+        $this->assertSame(['aal2', ['otp'], $now - 10], [$context->acr, $context->amr, $context->authTime]);
+    }
+
+    /**
+     * The claims say every method in amr was proved at or after auth_time:
+     * where Keyring takes the level in turn, the link's sign in an hour ago
+     * still holds aal2 beside the app, but only the app was proved since
+     * the moment, so amr names the app alone, never an mfa that rests on
+     * the older sign in.
+     */
+    public function test_where_keyring_takes_a_level_in_turn_every_method_in_amr_was_proved_at_or_after_auth_time(): void
+    {
+        config(['keyring.sso.providers.fake' => ['driver' => 'oidc', 'issuer' => 'https://idp.test', 'client_id' => 'x', 'client_secret' => 'y', 'freshness' => 'never']]);
+        Keyring::factors([Password::class, Totp::class, SingleSignOn::class]);
+        // No password: as signed in, never saved (the table requires one).
+        $user = User::withPasswordOnly()->forceFill(['password' => null]);
+        $sso = Authenticator::factory()->sso()->established()->for($user, 'authenticatable')->create();
+        $totp = Authenticator::factory()->totp()->established()->for($user, 'authenticatable')->create();
+        $this->actingAs($user);
+        $now = now()->getTimestamp();
+        $verifications = [
+            new Verification(SingleSignOn::KEY, (string) $sso->id, [Category::Knowledge], at: $now - 30, authenticatedAt: $now - 3600),
+            new Verification(Totp::KEY, (string) $totp->id, [Category::Possession], at: $now - 10),
+        ];
+        app(SessionAssurance::class)->reset($verifications);
+        $requirement = new AssuranceRequirement('aal2', verifiedSince: $now - 300);
+
+        $this->assertTrue(app(Assurance::class)->meets($this->navigation(), $requirement));
+        $context = app(Assurance::class)->context($this->navigation(), $requirement);
+
+        $provedSinceAuthTime = array_values(array_filter($verifications, fn (Verification $verification) => $verification->provedAt() >= $context->authTime));
+        $this->assertSame(KeyringAssurance::amr($provedSinceAuthTime), $context->amr);
+        $this->assertSame(['aal2', ['otp'], $now - 10], [$context->acr, $context->amr, $context->authTime]);
     }
 
     /** At AAL1 the factor reported is the one proved last, not the one checked last on an older sign in. */

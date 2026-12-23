@@ -40,47 +40,46 @@ final readonly class KeyringAssurance implements Assurance
 
     /**
      * The claims as Keyring's step-up docs say to read them ("Reading What
-     * Was Proved"): acr and amr from what the level stands on, as Keyring's
-     * step-up decided it for the requirement's moment (provedToward()), so
-     * they describe the proof this authorization asked for, and auth_time
-     * the oldest of the verifications amr is built from, since the claims
-     * say every method in amr was proved at or after it. Proved by when the
-     * person proved each one rather than when Keyring checked it, and with
-     * a moment only what Keyring's freshness took as proved since then
+     * Was Proved"): acr from what the level stands on, as Keyring's step-up
+     * decided it for the requirement's moment (provedToward()), amr from
+     * those of its verifications proved since then, and auth_time the oldest
+     * of what amr is built from, since the claims say every method in amr
+     * was proved at or after it. Proved by when the person proved each one
+     * rather than when Keyring checked it, as Keyring's freshness counts it
      * (provedSince()), so auth_time is never before the moment a max_age
-     * asked for.
+     * asked for. Where Keyring took the level in turn, what still counts
+     * toward it from before holds acr but is no proof within max_age, so
+     * amr leaves it out, and with it any mfa that rests on it.
      */
     public function context(Request $request, AssuranceRequirement $requirement): AuthenticationContext
     {
         $since = $requirement->verifiedSince ?? 0;
         $level = Level::highest(fn (Level $level) => $this->provedToward($request, $level, $since));
-        $holding = $this->holding($request, $level, $since);
+        $proved = array_values(array_filter(
+            $this->holding($request, $level, $since),
+            fn (Verification $verification) => $verification->provedAt() >= $since,
+        ));
 
         return new AuthenticationContext(
             acr: strtolower($level->name),
-            amr: self::amr($holding),
-            authTime: $this->authTime($request, $holding, $since),
+            amr: self::amr($proved),
+            authTime: $this->authTime($request, $proved),
         );
     }
 
     /**
      * When the oldest of the verifications amr is built from was proved,
      * which an identity provider's sign in may put before Keyring checked
-     * it. With a moment, only those proved since then count, as Keyring's
-     * freshness has it: where it took the level in turn, what still counts
-     * toward the level from before is no proof within max_age. Keyring's
-     * docs leave the claim out when a factor didn't say when; Lanyard
-     * always sends it, so without a moment that one counts from when it was
-     * checked. With none (a session at no level, which no authorization
-     * gets a code for), the latest verification the session recorded, or
-     * else its sign in.
+     * it. Keyring's docs leave the claim out when a factor didn't say when;
+     * Lanyard always sends it, so without a moment that one counts from when
+     * it was checked. With no verification to go by (a session at no level,
+     * which no authorization gets a code for), the latest one the session
+     * recorded, or else its sign in.
      *
-     * @param  list<Verification>  $holding
+     * @param  list<Verification>  $proved
      */
-    private function authTime(Request $request, array $holding, int $since): int
+    private function authTime(Request $request, array $proved): int
     {
-        $proved = array_filter($holding, fn (Verification $verification) => $verification->provedAt() >= $since);
-
         if ($proved !== []) {
             return min(array_map(self::provedOrCheckedAt(...), $proved));
         }
@@ -89,10 +88,10 @@ final readonly class KeyringAssurance implements Assurance
     }
 
     /**
-     * The verifications proved since the timestamp that the level stands on,
-     * as Keyring's step-up docs say to report them: none at None, and at
-     * AAL1 only the one proved last that holds it, never a second factor
-     * that stopped counting when AAL2 lapsed.
+     * The verifications the level stands on with the timestamp
+     * (provedToward()), as Keyring's step-up docs say to report them: none
+     * at None, and at AAL1 only the one proved last that holds it, never a
+     * second factor that stopped counting when AAL2 lapsed.
      *
      * @return list<Verification>
      */
