@@ -12,19 +12,24 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Keyring\Contracts\SessionRegistry;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
 use Keyring\Risk\RiskLocks;
 use Keyring\Sessions\RegisteredSession;
 use Keyring\Sessions\Sessions;
+use Lanyard\Clients\Clients;
 use Lanyard\Keyring\Tests\Fixtures\User;
 use Lanyard\Keyring\Tests\SignsIn;
 use Lanyard\Keyring\Tests\TestCase;
 use Lanyard\Lanyard;
+use Lanyard\Models\AccessToken;
 use Lanyard\Models\Client;
+use Lanyard\Models\RefreshToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Every way a Keyring session ends, on one registry driver (each subclass
@@ -117,6 +122,34 @@ abstract class SessionEndTestCase extends TestCase
         $this->assertSame(0, Artisan::call('keyring:sign-out', ['--all' => true, '--force' => true]));
 
         $this->assertEnded('laptop', 'phone', 'grace', 'later');
+    }
+
+    /**
+     * What restoring an older backup counts on (docs/host-operations.md):
+     * once everyone is signed out, no access or refresh token of anyone's
+     * works, a refreshed chain's newest too, and a code given out before
+     * redeems nothing, since each was issued in an IdP session.
+     */
+    public function test_signing_everyone_out_leaves_no_access_or_refresh_token_of_anyones_live(): void
+    {
+        $app = $this->registerApp('refreshing-app');
+        app(Clients::class)->setRefreshTokens($app, true);
+        $this->inABrowserOf(User::fixture('Lin'));
+        $refreshed = $this->refresh($app, $this->redeem($app, $this->codeFor($app))->assertOk()->json('refresh_token'))->assertOk();
+        $code = $this->codeFor($app);
+        $this->assertGreaterThan(0, $this->liveTokensOfPeople(AccessToken::class));
+        $this->assertGreaterThan(0, $this->liveTokensOfPeople(RefreshToken::class));
+
+        $this->assertSame(0, Artisan::call('keyring:sign-out', ['--all' => true, '--force' => true]));
+
+        // Counted before anything is tried: a refresh refused on its ended session revokes its chain itself.
+        $this->assertSame(0, $this->liveTokensOfPeople(AccessToken::class));
+        $this->assertSame(0, $this->liveTokensOfPeople(RefreshToken::class));
+        $this->refresh($app, $refreshed->json('refresh_token'))->assertStatus(400)->assertJson(['error' => 'invalid_grant']);
+        $this->withToken($refreshed->json('access_token'))->getJson(route('lanyard.userinfo'))->assertUnauthorized();
+        $this->redeem($app, $code)->assertStatus(400)->assertJson(['error' => 'invalid_grant']);
+        $this->assertSame(0, $this->liveTokensOfPeople(AccessToken::class));
+        $this->assertSame(0, $this->liveTokensOfPeople(RefreshToken::class));
     }
 
     public function test_a_session_that_moved_keeps_its_sid_and_ends_from_its_old_record(): void
@@ -367,6 +400,27 @@ abstract class SessionEndTestCase extends TestCase
         $tokens = array_map($this->signInTo(...), $clients);
 
         $this->browsers[$browser] = ['session' => $this->currentSession(), 'tokens' => $tokens];
+    }
+
+    /** @return TestResponse<Response> the token endpoint's answer to the app refreshing with this token */
+    private function refresh(Client $client, string $refreshToken): TestResponse
+    {
+        return $this->post(route('lanyard.token'), [
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $refreshToken,
+            'client_id' => $client->id,
+            'client_secret' => $this->secretOf($client->name),
+        ]);
+    }
+
+    /**
+     * How many of a person's tokens (not a client's own) still work.
+     *
+     * @param  class-string<AccessToken|RefreshToken>  $model
+     */
+    private function liveTokensOfPeople(string $model): int
+    {
+        return $model::query()->whereNotNull('user_id')->where('revoked', false)->where('expires_at', '>', now())->count();
     }
 
     /** Carry on in that browser, with its session. */
