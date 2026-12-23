@@ -28,19 +28,20 @@ use Lanyard\Events\TokenIssued;
  */
 final readonly class RecordInAuditLog
 {
-    public const string SIGNED_IN = 'signed_in';
+    /** AuditLog's names, for code that still reads them here. */
+    public const string SIGNED_IN = AuditLog::SIGNED_IN;
 
-    public const string REFRESH_TOKEN_REUSED = 'refresh_token_reused';
+    public const string REFRESH_TOKEN_REUSED = AuditLog::REFRESH_TOKEN_REUSED;
 
-    public const string SIGNAL_RECEIVED = 'signal_received';
+    public const string SIGNAL_RECEIVED = AuditLog::SIGNAL_RECEIVED;
 
-    public const string LOGOUT_DELIVERED = 'logout_delivered';
+    public const string LOGOUT_DELIVERED = AuditLog::LOGOUT_DELIVERED;
 
-    public const string LOGOUT_FAILED = 'logout_failed';
+    public const string LOGOUT_FAILED = AuditLog::LOGOUT_FAILED;
 
-    public const string CONSENT_GIVEN = 'consent_given';
+    public const string CONSENT_GIVEN = AuditLog::CONSENT_GIVEN;
 
-    public const string CONSENT_WITHDRAWN = 'consent_withdrawn';
+    public const string CONSENT_WITHDRAWN = AuditLog::CONSENT_WITHDRAWN;
 
     public function __construct(private AuditLog $log) {}
 
@@ -107,7 +108,7 @@ final readonly class RecordInAuditLog
             return;
         }
 
-        $this->log->record(self::SIGNED_IN, $event->userId, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::SIGNED_IN, $event->userId, $event->userId, $event->clientId, details: [
             'acr' => $event->acr,
             'amr' => $event->amr,
             'idp_session_id' => $event->idpSessionId,
@@ -116,7 +117,7 @@ final readonly class RecordInAuditLog
 
     public function refreshTokenReused(RefreshTokenReused $event): void
     {
-        $this->log->record(self::REFRESH_TOKEN_REUSED, null, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::REFRESH_TOKEN_REUSED, null, $event->userId, $event->clientId, details: [
             'chain_id' => $event->chainId,
             'idp_session_id' => $event->idpSessionId,
         ]);
@@ -124,7 +125,7 @@ final readonly class RecordInAuditLog
 
     public function signalReceived(SignalReceived $event): void
     {
-        $this->log->record(self::SIGNAL_RECEIVED, null, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::SIGNAL_RECEIVED, null, $event->userId, $event->clientId, details: [
             'issuer' => $event->issuer,
             'event_type' => $event->eventType,
             'jti' => $event->jti,
@@ -133,7 +134,7 @@ final readonly class RecordInAuditLog
 
     public function logoutDelivered(LogoutDelivered $event): void
     {
-        $this->log->record(self::LOGOUT_DELIVERED, null, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::LOGOUT_DELIVERED, null, $event->userId, $event->clientId, details: [
             'idp_session_id' => $event->idpSessionId,
             'security_event_id' => $event->securityEventId,
         ]);
@@ -141,7 +142,7 @@ final readonly class RecordInAuditLog
 
     public function logoutFailed(LogoutFailed $event): void
     {
-        $this->log->record(self::LOGOUT_FAILED, null, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::LOGOUT_FAILED, null, $event->userId, $event->clientId, details: [
             'idp_session_id' => $event->idpSessionId,
             'security_event_id' => $event->securityEventId,
             'error' => $event->error,
@@ -150,7 +151,7 @@ final readonly class RecordInAuditLog
 
     public function consentGiven(ConsentGiven $event): void
     {
-        $this->log->record(self::CONSENT_GIVEN, $event->userId, $event->userId, $event->clientId, details: [
+        $this->log->record(AuditLog::CONSENT_GIVEN, $event->userId, $event->userId, $event->clientId, details: [
             'resource' => $event->resource,
             'scopes' => $event->scopes,
         ]);
@@ -158,6 +159,6 @@ final readonly class RecordInAuditLog
 
     public function consentWithdrawn(ConsentWithdrawn $event): void
     {
-        $this->log->record(self::CONSENT_WITHDRAWN, $event->actorId, $event->userId, $event->clientId);
+        $this->log->record(AuditLog::CONSENT_WITHDRAWN, $event->actorId, $event->userId, $event->clientId);
     }
 }

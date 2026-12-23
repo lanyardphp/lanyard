@@ -18,6 +18,7 @@ use Lanyard\Audit\AuditEvent;
 use Lanyard\Audit\AuditFilter;
 use Lanyard\Audit\AuditLog;
 use Lanyard\Audit\ExportFormat;
+use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Clients\Clients;
 use Lanyard\Consent\Consents;
 use Lanyard\Events\LogoutDelivered;
@@ -200,6 +201,16 @@ final class AuditLogTest extends TestCase
         $this->assertSame([
             ['actor_id' => $operator, 'action' => 'factors_reset', 'user_id' => $this->adaId, 'client_id' => null, 'group_id' => null, 'details' => ['factors' => ['totp', 'webauthn']], 'reason' => 'Lost her phone'],
         ], array_map(fn (array $row) => array_diff_key($row, ['occurred_at' => 0]), $this->rows()));
+    }
+
+    /** The actions no event names are AuditLog's, and RecordInAuditLog's are the same, for code that still reads them there. */
+    public function test_the_actions_no_event_names_are_named_on_the_audit_log(): void
+    {
+        $actions = ['signed_in', 'refresh_token_reused', 'signal_received', 'logout_delivered', 'logout_failed', 'consent_given', 'consent_withdrawn'];
+
+        $this->assertSame($actions, [AuditLog::SIGNED_IN, AuditLog::REFRESH_TOKEN_REUSED, AuditLog::SIGNAL_RECEIVED, AuditLog::LOGOUT_DELIVERED, AuditLog::LOGOUT_FAILED, AuditLog::CONSENT_GIVEN, AuditLog::CONSENT_WITHDRAWN]);
+        $this->assertSame($actions, [RecordInAuditLog::SIGNED_IN, RecordInAuditLog::REFRESH_TOKEN_REUSED, RecordInAuditLog::SIGNAL_RECEIVED, RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED, RecordInAuditLog::CONSENT_GIVEN, RecordInAuditLog::CONSENT_WITHDRAWN]);
+        $this->assertSame('audit_exported', AuditLog::EXPORTED);
     }
 
     /** Apply now with the level as it was changes nothing else, and is still a row by whoever applied it. */

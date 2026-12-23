@@ -25,6 +25,21 @@ final readonly class AuditLog
     /** The row an export writes about itself. */
     public const string EXPORTED = 'audit_exported';
 
+    /** An app sign in: a code redeemed. */
+    public const string SIGNED_IN = 'signed_in';
+
+    public const string REFRESH_TOKEN_REUSED = 'refresh_token_reused';
+
+    public const string SIGNAL_RECEIVED = 'signal_received';
+
+    public const string LOGOUT_DELIVERED = 'logout_delivered';
+
+    public const string LOGOUT_FAILED = 'logout_failed';
+
+    public const string CONSENT_GIVEN = 'consent_given';
+
+    public const string CONSENT_WITHDRAWN = 'consent_withdrawn';
+
     private const int KEEP_FOR_DAYS = 365;
 
     /** An export's columns, as AuditEvent::toArray() orders them. */
