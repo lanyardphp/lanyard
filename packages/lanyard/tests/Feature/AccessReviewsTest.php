@@ -3,6 +3,7 @@
 namespace Lanyard\Tests\Feature;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -315,6 +316,38 @@ final class AccessReviewsTest extends TestCase
         $this->assertFalse(DB::table('lanyard_access_review_items')->where('user_id', (string) $ada->getKey())->exists());
     }
 
+    public function test_a_removal_takes_the_persons_membership_or_assignment_before_their_item(): void
+    {
+        $ada = $this->member('Ada');
+        app(Assignments::class)->assignGroup($this->payroll, 'staff', null, null);
+        app(Assignments::class)->assignPerson($this->wiki, $ada->email, null, null);
+        $inStaff = $this->itemOf($this->reviews->start($this->staff, $this->reviewer)->id, $ada);
+        $atWiki = $this->itemOf($this->reviews->start($this->wiki, $this->reviewer)->id, $ada);
+
+        $staff = $this->queriesDuring(fn () => $this->reviews->decide($inStaff->id, ReviewDecision::Remove, self::REASON, $this->reviewer));
+        $wiki = $this->queriesDuring(fn () => $this->reviews->decide($atWiki->id, ReviewDecision::Remove, self::REASON, $this->reviewer));
+
+        $this->assertTakenBefore('select * from lanyard_group_members where', 'update lanyard_access_review_items', $staff, locked: true);
+        $this->assertTakenBefore('select * from lanyard_client_assignments where', 'update lanyard_access_review_items', $wiki, locked: true);
+    }
+
+    public function test_a_persons_deletion_and_a_groups_take_memberships_and_assignments_before_review_items(): void
+    {
+        $ada = $this->member('Ada');
+        $this->member('Bob');
+        app(Assignments::class)->assignPerson($this->wiki, $ada->email, null, null);
+        $this->reviews->start($this->staff, $this->reviewer);
+        $this->reviews->start($this->wiki, $this->reviewer);
+
+        $forget = $this->queriesDuring(fn () => $ada->delete());
+        $groupDeleted = $this->queriesDuring(fn () => app(Groups::class)->delete('staff', null));
+
+        $this->assertTakenBefore('delete from lanyard_group_members', 'delete from lanyard_access_review_items', $forget);
+        $this->assertTakenBefore('delete from lanyard_client_assignments', 'delete from lanyard_access_review_items', $forget);
+        // Its reviews and their items go with the group's row (cascade).
+        $this->assertTakenBefore('delete from lanyard_group_members', 'delete from lanyard_groups', $groupDeleted);
+    }
+
     private function member(string $name): User
     {
         $person = User::fixture($name);
@@ -364,6 +397,38 @@ final class AccessReviewsTest extends TestCase
     private function assertTokenWorks(array $signIn): void
     {
         $this->withToken($signIn['access_token'])->getJson(route('lanyard.userinfo'))->assertOk();
+    }
+
+    /** @return list<string> the statements run, lower case, unquoted */
+    private function queriesDuring(Closure $run): array
+    {
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries) {
+            $queries[] = str_replace(['"', '`'], '', strtolower($query->sql));
+        });
+
+        $run();
+
+        return $queries;
+    }
+
+    /**
+     * The first statement starting with $first runs before the first
+     * starting with $then; when locked, it takes its rows for update.
+     *
+     * @param  list<string>  $queries
+     */
+    private function assertTakenBefore(string $first, string $then, array $queries, bool $locked = false): void
+    {
+        $at = fn (string $start) => array_key_first(array_filter($queries, fn (string $sql) => str_starts_with($sql, $start)));
+
+        $this->assertNotNull($at($first), "No {$first}.");
+        $this->assertNotNull($at($then), "No {$then}.");
+        $this->assertLessThan($at($then), $at($first), "{$first} comes before {$then}.");
+
+        if ($locked && in_array(DB::connection()->getDriverName(), ['pgsql', 'mysql', 'mariadb'], true)) {
+            $this->assertStringEndsWith(' for update', $queries[$at($first)], "{$first} locks its rows.");
+        }
     }
 
     private function assertRefused(callable $call, string $field, string $saying = ''): void

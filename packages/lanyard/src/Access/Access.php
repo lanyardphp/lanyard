@@ -116,7 +116,10 @@ final readonly class Access
      * The person is gone, and so are their memberships, the assignments to
      * them, their requests and their place in access reviews. Whom they
      * added, asked for, approved or reviewed keeps their ID. Called inside
-     * Subjects::forget()'s transaction.
+     * Subjects::forget()'s transaction. The memberships and assignments go
+     * before the review items, the order an access review's removal
+     * (AccessReviews::decide()) and a group's deletion (its reviews go with
+     * its row) take them in, so neither waits on this holding what it needs.
      */
     public function forget(string $userId): void
     {

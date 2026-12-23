@@ -110,7 +110,10 @@ final readonly class AccessReviews
      * removal in its transaction, so of two decisions at once one is made
      * and the other refused, removing nobody. The transaction locks the
      * review's clients before it decides or reads anything, as the removal
-     * alone does (Groups::withClientsLocked(), Removals).
+     * alone does (Groups::withClientsLocked(), Removals), and the person's
+     * membership or assignment before their item, as Access::forget() takes
+     * them, so a deletion of the person at the same time waits for the
+     * decision, or the decision for it.
      *
      * @param  string|null  $actorId  who decided: a person's ID, never the item's own person, or null for an operator or the host's code
      *
@@ -139,6 +142,17 @@ final readonly class AccessReviews
         $client = $review->clientId === null ? null : Client::query()->find($review->clientId);
         $decidedAt = $this->now();
         $decide = function () use ($item, $review, $decision, $reason, $actorId, $group, $client, $decidedAt) {
+            // The person's membership or assignment before their item: the
+            // order a person's deletion (Access::forget()) and a group's (its
+            // reviews go with its row, after its memberships) take them in.
+            if ($group !== null) {
+                GroupMember::query()->where(['group_id' => $group->id, 'user_id' => $item->userId])->lockForUpdate()->first();
+            }
+
+            if ($client !== null) {
+                ClientAssignment::query()->where(['client_id' => $client->id, 'user_id' => $item->userId])->lockForUpdate()->first();
+            }
+
             $decided = $this->itemTable()->where('id', $item->id)->whereNull('decided_at')
                 ->update(['decision' => $decision->value, 'decided_by' => $actorId, 'decided_at' => $decidedAt]) === 1;
 
@@ -159,8 +173,9 @@ final readonly class AccessReviews
             return new AccessReviewItem($item->id, $item->reviewId, $item->userId, $item->lastSignInAt, $item->lastSignInClientId, $decision, $actorId, $decidedAt);
         };
 
-        // The clients first, then (for a group) the group, then the item: the
-        // order a removal alone and a group's deletion take them in.
+        // The clients first, then (for a group) the group, then the person's
+        // membership or assignment and their item: the order a removal alone
+        // and a group's deletion take them in.
         return $group !== null ? $this->groups->withClientsLocked($group, $decide) : $this->db->transaction(function () use ($client, $decide) {
             Client::query()->lockedForUpdate($client === null ? [] : $client->id)->get();
 
