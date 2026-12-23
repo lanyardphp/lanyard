@@ -30,7 +30,9 @@ The core, `lanyard/lanyard`, plus the adapter for how your app signs people in:
 | Laravel's own auth: Breeze, Fortify, or code of its own on the session guard | `composer require lanyard/lanyard lanyard/laravel` | [`lanyard/laravel`'s install](../packages/laravel/README.md#install), run as written in a fresh Breeze app by `bin/ci/breeze-app` |
 | [Keyring](https://packagist.org/packages/keyring/keyring) | `composer require lanyard/lanyard lanyard/keyring` | [`lanyard/keyring`'s install](../packages/keyring/README.md#install) |
 
-Then, either way: `LANYARD_SECRETS` in `.env` (Lanyard's own secret, never `APP_KEY`), `php artisan migrate`, the first signing keys (`php artisan lanyard:keys:rotate`, or `--if-missing` in a deploy that runs every time), a group and a client for each app (`lanyard:group`, `lanyard:client`), a queue worker unless the queue is `sync`, and the scheduler. [`lanyard/lanyard`'s README](../packages/lanyard/README.md) is the reference: configuration and its environment variables, the tables it adds, clients, access governance, refresh tokens, agents and security events. `composer require lanyard/directory` adds the opt-in directory API ([its README](../packages/directory/README.md)).
+[Picking an adapter](adapters.md) says what each one gives Lanyard, and what an adapter of your own takes, for an app that signs in some other way.
+
+Then, either way: `LANYARD_SECRETS` in `.env` (Lanyard's own secret, never `APP_KEY`), `php artisan migrate`, the first signing keys (`php artisan lanyard:keys:rotate`, or `--if-missing` in a deploy that runs every time), a group and a client for each app (`lanyard:group`, `lanyard:client`: [connecting apps](connecting-apps.md)), a queue worker unless the queue is `sync`, and the scheduler. [`lanyard/lanyard`'s README](../packages/lanyard/README.md) is the reference: configuration and its environment variables, the tables it adds, clients, access governance, refresh tokens, agents and security events. `composer require lanyard/directory` adds the opt-in directory API ([its README](../packages/directory/README.md)).
 
 **The risk of embedding.** The IdP then runs in your app's process, with its session cookie, database, queue, `.env` and deploys, so a bug in your app can reach the IdP, and through it every app that signs in there:
 
@@ -47,7 +49,7 @@ The server, [lanyardphp/server](https://github.com/lanyardphp/server): a Laravel
 
 ## Connect an app
 
-`lanyard/connect` signs a Laravel app in through Lanyard or any other OpenID provider, with back-channel logout, step-up and security events. [Its install](../packages/connect/README.md#install) is run as written in a fresh Laravel app by `bin/ci/release-e2e`; then set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (and `OIDC_PROFILE=lanyard` for a Lanyard IdP) and register the app's URLs with the provider (the table under its install). Any other OpenID client works as well.
+`lanyard/connect` signs a Laravel app in through Lanyard or any other OpenID provider, with back-channel logout, step-up and security events. [Its install](../packages/connect/README.md#install) is run as written in a fresh Laravel app by `bin/ci/release-e2e`; then set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (and `OIDC_PROFILE=lanyard` for a Lanyard IdP) and register the app's URLs with the provider (the table under its install). Any other OpenID client works as well, and so does an MCP client: [connecting apps](connecting-apps.md) takes each, with what a client has to send and what it gets.
 
 An app with a login of its own keeps it, in one of three setups, each a section of connect's README:
 
