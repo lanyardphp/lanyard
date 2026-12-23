@@ -6,6 +6,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 ### `lanyard/lanyard`
 
+- `docs/public-api.md` lists what the five packages keep through 1.x: the classes and members not marked `@internal`, config keys and their defaults with the env vars they read, routes with their default paths, commands and their options, tables with their columns and indexes, and the values they store or send (audit actions and export columns, Keyring security-log types, scopes and the discovery document). `bin/ci/lint` holds it to the code.
 - An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines, filtered by action, person, app (or any of several), group or time; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
 - `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
 - `AuditLog` names the audit actions no event names (`AuditLog::SIGNED_IN`, `CONSENT_GIVEN` and the rest), so code reading the log needn't reach into its internal listener.
@@ -31,6 +32,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 ### `lanyard/keyring`
 
+- A new minor version of Keyring comes with a new minor version of all five packages, as the README now says (this release requires `keyring/keyring` `^0.8.2`).
 - Answers Lanyard's new `SignInGate` from `Keyring::allowSignInWhen()`, so someone the app turns away can't hold an admin role.
 - A new end for someone's membership or assignment goes in their security log, off their activity list, as the other changes to their access do.
 - Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.

@@ -17,7 +17,9 @@
 # Then the upgrade guide: packages/lanyard/UPGRADING.md names the version of
 # keyring/keyring that lanyard/keyring requires (`keyring/keyring` `^…`), so
 # moving to a new Keyring comes with the steps it takes: Keyring's UPGRADE.md
-# and the migrations it only publishes.
+# and the migrations it only publishes. And lanyard/keyring's README and
+# docs/public-api.md say, with that version, that a new minor version of
+# Keyring comes with a new minor version of the five packages.
 #
 # Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
 # request, with no if: or needs:, since vp check formats the whole repo and
@@ -74,6 +76,10 @@
 #
 # The checker misses a name used only in a nullable type (?Response): 4.24.0
 # reports Symfony's Response as a return type, not as ?Response.
+#
+# Last, docs/public-api.md: bin/ci/public-api writes it again from the
+# packages as they are, and a difference from the committed file fails, so
+# a change to what 1.x keeps comes with the list that shows it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -163,6 +169,14 @@ if ! grep -qF "\`keyring/keyring\` \`$keyring_constraint\`" packages/lanyard/UPG
     echo "packages/lanyard/UPGRADING.md doesn't say lanyard/keyring requires \`keyring/keyring\` \`$keyring_constraint\`, nor how to move to it" >&2
     exit 1
 fi
+printf 'lanyard/keyring'"'"'s README and docs/public-api.md say what a new Keyring minor version means\n'
+# shellcheck disable=SC2016 # Markdown backticks, not command substitution
+keyring_minor='`lanyard/keyring` requires `keyring/keyring` `'"$keyring_constraint"'`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.'
+for file in packages/keyring/README.md docs/public-api.md; do
+    grep -qF "$keyring_minor" "$file" && continue
+    echo "$file doesn't say: $keyring_minor" >&2
+    exit 1
+done
 
 printf 'CI runs the frontend check on every pull request\n'
 frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
@@ -259,3 +273,10 @@ check_requirements "$app/composer.json"
 for directory in packages/*/ "$app"; do
     check_test_requirements "$directory"
 done
+
+printf 'docs/public-api.md is what bin/ci/public-api writes\n'
+bin/ci/public-api
+if ! git ls-files --error-unmatch docs/public-api.md >/dev/null 2>&1 || ! git diff --exit-code -- docs/public-api.md; then
+    echo "docs/public-api.md isn't what bin/ci/public-api writes from the packages as they are: commit what it wrote (and a change that breaks code using it goes in UPGRADING.md too)" >&2
+    exit 1
+fi

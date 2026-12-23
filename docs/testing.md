@@ -7,7 +7,8 @@ Each CI job is one script in `bin/ci/` (`.github/workflows/ci.yml`, `conformance
 
 ```bash
 bin/ci/all                            # the full local CI run, every job below: lint and the frontend check side by side, then the PHP suites at the same time, then the providers' browser suite, then the three conformance plans at the same time; non-zero if any failed. The release's dry run, bin/release/publish, runs after it (RELEASING.md)
-bin/ci/lint                           # the README checks, Pint, then PHPStan in each package and the relying party, then composer-require-checker in each package and the relying party
+bin/ci/lint                           # the README checks, Pint, then PHPStan in each package and the relying party, then composer-require-checker in each package and the relying party, then docs/public-api.md against what bin/ci/public-api writes
+bin/ci/public-api                     # writes docs/public-api.md from the five packages, each installed with its dev dependencies in a copy of its own
 bin/ci/frontend                       # the TypeScript: npm run types:check (tsc) and npm run check (vp check: Oxfmt and Oxlint)
 bin/ci/package-tests lanyard|keyring|directory|connect|laravel sqlite|pgsql|mysql [--prefer-lowest]   # a package's own Testbench suite, installed on its own, in parallel (paratest) except on MySQL
 bin/ci/with-siblings composer …       # Composer with packages/* as path repositories (a throwaway COMPOSER_HOME), as package-tests and lint install a package
