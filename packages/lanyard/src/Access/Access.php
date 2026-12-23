@@ -114,14 +114,19 @@ final readonly class Access
 
     /**
      * The person is gone, and so are their memberships, the assignments to
-     * them and their requests. Whom they added, asked for or approved keeps
-     * their ID. Called inside Subjects::forget()'s transaction.
+     * them, their requests and their place in access reviews. Whom they
+     * added, asked for, approved or reviewed keeps their ID. Called inside
+     * Subjects::forget()'s transaction. The memberships and assignments go
+     * before the review items, the order an access review's removal
+     * (AccessReviews::decide()) and a group's deletion (its reviews go with
+     * its row) take them in, so neither waits on this holding what it needs.
      */
     public function forget(string $userId): void
     {
         GroupMember::query()->where('user_id', $userId)->delete();
         ClientAssignment::query()->where('user_id', $userId)->delete();
         AccessRequest::query()->where('user_id', $userId)->delete();
+        $this->db->table($this->tables->name('access_review_items'))->where('user_id', $userId)->delete();
     }
 
     /** @return Builder<ClientAssignment> the live assignments to the person, or to a group they're a live member of */

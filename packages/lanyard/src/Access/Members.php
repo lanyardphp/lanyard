@@ -86,7 +86,7 @@ final readonly class Members
      */
     public function remove(string $group, string $login, ?string $actorId): bool
     {
-        return $this->removeFrom($this->groups->named($group), $this->logins->userIdOf($login), $actorId);
+        return $this->removeById($this->groups->named($group), $this->logins->userIdOf($login), $actorId);
     }
 
     /**
@@ -99,7 +99,7 @@ final readonly class Members
     {
         $groups = Group::query()->whereIn('id', GroupMember::query()->where('user_id', $userId)->select('group_id'))->orderBy('id')->get();
 
-        return count(array_filter($groups->all(), fn (Group $group) => $this->removeFrom($group, $userId, $actorId)));
+        return count(array_filter($groups->all(), fn (Group $group) => $this->removeById($group, $userId, $actorId)));
     }
 
     /**
@@ -115,9 +115,17 @@ final readonly class Members
         return GroupMember::query()->where('group_id', $this->groups->named($group)->id)->orderBy('id')->get();
     }
 
-    private function removeFrom(Group $group, string $userId, ?string $actorId): bool
+    /**
+     * The person, by their ID, leaves the group, as remove() does; the
+     * details go into the member_removed change with the group's (an access
+     * review's review_id, say).
+     *
+     * @param  array<string, string|int|null>  $details
+     * @return bool whether they were in it
+     */
+    public function removeById(Group $group, string $userId, ?string $actorId, array $details = []): bool
     {
-        return $this->groups->withClientsLocked($group, function (Collection $clients) use ($group, $userId, $actorId) {
+        return $this->groups->withClientsLocked($group, function (Collection $clients) use ($group, $userId, $actorId, $details) {
             $membership = GroupMember::query()->firstWhere(['group_id' => $group->id, 'user_id' => $userId]);
 
             if ($membership === null) {
@@ -132,13 +140,13 @@ final readonly class Members
                 }
             }
 
-            $this->changed(AccessChanged::MEMBER_REMOVED, $group, $userId, $actorId);
+            $this->changed(AccessChanged::MEMBER_REMOVED, $group, $userId, $actorId, $details);
 
             return true;
         });
     }
 
-    /** @param  array<string, string|null>  $details */
+    /** @param  array<string, string|int|null>  $details */
     private function changed(string $change, Group $group, string $userId, ?string $actorId, array $details = []): void
     {
         $this->events->dispatch(new AccessChanged($change, $userId, $actorId, ['group_id' => $group->id, 'group' => $group->name, ...$details]));

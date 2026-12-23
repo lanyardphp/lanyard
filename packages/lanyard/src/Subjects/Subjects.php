@@ -101,8 +101,8 @@ final readonly class Subjects
 
     /**
      * The user is gone: so is who they were to every client, every client
-     * they had signed in to, their access (Access::forget()) and their admin
-     * roles (AdminRoles::revokeAll()).
+     * they had signed in to, their access and their place in access reviews
+     * (Access::forget()) and their admin roles (AdminRoles::revokeAll()).
      */
     public function forget(string $userId): void
     {
