@@ -12,6 +12,8 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
  * provider or the host would show (OIDC Core 3.1.2.6). One place decides
  * which: login_required when the person has to sign in or verify again,
  * interaction_required for any other page.
+ *
+ * @internal
  */
 final readonly class SilentRequests
 {

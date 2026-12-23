@@ -18,6 +18,8 @@ use SensitiveParameter;
  * scope, and for a refresh with it, and hands out refresh tokens in
  * Lanyard's format (RefreshTokens).
  * Built for one request (Servers), which league clones it for.
+ *
+ * @internal
  */
 final class IdTokenResponse extends BearerTokenResponse
 {

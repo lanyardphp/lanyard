@@ -17,6 +17,8 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * ClientRepository::AUTHENTICATED, so the token endpoint's throttle
  * (ThrottleTokenRequests) counts the request against that client instead of
  * its address.
+ *
+ * @internal
  */
 final readonly class ClientAuthentication
 {

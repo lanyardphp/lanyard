@@ -16,6 +16,8 @@ use LogicException;
  * user model or users table assumed. A login is the email address. Nothing
  * here says who may not sign in, so everyone may (SignInGate): an adapter
  * that knows says otherwise.
+ *
+ * @internal
  */
 class UserProviderPeople implements People, SignInGate
 {

@@ -16,6 +16,8 @@ use Psr\Clock\ClockInterface;
  * or a user the app already had that the person linked. Kept per (issuer,
  * sub) in sso_identities (lanyard-connect.tables), or, for an app with one
  * provider, in a column of the users table (users.subject_column).
+ *
+ * @internal
  */
 final readonly class ShadowUsers
 {

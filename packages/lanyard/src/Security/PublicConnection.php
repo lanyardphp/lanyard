@@ -11,6 +11,8 @@ use RuntimeException;
  * when the address it connected to is special-use (SpecialUseAddresses).
  * Checking the address actually connected to, not a name looked up
  * beforehand, leaves DNS no moment to answer differently in between.
+ *
+ * @internal
  */
 final class PublicConnection
 {

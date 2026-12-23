@@ -29,6 +29,7 @@ use stdClass;
  */
 final readonly class YourAgents
 {
+    /** @internal the container builds it */
     public function __construct(
         private DatabaseManager $db,
         private Tables $tables,

@@ -35,6 +35,7 @@ class AuthenticateAgent
     /** The request attribute holding the agent: ['client_id' => …, 'scopes' => [...]]. */
     public const string AGENT = 'lanyard.agent';
 
+    /** @internal the container builds it */
     public function __construct(
         private readonly OidcClient $oidc,
         private readonly AgentTokens $tokens,

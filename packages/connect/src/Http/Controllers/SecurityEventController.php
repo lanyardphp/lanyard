@@ -34,6 +34,8 @@ use Psr\Log\LoggerInterface;
  * needed. Any other event or subject is acknowledged and ignored: SETs are
  * not commands (RFC 8935 3). It acts before answering, where RFC 8935 2
  * suggests after: a failure answers 500 and the provider sends it again.
+ *
+ * @internal
  */
 class SecurityEventController
 {

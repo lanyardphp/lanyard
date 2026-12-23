@@ -15,6 +15,8 @@ use Lanyard\Signing\Tokens;
  * management API takes client credentials tokens (RFC 6749). Every person
  * with a grant at a client, while they may use it, is a subject of its
  * stream (default_subjects ALL).
+ *
+ * @internal
  */
 final readonly class SsfConfigurationController
 {

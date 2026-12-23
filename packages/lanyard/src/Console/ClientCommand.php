@@ -40,6 +40,7 @@ use Lanyard\Clients\Resources;
     {--resource=* : A protected resource it owns (RFC 8707), which agents\' tokens are bound to, or "none" (as lanyard:client-settings); left out, a new client has none and an existing one keeps its own}
     {--third-party : Ask each person to consent before it gets anything (an app another organisation runs); left out, a new client is first party and an existing one keeps its own}
     {--first-party : Sign people in without asking them to consent}')]
+/** @internal */
 #[Description('Register (or update) an OpenID Connect client, first party unless --third-party')]
 final class ClientCommand extends Command
 {

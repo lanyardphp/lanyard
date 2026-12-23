@@ -20,6 +20,8 @@ use SensitiveParameter;
  * subclass, not a wrapper, so code that asks whether a guard's provider is
  * an EloquentUserProvider (Lanyard's own, as it forgets a deleted user and
  * ends their sessions) still finds one.
+ *
+ * @internal
  */
 final class SsoDomainsEloquentUserProvider extends EloquentUserProvider
 {

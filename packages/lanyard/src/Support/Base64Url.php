@@ -2,6 +2,7 @@
 
 namespace Lanyard\Support;
 
+/** @internal */
 final class Base64Url
 {
     public static function encode(string $bytes): string

@@ -36,6 +36,7 @@ use Throwable;
  */
 final readonly class IdpSessions
 {
+    /** @internal the container builds it */
     public function __construct(
         private HostSessions $host,
         private SecurityEvents $events,

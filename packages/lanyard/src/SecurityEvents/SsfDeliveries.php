@@ -69,6 +69,7 @@ final readonly class SsfDeliveries
 
     private const string TOO_OLD = 'Older than the 24 hours receivers accept a SET for.';
 
+    /** @internal the container builds it */
     public function __construct(
         private DatabaseManager $db,
         private Tables $tables,

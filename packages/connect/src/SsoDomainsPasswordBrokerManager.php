@@ -14,6 +14,8 @@ use LogicException;
  * loads the connector can find it. The domains come through the service
  * provider, from the container that made the brokers (under Octane the
  * request's copy).
+ *
+ * @internal
  */
 final class SsoDomainsPasswordBrokerManager extends PasswordBrokerManager
 {

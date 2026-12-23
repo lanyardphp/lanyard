@@ -14,6 +14,7 @@ use stdClass;
     {id?* : Only these deliveries (the IDs this command lists)}
     {--client= : Only this client\'s deliveries}
     {--retry : Send them again, with every attempt ahead of them}')]
+/** @internal */
 #[Description('List the back-channel logout tokens and SSF SETs clients never took (refused, or every attempt failed), and with --retry send them again')]
 final class DeliveriesCommand extends Command
 {

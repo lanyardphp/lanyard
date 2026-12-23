@@ -26,6 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  * published views array replaces the package's whole. With a frontend of
  * the host's own (Interactions), it shows the same, the client and the app
  * by name and host, and answers with allow or deny.
+ *
+ * @internal
  */
 final readonly class ConsentPage
 {

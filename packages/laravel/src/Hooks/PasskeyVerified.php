@@ -37,6 +37,7 @@ final readonly class PasskeyVerified
 
     public const string DELETED = PasskeyDeleted::class;
 
+    /** @internal the container builds it */
     public function __construct(private Proofs $proofs, private SecurityEvents $events, private LaravelSessions $sessions) {}
 
     public function handle(Verified $event): void

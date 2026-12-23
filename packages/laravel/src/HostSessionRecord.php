@@ -6,7 +6,11 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Lanyard\Laravel\Assurance\Verification;
 use stdClass;
 
-/** A host session's row, as LaravelSessions reads it: never the handle, only its hash. */
+/**
+ * A host session's row, as LaravelSessions reads it: never the handle, only its hash.
+ *
+ * @internal
+ */
 final readonly class HostSessionRecord
 {
     /** @param  list<Verification>  $proofs  what the host recorded beyond the password */

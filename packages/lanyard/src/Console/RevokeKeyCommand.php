@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Lanyard\Models\SigningKey;
 use Lanyard\Signing\SigningKeys;
 
+/** @internal */
 #[Signature('lanyard:keys:revoke {kid : The kid of the signing key, as the JWKS publishes it}')]
 #[Description('Revoke a signing key at once (its private key may have leaked): it leaves the JWKS and nothing signs with or accepts it again; a current key is replaced by the next one')]
 final class RevokeKeyCommand extends Command

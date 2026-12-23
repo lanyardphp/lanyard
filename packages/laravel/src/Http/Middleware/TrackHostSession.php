@@ -24,6 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final readonly class TrackHostSession
 {
+    /** @internal the container builds it */
     public function __construct(private LaravelSessions $sessions) {}
 
     public function handle(Request $request, Closure $next): Response

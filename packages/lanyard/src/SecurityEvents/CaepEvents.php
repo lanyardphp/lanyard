@@ -24,6 +24,8 @@ use stdClass;
  * - signal.received that signs the person out: session-revoked, person-wide, to every client they have a grant at, may still use and have no live session at;
  * - credential.changed: credential-change, to every client the person has a grant at and may still use;
  * - assurance.changed: assurance-level-change, to each other client in the session.
+ *
+ * @internal
  */
 final readonly class CaepEvents
 {

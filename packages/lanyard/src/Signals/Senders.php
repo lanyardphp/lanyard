@@ -28,6 +28,7 @@ final readonly class Senders
     /** The settings a sender has, each one a save() may change. */
     public const array SETTINGS = ['jwks_uri', 'jwks', 'event_types', 'client_id', 'email_subjects'];
 
+    /** @internal the container builds it */
     public function __construct(private Factory $validation, private HttpsRequirement $https, private Dispatcher $events) {}
 
     /**

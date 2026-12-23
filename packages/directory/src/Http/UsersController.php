@@ -29,6 +29,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * is left out without saying why, so a former member is as invisible as a
  * deleted person. Exact matches only, no search, and a batch is capped
  * (lanyard-directory.max_batch), so there's nothing to page through.
+ *
+ * @internal
  */
 final readonly class UsersController
 {

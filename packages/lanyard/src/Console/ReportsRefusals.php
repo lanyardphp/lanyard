@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
  * for every word it knows in the message ("A public client (--public) has no
  * secret (--secret)."). A message can quote what someone else chose (a
  * metadata document's client name), so it is printed as stored text.
+ *
+ * @internal
  */
 trait ReportsRefusals
 {

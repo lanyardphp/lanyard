@@ -5,6 +5,7 @@ namespace Lanyard\Connect\Console;
 use Illuminate\Console\Command;
 use Lanyard\Connect\SsoSessions;
 
+/** @internal */
 class PruneCommand extends Command
 {
     protected $signature = 'lanyard-connect:prune';

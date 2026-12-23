@@ -13,6 +13,8 @@ use Illuminate\Http\Request;
  * revocation and introspection endpoints take nothing else (RFC 6749
  * 4.1.3, RFC 7009 2.1, RFC 7662 2.1; RequireFormBody), so their rate
  * limits read what the code they guard reads.
+ *
+ * @internal
  */
 final class FormBody
 {

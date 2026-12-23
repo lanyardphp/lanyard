@@ -34,6 +34,7 @@ use Lanyard\SecurityEvents\Streams;
     {--resource=* : A protected resource it owns (RFC 8707), which agents\' tokens are bound to: an https URL without a fragment, matched exactly; repeat for more, all it owns, or "none" for none; left out, they stay as they are}
     {--third-party : Ask each person to consent before it gets anything, and again for anything more (an app another organisation runs)}
     {--first-party : Sign people in without asking them to consent; left out, it stays as it is}')]
+/** @internal */
 #[Description('Change who may use a client, who may ask to, the level they sign in at, the claims it gets, where the launcher opens it, whether it gets refresh tokens, its security event stream, the resources it owns and whether people are asked to consent, and nothing else of its registration')]
 final class ClientSettingsCommand extends Command
 {

@@ -37,6 +37,8 @@ use Throwable;
  * Each jti is kept per sender's issuer while a SET with its iat would still
  * be accepted: a replay is accepted and does nothing again. An accepted SET
  * is a signal.received security event (SecurityEvents::signalReceived()).
+ *
+ * @internal
  */
 final readonly class ReceivedSignals
 {

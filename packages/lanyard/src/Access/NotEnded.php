@@ -9,6 +9,8 @@ use Illuminate\Contracts\Database\Query\Builder;
  * live one, or one that expired and whose people the sweep hasn't signed
  * out yet. A removal follows only these, since the sweep signed out those
  * an ended one reached when it ended it.
+ *
+ * @internal
  */
 final readonly class NotEnded
 {

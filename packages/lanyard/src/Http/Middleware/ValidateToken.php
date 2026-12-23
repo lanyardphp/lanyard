@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  * out or isn't one this route takes, 403 insufficient_scope when it lacks a
  * scope the route names. No guard is involved: the host's own guards, and
  * anything a host's Passport reads, never see these tokens.
+ *
+ * @internal
  */
 abstract class ValidateToken
 {

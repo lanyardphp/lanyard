@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * JSON, which Laravel's request bag, and so the rate limits
  * (ThrottleTokenRequests) and the grant type recorded (IdTokenResponse),
  * leave empty.
+ *
+ * @internal
  */
 final readonly class TokenController
 {

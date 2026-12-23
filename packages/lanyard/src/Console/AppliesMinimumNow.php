@@ -8,6 +8,8 @@ use Illuminate\Validation\ValidationException;
  * --apply-now on lanyard:client-settings and lanyard:group: signing out now
  * those the minimum given with it holds (RaisedMinimums), and saying whom, at
  * which app.
+ *
+ * @internal
  */
 trait AppliesMinimumNow
 {

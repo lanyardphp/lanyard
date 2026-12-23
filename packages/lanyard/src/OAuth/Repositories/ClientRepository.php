@@ -13,6 +13,8 @@ use SensitiveParameter;
  * Clients for league, and their authentication at the token endpoint, which
  * tells that endpoint's rate limits which client the request authenticated
  * as (ThrottleTokenRequests): the secret is checked once.
+ *
+ * @internal
  */
 final readonly class ClientRepository implements ClientRepositoryInterface
 {

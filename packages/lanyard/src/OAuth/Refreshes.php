@@ -28,6 +28,8 @@ use Psr\Clock\ClockInterface;
  * (Minimums): a refresh can't step up. For a chain bound to a
  * resource, the same goes at the client that owns it. Each refusal answers
  * invalid_grant.
+ *
+ * @internal
  */
 final readonly class Refreshes
 {

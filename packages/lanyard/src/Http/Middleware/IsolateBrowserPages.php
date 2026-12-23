@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
  * new browsing context group, so the client's callback finds
  * window.opener null and the sign in never finishes. same-origin-allow-popups
  * doesn't help, as it only governs the window that opens popups.
+ *
+ * @internal
  */
 class IsolateBrowserPages
 {

@@ -46,6 +46,8 @@ use stdClass;
  * it seen. Requests that don't pass TrackHostSession aren't seen, and a
  * session that ends with the browser (expire_on_close) can't be told apart
  * on the server from one still open.
+ *
+ * @internal
  */
 final readonly class LaravelSessions implements HostSessions
 {

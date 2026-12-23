@@ -19,6 +19,7 @@ use Lanyard\Signals\Senders;
     {--client= : The client an app sender is bound to: it names people by their sub at that client, and is refused once the client is revoked; "none" for a security vendor}
     {--email-subjects : A security vendor\'s sender may name people by email address}
     {--no-email-subjects : It may not}')]
+/** @internal */
 #[Description('Add (or update), update, remove or list who may send this IdP security events (SETs), and what each event type does')]
 final class SignalSenderCommand extends Command
 {

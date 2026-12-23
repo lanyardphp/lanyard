@@ -15,6 +15,7 @@ use Lanyard\Access\Members;
     {group : The group\'s name}
     {person? : Who, by what they sign in with}
     {--expires= : When the membership ends: a moment ("2026-12-01T09:00:00Z") or a time from now ("+30 days"); left out, it lasts}')]
+/** @internal */
 #[Description('Add (or update), remove or list the people in a group')]
 final class MemberCommand extends Command
 {

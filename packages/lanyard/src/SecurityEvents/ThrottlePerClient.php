@@ -26,6 +26,8 @@ use Throwable;
  *
  * SendLogoutToken's middleware, built by the queue through the container for
  * each run: a run whose delivery isn't owed any more goes through untouched.
+ *
+ * @internal
  */
 final class ThrottlePerClient extends ThrottlesExceptions
 {

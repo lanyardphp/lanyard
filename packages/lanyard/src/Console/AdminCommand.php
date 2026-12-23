@@ -21,6 +21,7 @@ use Lanyard\Clients\Clients;
     {role? : owner, app-admin or access-admin}
     {--group= : Narrow an access admin to this group, by its name}
     {--client= : Narrow an app admin or an access admin to this client, by its ID}')]
+/** @internal */
 #[Description('Grant, revoke or list who may take an admin role in the console, over everything or one group or client: they activate it there for a while, with a reason')]
 final class AdminCommand extends Command
 {

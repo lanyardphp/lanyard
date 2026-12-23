@@ -33,6 +33,8 @@ use Laravel\Fortify\Fortify;
  * Each only for the guard's people (LaravelSessions::isGuards(), which
  * Proofs asks too): Fortify on a guard of its own is about another table,
  * whose IDs may be the guard's people's too.
+ *
+ * @internal
  */
 final readonly class FortifyTwoFactor
 {

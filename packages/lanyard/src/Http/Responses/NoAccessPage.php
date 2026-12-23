@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * its default here, as a host's published views array replaces the
  * package's whole. With a frontend of the host's own (Interactions), it
  * shows the same and answers with a reason to ask, or leave to go back.
+ *
+ * @internal
  */
 final readonly class NoAccessPage
 {

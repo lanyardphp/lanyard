@@ -37,6 +37,7 @@ final readonly class ClientRegistrations
      */
     private const string SECTOR_FORMAT = '/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/';
 
+    /** @internal the container builds it */
     public function __construct(
         private Factory $validation,
         private Scopes $scopes,

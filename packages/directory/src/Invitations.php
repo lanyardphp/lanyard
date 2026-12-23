@@ -26,6 +26,7 @@ final readonly class Invitations implements InvitationsContract
 
     private const string SESSION_KEY = 'lanyard.directory.invitation';
 
+    /** @internal the container builds it */
     public function __construct(private UrlGenerator $urls, private ClockInterface $clock, private Secrets $secrets) {}
 
     /** A link inviting the address, which carries on to $to once they're signed in. */

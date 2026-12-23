@@ -13,7 +13,11 @@ use Lanyard\Contracts\Assurance;
 use Lanyard\Scopes;
 use Lanyard\Signing\Tokens;
 
-/** GET {issuer path}/.well-known/openid-configuration (OpenID Connect Discovery 1.0). */
+/**
+ * GET {issuer path}/.well-known/openid-configuration (OpenID Connect Discovery 1.0).
+ *
+ * @internal
+ */
 final readonly class DiscoveryController
 {
     public function __construct(

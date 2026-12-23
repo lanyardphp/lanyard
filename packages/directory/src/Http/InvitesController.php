@@ -31,6 +31,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * whose it is, whether they could sign in, the email (SendDirectoryInvite)
  * and the announcement (DirectoryCalled) all come after the response. The
  * link may only point at the client's own redirect origins.
+ *
+ * @internal
  */
 final readonly class InvitesController
 {

@@ -23,6 +23,7 @@ final readonly class AuthenticationRequests
 {
     private const array UNSUPPORTED = ['request' => 'request_not_supported', 'request_uri' => 'request_uri_not_supported', 'registration' => 'registration_not_supported'];
 
+    /** @internal the container builds it */
     public function __construct(private Tokens $tokens, private AuthorizationResponse $authorizationResponse, private UrlGenerator $urls, private Clients $clients) {}
 
     /** @param  bool  $forResource  whether it asks for a token bound to a resource, which needn't be OpenID Connect (AuthorizeController::resource()) */

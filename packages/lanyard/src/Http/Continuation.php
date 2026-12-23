@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
  * the host knows who they are (an invitation, opened before registering and
  * signing in). A host page with no way back hands the URL back, once, when
  * it's done.
+ *
+ * @internal
  */
 final class Continuation
 {

@@ -6,7 +6,11 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Lanyard\Models\Client;
 
-/** A link to one of the client's own redirect origins, so the IdP's email can't be made to send people anywhere else. */
+/**
+ * A link to one of the client's own redirect origins, so the IdP's email can't be made to send people anywhere else.
+ *
+ * @internal
+ */
 final readonly class OwnOrigin implements ValidationRule
 {
     public function __construct(private Client $client) {}

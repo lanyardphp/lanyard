@@ -15,6 +15,8 @@ use Psr\Http\Message\ResponseInterface;
  * Every answer names this provider as iss (RFC 9207 2), so a client that
  * talks to several can tell which one answered, and an error carries only
  * what OIDC Core 3.1.2.6 lists: league would add a "hint" of its own.
+ *
+ * @internal
  */
 final readonly class AuthorizationResponse
 {

@@ -11,6 +11,8 @@ use Lanyard\Contracts\Assurance;
  * (Assurance::levels()): a floor it can't reach would be refused at every
  * sign in, never lowered. The host's levels are read only when there is a
  * level to check.
+ *
+ * @internal
  */
 final readonly class DeclaredLevel implements ValidationRule
 {

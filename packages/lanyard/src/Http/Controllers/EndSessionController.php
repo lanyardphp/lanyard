@@ -29,6 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  * With a frontend of the host's own (Interactions), the question and the
  * refusals go there, the question without the hint, and the yes signs out
  * and goes where the request validated.
+ *
+ * @internal
  */
 final readonly class EndSessionController
 {

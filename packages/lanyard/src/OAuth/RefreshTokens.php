@@ -14,6 +14,8 @@ use Lanyard\Security\Secrets;
  * no later request could read it. A token is its row's ID plus a MAC of it
  * under LANYARD_SECRETS, as an access token is (OpaqueAccessToken), and
  * what a refresh hands on of the sign in is stored with the row, encrypted.
+ *
+ * @internal
  */
 final readonly class RefreshTokens
 {

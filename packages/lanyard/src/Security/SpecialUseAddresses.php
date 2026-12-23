@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * at 169.254.169.254), shared CGNAT space, unique-local, and every other
  * range IANA lists as special-purpose, so that whoever registers a client
  * can't aim the IdP's POSTs at its own network (SSRF).
+ *
+ * @internal
  */
 final class SpecialUseAddresses
 {

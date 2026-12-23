@@ -24,6 +24,8 @@ use Psr\Clock\ClockInterface;
  * accessRemoved() records an event on every call, so a row is acted on
  * only by the run that ends it, and a row whose transaction never committed
  * is still there for the next run.
+ *
+ * @internal
  */
 final readonly class ExpiredAccess
 {

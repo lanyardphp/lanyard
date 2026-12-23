@@ -6,6 +6,10 @@ Upgrade notes for `lanyard/connect`. Before 1.0 a minor version may break things
 
 From 0.1.0 the create migrations are frozen: a released migration never changes. A new table, column or index comes in a migration of its own, so `php artisan migrate` brings a database built on an earlier release up to date. An app that runs its own copies (`run_migrations` false) publishes again (`vendor:publish --tag=lanyard-connect-migrations`), which adds the new files and leaves its copies alone (README, Migrations).
 
+## 0.2.0 (unreleased)
+
+- **Internal classes**: a class or member marked `@internal` is how the connector works, not what it offers, and may change or go in any release. Use the classes the README names. Routes, the command and its options, config keys and stored values are unchanged; only the classes behind them are internal. Newly internal: the controllers (`Lanyard\Connect\Http\Controllers`), `Console\PruneCommand`, `AgentTokens`, `HttpsRequirement`, `Providers`, `ShadowUsers`, the user providers `SsoDomainsEloquentUserProvider` and `SsoDomainsDatabaseUserProvider` and the password brokers `SsoDomainsPasswordBroker` and `SsoDomainsPasswordBrokerManager` (check for Laravel's classes, as before), and the constructors of `AuthenticateAgent`, `OidcClients` and `SsoSessions` (get them from the container) and of `OidcClient` (`OidcClients::for()` gives you one).
+
 ## 0.1.0
 
 The first release. Builds before it were never released and changed their tables in place, so a database built from one is built again: `php artisan migrate:fresh`.

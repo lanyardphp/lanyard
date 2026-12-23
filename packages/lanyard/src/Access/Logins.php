@@ -5,7 +5,11 @@ namespace Lanyard\Access;
 use Illuminate\Validation\ValidationException;
 use Lanyard\Contracts\People;
 
-/** The people the governance API is given, named by what they sign in with (People::findByLogin()). */
+/**
+ * The people the governance API is given, named by what they sign in with (People::findByLogin()).
+ *
+ * @internal
+ */
 final readonly class Logins
 {
     public function __construct(private People $people) {}

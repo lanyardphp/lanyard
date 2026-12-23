@@ -15,6 +15,8 @@ use RuntimeException;
  * The stored codes, as the token endpoint and the prune read them: what a
  * code was issued for, and the OpenID Connect context the authorize request
  * stored with it (AuthCodeRepository).
+ *
+ * @internal
  */
 final readonly class AuthCodes
 {

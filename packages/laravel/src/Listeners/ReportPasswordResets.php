@@ -14,6 +14,8 @@ use Lanyard\SecurityEvents\SecurityEvents;
  * Fortify's update did it. Only for the guard's people
  * (LaravelSessions::isGuards()): a reset on another broker's table is
  * someone else's, whatever their ID.
+ *
+ * @internal
  */
 final readonly class ReportPasswordResets
 {

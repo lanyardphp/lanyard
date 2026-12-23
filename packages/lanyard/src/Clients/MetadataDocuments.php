@@ -25,6 +25,8 @@ use Psr\Log\LoggerInterface;
  * authentication method but none. Clients::find() asks here and alone stores
  * what comes back, for as long as lifetime() says. A document that can't be
  * fetched or doesn't hold up is never kept.
+ *
+ * @internal
  */
 final readonly class MetadataDocuments
 {

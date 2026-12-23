@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Laravel's requests and responses to league's PSR-7 ones and back, with
  * Guzzle's factories named explicitly: no discovery plugin, which a host
  * may block.
+ *
+ * @internal
  */
 final class Psr7
 {

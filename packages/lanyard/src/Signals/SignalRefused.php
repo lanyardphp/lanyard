@@ -9,6 +9,8 @@ use RuntimeException;
  * in words its sender can act on. With $retryAfter, refused only for now
  * (a 503 with Retry-After, as connect's receiver answers), so its sender
  * sends it again.
+ *
+ * @internal
  */
 final class SignalRefused extends RuntimeException
 {

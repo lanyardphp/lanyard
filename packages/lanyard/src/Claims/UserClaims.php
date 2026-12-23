@@ -21,6 +21,8 @@ use Lanyard\Models\Client;
  * while the client is registered for that scope (a third party's, while it
  * is also granted), checked at every release: a resolver's value under any
  * other name (sub, acr, phone_number...) never goes out.
+ *
+ * @internal
  */
 final readonly class UserClaims
 {

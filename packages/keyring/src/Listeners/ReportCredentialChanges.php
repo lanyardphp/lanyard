@@ -27,6 +27,8 @@ use Lanyard\SecurityEvents\SecurityEvents;
  * request answers. By the user's ID, which names the same person to Lanyard
  * as Keyring's guard and Lanyard's share one user provider (the adapter
  * refuses to boot otherwise).
+ *
+ * @internal
  */
 final readonly class ReportCredentialChanges
 {

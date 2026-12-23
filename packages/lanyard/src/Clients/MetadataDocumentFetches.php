@@ -16,6 +16,8 @@ use Illuminate\Contracts\Config\Repository;
  *
  * ponytail: per address; many addresses still make a fetch each. A per-URL
  * negative cache would break the rule that errors are never cached.
+ *
+ * @internal
  */
 final readonly class MetadataDocumentFetches
 {

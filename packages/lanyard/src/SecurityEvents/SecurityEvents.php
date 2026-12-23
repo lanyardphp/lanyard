@@ -67,6 +67,7 @@ final readonly class SecurityEvents
         self::CONSENT_WITHDRAWN => 'The person took back what they allowed this app.',
     ];
 
+    /** @internal the container builds it */
     public function __construct(
         private DatabaseManager $db,
         private ClockInterface $clock,

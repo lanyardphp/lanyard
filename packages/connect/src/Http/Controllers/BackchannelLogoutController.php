@@ -18,6 +18,8 @@ use Throwable;
  * here when one of its sessions ends, and every local session tied to it
  * goes. The route names the provider (the default one without a name), and
  * only that provider's keys, issuer and sessions are used.
+ *
+ * @internal
  */
 class BackchannelLogoutController
 {

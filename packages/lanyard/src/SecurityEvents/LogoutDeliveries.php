@@ -29,6 +29,8 @@ use Throwable;
  * that row once the client confirmed it; failed when it refused or every
  * attempt failed (LogoutDeliveryState), until lanyard:deliveries --retry
  * owes it again.
+ *
+ * @internal
  */
 final readonly class LogoutDeliveries
 {

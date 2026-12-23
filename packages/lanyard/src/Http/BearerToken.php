@@ -15,6 +15,8 @@ use Psr\Clock\ClockInterface;
  * The access token a request to one of Lanyard's protected resources
  * carries, read once and remembered on the request: in the Authorization
  * header, or in a form-encoded POST body (RFC 6750 2.1, 2.2).
+ *
+ * @internal
  */
 final readonly class BearerToken
 {

@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * new, so neither junk under a sender's iss nor a SET it signed for
  * another receiver, a stale one or a replay uses up that sender's limit
  * (lanyard.rate_limits).
+ *
+ * @internal
  */
 final readonly class SignalController
 {

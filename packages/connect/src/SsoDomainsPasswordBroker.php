@@ -18,6 +18,8 @@ use SensitiveParameter;
  * sent. The rest is the app's broker's.
  *
  * @mixin PasswordBroker
+ *
+ * @internal
  */
 final readonly class SsoDomainsPasswordBroker implements PasswordBrokerContract
 {

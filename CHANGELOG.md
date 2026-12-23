@@ -8,6 +8,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 
 - An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines, filtered by action, person, app (or any of several), group or time; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
 - `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
+- `AuditLog` names the audit actions no event names (`AuditLog::SIGNED_IN`, `CONSENT_GIVEN` and the rest), so code reading the log needn't reach into its internal listener.
 - The audit log also records clients registered and their settings changed, security event streams set or removed, signing keys rotated or revoked and signal senders saved or removed, through the new `ProviderChanged` event; the API calls behind them take who made the change (`?string $actorId = null`).
 - `Clients::applySettings()` and `Groups::applySettings()` change several settings in one transaction, with "apply now"; `lanyard:client`, `lanyard:client-settings` and `lanyard:group` use them.
 - Apply now for a minimum level is in the audit log as `minimum_applied`, by whoever applied it, also when the level was already set; `lanyard:apply-minimum` writes one by nobody. The row comes before the logout tokens apply now sends, and so do the rows of a client's settings changed in the same call, which used to come after them. Apply now for a client or group with no minimum of its own is refused (`min_acr`): it used to sign people out with no minimum to meet, a group's every member out of every app.
@@ -26,6 +27,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - A frontend of the host's own, such as a single-page app on the same site, can show the consent, no-access, logout and error pages: with `interactions.frontend` set, Lanyard sends the browser there with a short-lived handle, and the app reads the page and sends the person's answer through two JSON routes. Lanyard's own pages stay the default. `Lanyard\Testing\ProtocolConformance` runs against such a host too, reading and answering each page through its handle.
 - A step-up the host can't make (`Assurance::stepUp()` throws the new `CannotStepUp`) sends the client `access_denied` instead of leaving the person on an error page at the provider.
 - `lanyard:keys:rotate --if-missing` makes the first signing keys only when there are none yet, so a deploy can run it every time without rotating them.
+- Classes that are how the packages work rather than what they offer (controllers, commands, middleware, responses, listeners, the OAuth server's grants, entities and repositories, the adapters' implementations and helpers) are marked `@internal` in all five packages, and so are the constructors the container calls; `UPGRADING.md` lists them. A test fails when a public class's public signature names an internal one.
 
 ### `lanyard/keyring`
 
@@ -40,6 +42,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 ### `lanyard/connect`
 
 - A password reset disconnects identities only for a user of the connector's user model and table: a reset on another user table's broker (an admins table, even of a subclass of the user model) no longer disconnects the identities, and ends the sessions, of the user with the same ID. With `users.subject_column`, it no longer fails on a table without the column.
+- Its controllers, command, user providers, password brokers and helpers, and the constructors the container calls, are marked `@internal` (`UPGRADING.md` lists them).
 
 ### `lanyard/starter-kit`
 

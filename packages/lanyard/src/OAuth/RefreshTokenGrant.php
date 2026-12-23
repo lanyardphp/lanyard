@@ -16,6 +16,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * league's payload. The token being used is put on the request, so the
  * tokens that replace it carry on what it was issued for (REFRESHING).
  * Built for one request (Servers).
+ *
+ * @internal
  */
 final class RefreshTokenGrant extends LeagueRefreshTokenGrant
 {

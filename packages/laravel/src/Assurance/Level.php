@@ -13,6 +13,8 @@ use Lanyard\Laravel\Category;
  * that can't leave its device and that its maker vouched for, beside that
  * key's own verification or the password. A step that isn't a factor, such
  * as a code sent by email, counts toward none.
+ *
+ * @internal
  */
 enum Level: string
 {

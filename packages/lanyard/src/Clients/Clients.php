@@ -38,6 +38,7 @@ use SensitiveParameter;
  */
 class Clients
 {
+    /** @internal the container builds it */
     public function __construct(
         private readonly DatabaseManager $db,
         private readonly ClockInterface $clock,

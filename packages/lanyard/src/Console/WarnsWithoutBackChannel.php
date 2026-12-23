@@ -10,6 +10,8 @@ use Lanyard\Models\Stream;
  * What taking someone's access to a client can do there: without a back-channel
  * logout URI, or a stream sending session-revoked (CaepEvents), only revoke
  * their tokens.
+ *
+ * @internal
  */
 trait WarnsWithoutBackChannel
 {

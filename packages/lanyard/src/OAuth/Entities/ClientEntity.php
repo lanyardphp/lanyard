@@ -7,6 +7,7 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\Traits\ClientTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
 
+/** @internal */
 final class ClientEntity implements ClientEntityInterface
 {
     use ClientTrait, EntityTrait;
