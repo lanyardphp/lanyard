@@ -33,6 +33,14 @@
 # script and bin/release/repos, beside a publish folder without its marker,
 # so a run let through stops there before it builds or pushes anything.
 #
+# Then bin/release/split, on a small export and release_previous holding a
+# split repo of one commit for each package, builds each split's main and
+# tag on that commit, with the package's tree, so the release fast-forwards
+# the split repos. With one of them gone and no release_first, split builds
+# no main for it, and bin/release/publish (in the scratch clone, where a run
+# let through fails at the export it lacks) names the missing one before it
+# exports anything.
+#
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
 # packages/ through bin/ci/with-siblings, as bin/ci/package-tests does) and
@@ -215,6 +223,43 @@ publish_says "$release_tag" "is not publish's"
 publish_says origin/release/next "$refused"
 release_git -C "$release/clone" tag -f "$release_tag" origin/release/next >/dev/null
 publish_says "$release_tag" "$refused"
+
+printf 'bin/release/split builds each split on its repo'"'"'s main as last released, and publish stops before exporting without one\n'
+# shellcheck disable=SC2016 # expanded by the inner shell
+split_entries=$(bash -c '. bin/release/repos && printf "%s\n" "${splits[@]}"')
+release_git init -q -b main "$release/export"
+while IFS=: read -r folder repo; do
+    mkdir -p "$release/export/packages/$folder"
+    printf '{"name": "lanyard/%s"}\n' "$folder" >"$release/export/packages/$folder/composer.json"
+    release_git init -q -b main "$release/last-$repo"
+    release_git -C "$release/last-$repo" commit -q --allow-empty -m "$repo, as last released"
+    release_git clone -q --bare "$release/last-$repo" "$release/previous/$repo.git"
+done <<<"$split_entries"
+release_git -C "$release/export" add -A
+release_git -C "$release/export" commit -q -m 'the export'
+release_first='' release_previous=$release/previous bin/release/split "$release/export" "$release/splits" >/dev/null
+while IFS=: read -r folder repo; do
+    split=$release/splits/$repo.git
+    last=$(release_git -C "$release/last-$repo" rev-parse HEAD)
+    if ! release_git -C "$split" merge-base --is-ancestor "$last" main ||
+        [[ $(release_git -C "$split" rev-parse "$release_tag^{commit}") != "$(release_git -C "$split" rev-parse main)" ||
+            $(release_git -C "$split" rev-parse 'main^{tree}') != "$(release_git -C "$release/export" rev-parse "HEAD:packages/$folder")" ]]; then
+        echo "bin/release/split: $split's main and $release_tag aren't packages/$folder on $last, its main as last released" >&2
+        exit 1
+    fi
+done <<<"$split_entries"
+repo=${split_entries##*:} # the last split's
+rm -rf "$release/previous/$repo.git"
+if release_first='' release_previous=$release/previous bin/release/split "$release/export" "$release/lacking" >/dev/null 2>&1 ||
+    release_git -C "$release/lacking/$repo.git" rev-parse -q --verify main >/dev/null 2>&1; then
+    echo "bin/release/split built $repo with no main as last released in $release/previous" >&2
+    exit 1
+fi
+said=$(release_first='' release_previous=$release/previous release_out=$release/out-lacking "$release/clone/bin/release/publish" 2>&1 >/dev/null) || true
+if ! grep -qF "no main at $release/previous/$repo.git" <<<"$said"; then
+    printf 'bin/release/publish, with no main as last released for %s, said:\n%s\nnot: no main at %s\n' "$repo" "$said" "$release/previous/$repo.git" >&2
+    exit 1
+fi
 
 vendor/bin/pint --test
 

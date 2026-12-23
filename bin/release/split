@@ -3,6 +3,9 @@
 # <dir>/lanyard): for each package in bin/release/repos's splits, the export
 # gets a branch split/<folder> by git subtree split, and <dir>/<repo>.git, a
 # bare repo with no remote, takes it as main, tagged v<release_version>.
+# Unless release_first is set, main is a commit of that tree on the split
+# repo's main as last released (previous_url in bin/release/repos), so the
+# release fast-forwards it; one that can't be read stops the run.
 # Nothing leaves this machine: bin/release/publish --push pushes them, from
 # the release's tag on main only.
 #
@@ -27,6 +30,8 @@ if [[ ! -d $2 ]]; then
 fi
 dir=$(cd "$2" && pwd)
 tag=v$release_version
+# Fetched from inside each split, so a relative folder is made absolute here.
+if [[ -n ${release_previous-} ]]; then release_previous=$(cd "$release_previous" && pwd); fi
 # No hooks, and no automatic maintenance in the export or the splits.
 git() { command git -c core.hooksPath=/dev/null -c maintenance.auto=false -c gc.auto=0 "$@"; }
 
@@ -45,7 +50,17 @@ for entry in "${splits[@]}"; do
     fi
     git init -q --bare -b main "$bare"
     : >"$bare/.lanyard-split"
-    git -C "$bare" fetch -q "$src" "split/$folder:main"
+    if [[ -n ${release_first-} ]]; then
+        git -C "$bare" fetch -q "$src" "split/$folder:main"
+    else
+        from=$(previous_url "$repo")
+        git -C "$bare" fetch -q "$from" refs/heads/main ||
+            { echo "split: no main at $from to build $repo on; release_first=1 builds the first release, which has none" >&2; exit 69; }
+        last=$(git -C "$bare" rev-parse FETCH_HEAD)
+        git -C "$bare" fetch -q "$src" "split/$folder"
+        commit=$(as_release_author git -C "$bare" -c commit.gpgsign=false commit-tree -p "$last" -m "chore: release $release_version" 'FETCH_HEAD^{tree}')
+        git -C "$bare" update-ref refs/heads/main "$commit"
+    fi
     rm -f "$bare/FETCH_HEAD" # it names the export's path
     git -C "$bare" tag "$tag" main
     printf '%s %s\n' "$(git -C "$bare" rev-parse main)" "$bare"

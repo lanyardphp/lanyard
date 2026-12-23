@@ -7,6 +7,9 @@
 # README's install and its tests, and bin/ci/release-e2e (the example app
 # signing in to a fresh Breeze app). bin/release/scan over all of it, and a
 # check that none of the repos has a remote, run first, after the build.
+# Unless release_first=1 (the first release), it first reads the main each
+# split repo was last released with, which the split builds on, and stops
+# when one can't be read (bin/release/repos's previous_url).
 #
 # Without --push it takes no outward step and prints the commands of
 # RELEASING.md's go list, read from it. With --push, which refuses to start
@@ -87,6 +90,16 @@ repo_dir() {
         *) echo "$splits_dir/$1.git" ;;
     esac
 }
+
+# Unless release_first is set, each split builds on its repo's main as last
+# released (bin/release/split): all of them are read first, before the export.
+if [[ -z ${release_first-} ]]; then
+    for entry in "${splits[@]}"; do
+        from=$(previous_url "${entry#*:}")
+        git ls-remote -q --exit-code "$from" refs/heads/main >/dev/null ||
+            { echo "publish: no main at $from to build ${entry#*:} on; release_first=1 builds the first release, which has none" >&2; exit 69; }
+    done
+fi
 
 step 'export, example app, splits, dist'
 [[ -d $out/apps ]] || marked_dir "$out/apps"
