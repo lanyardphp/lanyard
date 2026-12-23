@@ -1,6 +1,6 @@
 # Host operations
 
-What a host that embeds Lanyard has to keep when it runs its own copies of the migrations, how to rotate `LANYARD_SECRETS`, how to switch the app's Content Security Policy from reporting to enforcing, and which environments relax which checks. The [threat model](threat-model.md) says why each matters.
+What a host that embeds Lanyard has to keep when it runs its own copies of the migrations, how to rotate `LANYARD_SECRETS` and the signing keys, how to back up and restore, how to switch the app's Content Security Policy from reporting to enforcing, and which environments relax which checks. The [threat model](threat-model.md) says why each matters.
 
 ## Running your own copies of the migrations
 
@@ -55,6 +55,45 @@ Three are expression indexes, raw SQL in the migrations (SQLite, PostgreSQL and 
 Removing a secret early, as a leak needs: access and refresh tokens made with it are refused, its codes get `invalid_grant`, an invitation it signed no longer matches its invitee, and a value encrypted with it can't be opened, so a stream's push or a SET in the outbox fails with an error naming the secret. Worst, every IdP session whose handle it encrypted can't be checked: redeeming a code or refreshing in it answers a 500 at the token endpoint, at every app, until the host session ends, and `lanyard:sweep` reports each such session every minute and leaves it live (it never signs everyone out over a secret taken out by mistake). The people in those sessions have to sign out at the IdP, or the host end their sessions, before they can sign in to an app again.
 
 Rotating `APP_KEY` is separate: keep the old key in `APP_PREVIOUS_KEYS` until the Keyring sessions from before are over (Secret rotation, in the threat model).
+
+## Signing keys
+
+Lanyard signs ID tokens, logout tokens and SETs with keys of its own, in `lanyard_signing_keys`, their private halves encrypted under `LANYARD_SECRETS`. The JWKS (`lanyard.jwks`, `/oidc/jwks` by default) publishes the next key, the current one and those retired lately, with `Cache-Control: max-age=3600`, so an app may go on using its copy for an hour. `select kid, state, retired_at from lanyard_signing_keys` shows which is which.
+
+**Rotating them.** The schedule runs `php artisan lanyard:keys:rotate --unless-too-soon` monthly: the next key becomes current, the current one is retired, and a new next key is made. A retired key stays in the JWKS for `LANYARD_RETIRED_KEY_RETENTION_HOURS` (a week), and the first rotation after that drops it. To rotate sooner, run the same command. It changes nothing while the next key has been in the JWKS for less than an hour, and says when to run it again: an app that cached the JWKS before the next key was in it, and doesn't fetch it again for a `kid` it doesn't know, would refuse what that key signs. Without `--unless-too-soon` it rotates at once.
+
+**Revoking a key that may have leaked.**
+
+1. Run `php artisan lanyard:keys:revoke <kid>`. The key is deleted: it leaves the JWKS, nothing signs with it again, and no `id_token_hint` it signed is accepted. A current key is replaced by the next one, which apps already have, and a current or next key gets a new next key in its place. SETs it signed that are still waiting go out signed again with the current key. The command prints the keys the JWKS now publishes, and the audit log gets a `signing_key_revoked` row.
+2. Tell every app to fetch the JWKS again now. Until its copy expires, an hour at most, an app accepts ID tokens and logout tokens forged with the revoked key: whoever holds it can sign in there as anyone, or sign people out.
+3. Find out how it leaked. A private half is stored encrypted, so it leaks with the database and `LANYARD_SECRETS` together, or from a running server, and then every key in the table did. In that case put a new secret in front (Rotating `LANYARD_SECRETS`, above), revoke the next key first, so its replacement is made under the new secret, then the current one, which that replacement takes over from, then each retired one, and take the old secret out as a leak needs. The new current key went into the JWKS moments before, so an app that doesn't fetch the JWKS again for a `kid` it doesn't know refuses its ID tokens until its copy expires.
+
+## Backing up and restoring
+
+**What to back up.** One dump of the database, taken in one transaction (`pg_dump` takes one; pass `mysqldump` `--single-transaction`), since rows in one table point at rows in another: every `lanyard_` table (under your `lanyard.table_prefix`), `lanyard_host_sessions` on lanyard/laravel, `sso_sessions` and `sso_identities` where an app uses lanyard/connect, and Keyring's tables and your own beside them. Keep the secrets that open it with your other secrets, never beside the dump:
+
+- `LANYARD_SECRETS` as it was when the dump was taken. Every value made with a secret names it, and one whose secret is no longer in the list can't be read: the signing keys, the IdP sessions' handles, refresh tokens, streams' authorization headers. To restore a dump from before a rotation, put its secret back in the list behind the current one.
+- `APP_KEY`, with `APP_PREVIOUS_KEYS`: Keyring's session handles are an HMAC under it, and Keyring and your app encrypt with it. A dump from before a rotation needs its key in `APP_PREVIOUS_KEYS`.
+
+Export the audit log regularly too, more often than you dump the database, and keep the export off the box (`AuditLog::export()` as JSON Lines, or your console's export): a restore loses the rows written since its dump, and the export is how you know what to do again.
+
+**What a restore brings back.** Everything as it was at the dump:
+
+- revoked signing keys, in the JWKS and signing again (a revoked current key as the current one);
+- revoked access and refresh tokens and ended IdP sessions, so an app holding one of those tokens can use it again;
+- an offboarded person's groups, assignments, consents and admin roles, and every other removal since: `member_removed`, `unassigned`, `admin_role_revoked`, `consent_withdrawn`, a client's old secret (`client_secret_rotated`), a retired client (`client_retired`), a signal sender (`signal_sender_removed`);
+- your own rows: a password changed since is the old one again, and with lanyard/keyring a sign-in method removed since (`factors_reset`) is back.
+
+It loses what came after: the audit rows, clients registered, and the subjects made since, so someone whose first sign in to an app came after the dump gets a new `sub` there, and the app sees a new person.
+
+**Restoring an older backup**, before anyone signs in:
+
+1. Run `php artisan down`, and stop the queue workers and the scheduler.
+2. Restore the dump, with the secrets it needs (above).
+3. Revoke again each key the export shows revoked since the dump (a `signing_key_revoked` row, its `kid` in `details`): `php artisan lanyard:keys:revoke <kid>`. Then tell the apps, as for a leak.
+4. Sign everyone out: `php artisan keyring:sign-out --all --force`. Every Keyring session ends, and with each its IdP session: every access and refresh token issued in it is revoked, a code given out in it redeems nothing, and each app is owed a logout token. Every token of a person is issued in an IdP session, so none is left live. lanyard/laravel has no such command: clear your session store and your users' `remember_token`, set `ended_at` to the Unix time on every row of `lanyard_host_sessions` where it is null, and run `php artisan lanyard:sweep`, which ends the IdP session on each.
+5. Do again what the export has since the dump: offboard each `person_offboarded` again (`Offboarding::offboard()`, or your console), make each other removal again, give each `client_secret_rotated` client a new secret, and retire each `client_retired` client. On your side, have whoever changed their password since change it again.
+6. Run `php artisan up`, and start the workers and the scheduler: they send the logout tokens.
 
 ## The app's Content Security Policy
 
