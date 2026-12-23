@@ -1,0 +1,582 @@
+#!/usr/bin/env bash
+# Writes docs/public-api.md: what the five packages keep through 1.x, read
+# from the packages themselves. bin/ci/lint runs it and fails when the
+# committed file differs, so a change to anything listed shows up in review.
+#
+# Per package, in a copy of its own (the working tree's files, as lint's
+# copies are) installed with its dev dependencies, since Testbench boots it:
+#   - every class, interface, trait and enum under src/ that isn't marked
+#     @internal, with its public constants, cases, properties and methods
+#     declared there (none marked @internal), as PHP stubs; inherited ones
+#     are the parent's (a model's are Eloquent's);
+#     native types only, so a docblock's array shape can change unseen
+#     (the @param and @return types could join them when one needs holding);
+#   - its config file's keys with their defaults, read with an env() that
+#     gives each variable's default, and the variables each key reads: a key
+#     reads a variable when setting it ('§', '7' or '') changes the key;
+#   - the routes its own code answers (by the file the controller or closure
+#     is in), with the default config and again with each setting that adds
+#     routes (SWITCHES below);
+#   - its Artisan commands with their arguments and options;
+#   - the tables its migrations make, run on SQLite after every other
+#     migration the app loads, with their columns, indexes and foreign keys;
+#   - the values it stores or sends (STORED below): audit actions and export
+#     columns, security-log types, the scopes it adds, and the discovery
+#     document where the package makes the app an identity provider.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+with_siblings=$PWD/bin/ci/with-siblings
+copies=$(mktemp -d)
+trap 'rm -rf "$copies"' EXIT
+
+# In the order the changelog takes them.
+packages=(lanyard keyring laravel directory connect)
+
+cat >"$copies/public-api.php" <<'PHP'
+<?php
+
+namespace {
+    use Illuminate\Support\Env;
+
+    /** While a config file is read: the variables set, by name; the rest give their default. */
+    final class ConfigRead
+    {
+        /** @var array<string, string>|null */
+        public static ?array $env = null;
+    }
+
+    // Laravel's env() checks function_exists() first, so this one stands in.
+    function env($key, $default = null)
+    {
+        if (ConfigRead::$env === null) {
+            return Env::get($key, $default);
+        }
+
+        return array_key_exists($key, ConfigRead::$env) ? ConfigRead::$env[$key] : value($default);
+    }
+}
+
+// Apart from Laravel's helpers (collect(), config()).
+namespace PublicApi {
+
+use Closure;
+use ConfigRead;
+use FilesystemIterator;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Lanyard\Audit\AuditLog;
+use Lanyard\Audit\RecordInAuditLog;
+use Lanyard\Keyring\Listeners\RecordInSecurityLog;
+use Lanyard\Scopes;
+use Orchestra\Testbench\Foundation\Application as Testbench;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use Reflection;
+use ReflectionClass;
+use ReflectionClassConstant;
+use ReflectionEnum;
+use ReflectionEnumBackedCase;
+use ReflectionFunction;
+use ReflectionIntersectionType;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionProperty;
+use ReflectionType;
+use ReflectionUnionType;
+use Reflector;
+use RuntimeException;
+use Symfony\Component\Yaml\Yaml;
+use UnitEnum;
+
+/** Settings that add routes, each booted on its own after the defaults. */
+const SWITCHES = [
+    'lanyard/lanyard' => ['lanyard.interactions.frontend' => '/app'],
+];
+
+/** How each package boots: the app the tests make, a fixed issuer, SQLite in memory. */
+const ENV = [
+    'APP_ENV' => 'testing',
+    'APP_KEY' => 'base64:cHVibGljLWFwaS1saXN0LW9ubHktYXBwLWtleS0zMmI=',
+    'APP_URL' => 'https://idp.example',
+    'CACHE_STORE' => 'array',
+    'SESSION_DRIVER' => 'array',
+    'QUEUE_CONNECTION' => 'sync',
+    'MAIL_MAILER' => 'array',
+    'DB_CONNECTION' => 'sqlite',
+    'DB_DATABASE' => ':memory:',
+    'LANYARD_SECRETS' => 'list:cHVibGljLWFwaS1saXN0LW9ubHktc2VjcmV0LW5vdC1mb3ItdXNl',
+];
+
+[, $command, $dir, $argument] = $argv + [null, null, null, null];
+
+match ($command) {
+    'collect' => collectPackage($dir, $argument),
+    'render' => render($dir, $argument),
+};
+
+function collectPackage(string $dir, string $out): void
+{
+    require "{$dir}/vendor/autoload.php";
+
+    foreach (ENV as $name => $value) {
+        putenv("{$name}={$value}");
+        $_ENV[$name] = $_SERVER[$name] = $value;
+    }
+
+    $composer = json_decode(file_get_contents("{$dir}/composer.json"), true, flags: JSON_THROW_ON_ERROR);
+    $name = $composer['name'];
+    $src = realpath("{$dir}/src");
+    $namespace = array_search('src/', $composer['autoload']['psr-4'], true);
+    $owned = fn (string|false $file): bool => $file !== false && str_starts_with(realpath($file), $src.'/');
+
+    $app = boot($dir, $composer);
+    $package = [
+        'name' => $name,
+        'classes' => classes($src, $namespace),
+        'config' => configFile($dir),
+        'routes' => routes($app, $owned, null),
+        'commands' => commands($app, $owned),
+        'tables' => tables($app, $dir),
+        'stored' => stored($app, $name),
+    ];
+
+    foreach (SWITCHES[$name] ?? [] as $key => $value) {
+        $known = array_map(serialize(...), $package['routes']);
+        foreach (routes(boot($dir, $composer, [$key => $value]), $owned, $key) as $route) {
+            in_array(serialize([...$route, 'when' => null]), $known, true) || $package['routes'][] = $route;
+        }
+    }
+
+    file_put_contents($out, json_encode($package, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
+/** @param array<string, mixed> $config set before the providers boot */
+function boot(string $dir, array $composer, array $config = []): Application
+{
+    $providers = is_file("{$dir}/testbench.yaml")
+        ? Yaml::parseFile("{$dir}/testbench.yaml")['providers']
+        : $composer['extra']['laravel']['providers'];
+
+    return Testbench::create(
+        resolvingCallback: fn (Application $app) => $app->booting(fn (Application $app) => $app['config']->set($config)),
+        options: ['extra' => ['providers' => $providers, 'dont-discover' => ['*']]],
+    );
+}
+
+function internal(string|false $docblock): bool
+{
+    return $docblock !== false && preg_match('/^\s*(?:\/\*\*|\*)\s*@internal\b/m', $docblock) === 1;
+}
+
+/** @return array<string, string> each public class's stub, by name */
+function classes(string $src, string $namespace): array
+{
+    $stubs = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src, FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+        $name = $namespace.str_replace('/', '\\', substr($file->getPathname(), strlen($src) + 1, -4));
+        if (! class_exists($name) && ! interface_exists($name) && ! trait_exists($name)) {
+            throw new RuntimeException("{$file} declares no {$name}");
+        }
+        $class = new ReflectionClass($name);
+        internal($class->getDocComment()) || $stubs[$name] = stub($class);
+    }
+    ksort($stubs);
+
+    return $stubs;
+}
+
+function stub(ReflectionClass $class): string
+{
+    $mine = fn (Reflector $member): bool => $member->getDeclaringClass()->name === $class->name && ! internal($member->getDocComment());
+    $byName = function (array $members): array {
+        usort($members, fn ($a, $b) => strcmp($a->getName(), $b->getName()));
+
+        return $members;
+    };
+    $lines = [];
+
+    foreach ($byName($class->getReflectionConstants(ReflectionClassConstant::IS_PUBLIC)) as $constant) {
+        if ($mine($constant) && ! $constant->isEnumCase()) {
+            $type = $constant->hasType() ? type($constant->getType()).' ' : '';
+            $lines[] = "    public const {$type}{$constant->name} = ".export($constant->getValue()).';';
+        }
+    }
+    if ($class->isEnum()) {
+        foreach ((new ReflectionEnum($class->name))->getCases() as $case) {
+            $lines[] = "    case {$case->name}".($case instanceof ReflectionEnumBackedCase ? ' = '.export($case->getBackingValue()) : '').';';
+        }
+    } else {
+        foreach ($byName($class->getProperties(ReflectionProperty::IS_PUBLIC)) as $property) {
+            if ($mine($property)) {
+                // readonly is protected(set) already, which Reflection names too.
+                $modifiers = Reflection::getModifierNames($property->getModifiers());
+                $modifiers = implode(' ', in_array('readonly', $modifiers, true) ? array_diff($modifiers, ['protected(set)']) : $modifiers);
+                $lines[] = "    {$modifiers} ".($property->hasType() ? type($property->getType()).' ' : '')."\${$property->name};";
+            }
+        }
+    }
+    foreach ($byName($class->getMethods(ReflectionMethod::IS_PUBLIC)) as $method) {
+        if ($mine($method) && ! $method->isInternal()) {
+            $modifiers = array_diff(Reflection::getModifierNames($method->getModifiers()), $class->isInterface() ? ['abstract'] : []);
+            $parameters = implode(', ', array_map(parameter(...), $method->getParameters()));
+            $lines[] = '    '.implode(' ', $modifiers)." function {$method->name}({$parameters})".($method->hasReturnType() ? ': '.type($method->getReturnType()) : '').';';
+        }
+    }
+
+    $kind = match (true) {
+        $class->isEnum() => 'enum',
+        $class->isInterface() => 'interface',
+        $class->isTrait() => 'trait',
+        default => 'class',
+    };
+    $modifiers = $kind === 'class' ? Reflection::getModifierNames($class->getModifiers()) : [];
+    $backing = $class->isEnum() ? (new ReflectionEnum($class->name))->getBackingType() : null;
+    $parent = $class->getParentClass();
+    // Its own: not those its parent brings (a model's), nor an enum's.
+    $interfaces = array_diff($class->getInterfaceNames(), ['UnitEnum', 'BackedEnum'], $parent === false ? [] : $parent->getInterfaceNames());
+    sort($interfaces);
+    $interfaces = array_map(fn (string $name) => '\\'.$name, $interfaces);
+
+    $header = implode(' ', [...$modifiers, $kind, $class->getShortName()])
+        .($backing === null ? '' : ": {$backing}")
+        .($parent === false ? '' : ' extends \\'.$parent->name)
+        .($interfaces === [] ? '' : ($class->isInterface() ? ' extends ' : ' implements ').implode(', ', $interfaces));
+
+    return $header."\n{\n".implode("\n", $lines).($lines === [] ? '' : "\n")."}\n";
+}
+
+function parameter(ReflectionParameter $parameter): string
+{
+    $default = match (true) {
+        ! $parameter->isDefaultValueAvailable() => '',
+        $parameter->isDefaultValueConstant() => ' = '.$parameter->getDefaultValueConstantName(),
+        default => ' = '.export($parameter->getDefaultValue()),
+    };
+
+    return ($parameter->hasType() ? type($parameter->getType()).' ' : '')
+        .($parameter->isPassedByReference() ? '&' : '')
+        .($parameter->isVariadic() ? '...' : '')
+        .'$'.$parameter->name.$default;
+}
+
+function type(?ReflectionType $type): string
+{
+    return match (true) {
+        $type instanceof ReflectionNamedType => ($type->allowsNull() && ! in_array($type->getName(), ['null', 'mixed'], true) ? '?' : '')
+            .($type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true) ? '' : '\\').$type->getName(),
+        $type instanceof ReflectionUnionType => implode('|', array_map(fn ($type) => $type instanceof ReflectionIntersectionType ? '('.type($type).')' : type($type), $type->getTypes())),
+        $type instanceof ReflectionIntersectionType => implode('&', array_map(type(...), $type->getTypes())),
+        default => '',
+    };
+}
+
+function export(mixed $value): string
+{
+    return match (true) {
+        $value === null => 'null',
+        is_bool($value) => $value ? 'true' : 'false',
+        is_array($value) => '['.implode(', ', array_is_list($value)
+            ? array_map(export(...), $value)
+            : array_map(fn ($key, $item) => export($key).' => '.export($item), array_keys($value), $value)).']',
+        $value instanceof UnitEnum => '\\'.$value::class.'::'.$value->name,
+        is_object($value) => 'new \\'.$value::class.'()',
+        default => var_export($value, true),
+    };
+}
+
+/** @return array{file: string, keys: array<string, array{default: string, env: list<string>}>}|null */
+function configFile(string $dir): ?array
+{
+    $files = glob("{$dir}/config/*.php");
+    if ($files === []) {
+        return null;
+    }
+    $file = $files[0];
+    $name = basename($file, '.php');
+    $read = function (array $env) use ($file, $name): array {
+        ConfigRead::$env = $env;
+        try {
+            return flatten($name, require $file);
+        } finally {
+            ConfigRead::$env = null;
+        }
+    };
+
+    $defaults = $read([]);
+    $keys = array_map(fn ($value) => ['default' => export($value), 'env' => []], $defaults);
+    preg_match_all("/\\benv\\(\\s*'([A-Z][A-Z0-9_]*)'/", file_get_contents($file), $reads);
+    foreach (array_unique($reads[1]) as $variable) {
+        $set = [];
+        foreach (['§', '7', ''] as $value) {
+            foreach ($read([$variable => $value]) as $key => $read_value) {
+                $read_value === ($defaults[$key] ?? null) || $set[$key] = true;
+            }
+        }
+        if ($set === []) {
+            throw new RuntimeException("config/{$name}.php reads {$variable}, but setting it changes no key");
+        }
+        foreach (array_keys($set) as $key) {
+            // A key only the variable makes (a domain it names) is its parent's.
+            while (! array_key_exists($key, $defaults)) {
+                $key = substr($key, 0, strrpos($key, '.'));
+            }
+            in_array($variable, $keys[$key]['env'], true) || $keys[$key]['env'][] = $variable;
+        }
+    }
+
+    return ['file' => "config/{$name}.php", 'keys' => $keys];
+}
+
+/** @return array<string, mixed> the leaves, by dotted key: a list or an empty array is one */
+function flatten(string $prefix, mixed $value): array
+{
+    if (! is_array($value) || $value === [] || array_is_list($value)) {
+        return [$prefix => $value];
+    }
+
+    return array_merge(...array_map(fn ($key, $item) => flatten("{$prefix}.{$key}", $item), array_keys($value), $value));
+}
+
+/** @return list<array{name: string|null, methods: string, path: string, when: string|null}> */
+function routes(Application $app, Closure $owned, ?string $when): array
+{
+    $routes = [];
+    foreach ($app['router']->getRoutes() as $route) {
+        $uses = $route->getAction('uses');
+        $file = $uses instanceof Closure ? (new ReflectionFunction($uses))->getFileName() : (new ReflectionClass(explode('@', $uses)[0]))->getFileName();
+        if ($owned($file)) {
+            $routes[] = [
+                'name' => $route->getName(),
+                'methods' => implode(', ', array_diff($route->methods(), ['HEAD'])),
+                'path' => '/'.ltrim($route->uri(), '/'),
+                'when' => $when,
+            ];
+        }
+    }
+
+    return $routes;
+}
+
+/** @return array<string, string> each command's synopsis, by name */
+function commands(Application $app, Closure $owned): array
+{
+    $commands = [];
+    foreach ($app->make(ConsoleKernel::class)->all() as $name => $command) {
+        if ($name === $command->getName() && $owned((new ReflectionClass($command))->getFileName())) {
+            $commands[$name] = trim($name.' '.$command->getNativeDefinition()->getSynopsis());
+        }
+    }
+    ksort($commands);
+
+    return $commands;
+}
+
+/** @return array<string, array{columns: list<array>, indexes: list<array>, foreign_keys: list<array>}> */
+function tables(Application $app, string $dir): array
+{
+    $own = realpath("{$dir}/database/migrations");
+    if ($own === false) {
+        return [];
+    }
+    $migrator = $app->make('migrator');
+    $migrator->getRepository()->createRepository();
+    $migrator->run(array_values(array_filter($migrator->paths(), fn (string $path) => realpath($path) !== $own)));
+    $schema = $app['db']->connection()->getSchemaBuilder();
+    $before = array_column($schema->getTables(), 'name');
+    $migrator->run([$own]);
+
+    $tables = [];
+    foreach (array_diff(array_column($schema->getTables(), 'name'), $before) as $table) {
+        $tables[$table] = [
+            'columns' => array_map(fn (array $column) => [
+                'name' => $column['name'],
+                'type' => $column['type'],
+                'nullable' => $column['nullable'],
+                'default' => $column['default'],
+            ], $schema->getColumns($table)),
+            'indexes' => indexes($app, $table),
+            'foreign_keys' => array_map(fn (array $key) => [
+                'columns' => $key['columns'],
+                'table' => $key['foreign_table'],
+                'references' => $key['foreign_columns'],
+                'on_delete' => $key['on_delete'],
+            ], $schema->getForeignKeys($table)),
+        ];
+    }
+    ksort($tables);
+
+    return $tables;
+}
+
+/**
+ * The primary key first, then by name. SQLite leaves an expression out of
+ * an index's columns, so each it holds is counted from index_xinfo.
+ *
+ * @return list<array{name: string, columns: list<string>, expressions: int, unique: bool, primary: bool}>
+ */
+function indexes(Application $app, string $table): array
+{
+    $connection = $app['db']->connection();
+    $indexes = array_map(fn (array $index) => [
+        'name' => $index['name'],
+        'columns' => $index['columns'],
+        'expressions' => (int) $connection->scalar('select count(*) from pragma_index_xinfo(?) where key = 1 and cid = -2', [$index['name']]),
+        'unique' => $index['unique'],
+        'primary' => $index['primary'],
+    ], $connection->getSchemaBuilder()->getIndexes($table));
+    usort($indexes, fn (array $a, array $b) => [! $a['primary'], $a['name']] <=> [! $b['primary'], $b['name']]);
+
+    return $indexes;
+}
+
+/** @return array<string, mixed> the values a package stores or sends, by what they are */
+function stored(Application $app, string $name): array
+{
+    $values = [];
+
+    if ($name === 'lanyard/lanyard') {
+        $actions = stringConstants(AuditLog::class);
+        $subscriber = (new ReflectionClass(RecordInAuditLog::class))->newInstanceWithoutConstructor();
+        foreach (array_keys($subscriber->subscribe()) as $event) {
+            $actions = [...$actions, ...stringConstants($event)];
+        }
+        $values['Audit actions'] = array_values(array_unique($actions));
+        sort($values['Audit actions']);
+        $values['Audit export columns'] = (new ReflectionClassConstant(AuditLog::class, 'COLUMNS'))->getValue();
+    }
+    if ($name === 'lanyard/keyring') {
+        $values['Keyring security-log types'] = RecordInSecurityLog::TYPES;
+    }
+    if ($app->bound(Scopes::class)) {
+        $values['Scopes'] = $app->make(Scopes::class)->names();
+        sort($values['Scopes']);
+        $discovery = $app->make(HttpKernel::class)->handle(Request::create('https://idp.example/.well-known/openid-configuration'));
+        if ($discovery->getStatusCode() === 200) {
+            $values['Discovery document'] = json_decode($discovery->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        }
+    }
+
+    return $values;
+}
+
+/** @return list<string> */
+function stringConstants(string $class): array
+{
+    return array_values(array_filter((new ReflectionClass($class))->getConstants(ReflectionClassConstant::IS_PUBLIC), is_string(...)));
+}
+
+function render(string $dir, string $keyringConstraint): void
+{
+    $md = fn (string $text): string => str_replace('|', '\|', $text);
+    $code = fn (string $text): string => '`'.$md($text).'`';
+    $lines = [
+        '# The public API that 1.x keeps',
+        '',
+        '<!-- Written by bin/ci/public-api from the packages; bin/ci/lint fails when it is not current. -->',
+        '',
+        "`lanyard/keyring` requires `keyring/keyring` `{$keyringConstraint}`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.",
+        '',
+        'This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn\'t list may change in any release: classes and members marked `@internal`, private and protected members, the members a class inherits from Laravel, and the views\' markup and messages.',
+        '',
+        'Defaults and paths are those of each package\'s config file, with the issuer `https://idp.example`; tables are as SQLite has them after the package\'s migrations. A setting given beside a route is the one that adds it. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.',
+    ];
+
+    foreach (glob("{$dir}/*.json") as $file) {
+        $package = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $lanyard ??= $package;
+        $lines = [...$lines, '', "## {$package['name']}"];
+
+        $namespaces = [];
+        foreach ($package['classes'] as $name => $stub) {
+            $namespaces[substr($name, 0, strrpos($name, '\\'))][] = $stub;
+        }
+        $lines = [...$lines, '', '### Classes'];
+        foreach ($namespaces as $namespace => $stubs) {
+            $lines = [...$lines, '', '```php', "namespace {$namespace};", '', rtrim(implode("\n", $stubs)), '```'];
+        }
+
+        if ($package['config'] !== null) {
+            $lines = [...$lines, '', "### Configuration: `{$package['config']['file']}`", '', '| Key | Default | Environment variables |', '|---|---|---|'];
+            foreach ($package['config']['keys'] as $key => $read) {
+                $lines[] = "| {$code($key)} | {$code($read['default'])} | ".implode(', ', array_map($code, $read['env'])).' |';
+            }
+        }
+
+        if ($package['routes'] !== []) {
+            $lines = [...$lines, '', '### Routes', '', '| Name | Method | Path | With |', '|---|---|---|---|'];
+            foreach ($package['routes'] as $route) {
+                $lines[] = '| '.($route['name'] === null ? '' : $code($route['name']))." | {$route['methods']} | {$code($route['path'])} | ".($route['when'] === null ? '' : $code($route['when'])).' |';
+            }
+        }
+
+        if ($package['commands'] !== []) {
+            $lines = [...$lines, '', '### Commands', '', '```text', ...array_values($package['commands']), '```'];
+        }
+
+        if ($package['tables'] !== []) {
+            $lines = [...$lines, '', '### Tables'];
+            foreach ($package['tables'] as $table => $schema) {
+                $lines = [...$lines, '', "#### `{$table}`", '', '| Column | Type | Null | Default |', '|---|---|---|---|'];
+                foreach ($schema['columns'] as $column) {
+                    $lines[] = "| {$code($column['name'])} | {$code($column['type'])} | ".($column['nullable'] ? 'yes' : 'no').' | '.($column['default'] === null ? '' : $code($column['default'])).' |';
+                }
+                $lines[] = '';
+                foreach ($schema['indexes'] as $index) {
+                    $columns = implode(', ', [...array_map($code, $index['columns']), ...array_fill(0, $index['expressions'], 'an expression')]);
+                    $lines[] = $index['primary'] ? "- Primary key: {$columns}" : '- '.($index['unique'] ? 'Unique index' : 'Index')." {$code($index['name'])}: {$columns}";
+                }
+                foreach ($schema['foreign_keys'] as $key) {
+                    $lines[] = '- Foreign key '.implode(', ', array_map($code, $key['columns']))." to {$code($key['table'])} (".implode(', ', array_map($code, $key['references'])).'), on delete '.strtolower($key['on_delete']);
+                }
+            }
+        }
+
+        $stored = $package['stored'];
+        if ($package !== $lanyard) {
+            // What another package adds to the core's, and its own document.
+            $stored['Scopes'] = array_values(array_diff($stored['Scopes'] ?? [], $lanyard['stored']['Scopes']));
+        }
+        $stored = array_filter($stored, fn ($values) => $values !== []);
+        if ($stored !== []) {
+            $lines = [...$lines, '', '### Stored and sent values'];
+            foreach ($stored as $what => $values) {
+                $title = $package !== $lanyard && $what === 'Scopes' ? 'Scopes it adds' : $what;
+                $lines = [...$lines, '', "#### {$title}", ''];
+                $lines[] = array_is_list($values)
+                    ? implode(', ', array_map($code, $values))
+                    : "```json\n".json_encode($values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n```";
+            }
+        }
+    }
+
+    echo implode("\n", $lines), "\n";
+}
+}
+PHP
+
+# The working tree's files, as bin/ci/lint copies them (untracked ones too).
+git ls-files -z --cached --others --exclude-standard -- packages | tar --null -T - -cf - | tar -xf - -C "$copies"
+
+mkdir "$copies/lists"
+for index in "${!packages[@]}"; do
+    package=${packages[$index]}
+    (cd "$copies/packages/$package" && "$with_siblings" composer update --no-interaction --no-progress --quiet)
+    list=$copies/lists/$index-$package.json
+    php -d memory_limit=-1 "$copies/public-api.php" collect "$copies/packages/$package" "$list"
+    # An exception the app's handler renders can still exit 0.
+    if [[ ! -s $list ]]; then
+        echo "bin/ci/public-api: nothing read from packages/$package" >&2
+        exit 1
+    fi
+done
+
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+keyring_constraint=$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["require"]["keyring/keyring"];' packages/keyring/composer.json)
+php "$copies/public-api.php" render "$copies/lists" "$keyring_constraint" >docs/public-api.md

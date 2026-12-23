@@ -8,6 +8,8 @@ Lanyard is before 1.0: a minor version may break things, and `lanyard/lanyard`'s
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.46.0 or later (Keyring's floor; the package itself requires the `illuminate/*` components it uses, not `laravel/framework`), `keyring/keyring` ^0.8.2 (either session registry driver; on `database`, with Keyring's migrations up to 0.8.2 run, as its UPGRADE.md says) and `lanyard/lanyard`, with Lanyard's own needs (its README): `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler.
 
+`lanyard/keyring` requires `keyring/keyring` `^0.8.2`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.
+
 It uses Keyring's public API only: none of what Keyring 0.8.2 marks `@internal`, such as `SweepsSessions`, `Confirming`, `StepUp`'s `unlessReached()`, `unlessFresh()`, `unlessOwner()` and `cannotConfirm()`, `Requirement`'s `withoutDowngrades()`, `withoutRecoveryCodes()`, `freshlyProved()` and `limitedTo()`, `Verification::isOf()`, and parts of `UserKeyring`, `SessionAssurance` and `Sessions`. Tested with `keyring/keyring` 0.8.2, on the newest and the lowest install alike.
 
 ```bash
