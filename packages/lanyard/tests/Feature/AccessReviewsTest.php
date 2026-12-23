@@ -234,7 +234,7 @@ final class AccessReviewsTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-15 09:00:00', 'UTC'));
 
         $this->assertTrue($this->reviewOf($review->id)->ended);
-        $this->assertRefused(fn () => $this->reviews->decide($this->itemOf($review->id, $ada)->id, ReviewDecision::Remove, self::REASON, $this->reviewer), 'item');
+        $this->assertRefused(fn () => $this->reviews->decide($this->itemOf($review->id, $ada)->id, ReviewDecision::Remove, self::REASON, $this->reviewer), 'item', 'The review ended at 2026-12-15T09:00:00Z');
         $this->assertTrue(app(Members::class)->of('staff')->contains('user_id', (string) $ada->getKey()));
         $this->assertSame([
             [(string) $ada->getKey(), ReviewDecision::Keep, null, null],
@@ -324,12 +324,13 @@ final class AccessReviewsTest extends TestCase
         $this->withToken($signIn['access_token'])->getJson(route('lanyard.userinfo'))->assertOk();
     }
 
-    private function assertRefused(callable $call, string $field): void
+    private function assertRefused(callable $call, string $field, string $saying = ''): void
     {
         try {
             $call();
         } catch (ValidationException $refusal) {
             $this->assertSame([$field], array_keys($refusal->errors()));
+            $this->assertStringContainsString($saying, $refusal->getMessage());
 
             return;
         }
