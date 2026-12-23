@@ -14,6 +14,8 @@ use SensitiveParameter;
  * domains, as SsoDomainsEloquentUserProvider is the eloquent one's: a
  * subclass, so code that asks whether a guard's provider is a
  * DatabaseUserProvider still finds one.
+ *
+ * @internal
  */
 final class SsoDomainsDatabaseUserProvider extends DatabaseUserProvider
 {

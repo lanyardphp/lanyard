@@ -19,6 +19,8 @@ use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
  *
  * A code redeemed a second time takes every token it gave with it
  * (RFC 6749 4.1.2): the attacker and the client can't be told apart.
+ *
+ * @internal
  */
 final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
 {

@@ -16,6 +16,7 @@ use Lanyard\Signing\Tokens;
  */
 final readonly class Launcher
 {
+    /** @internal the container builds it */
     public function __construct(private Access $access, private Tokens $tokens) {}
 
     /**

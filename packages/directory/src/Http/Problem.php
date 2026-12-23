@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * its status says what went wrong. A token that's missing, invalid or
  * short of a scope is refused by Lanyard's bearer middleware, as RFC 6750
  * says, before any of these.
+ *
+ * @internal
  */
 final class Problem
 {

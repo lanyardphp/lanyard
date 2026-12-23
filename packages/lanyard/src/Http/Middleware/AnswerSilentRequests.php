@@ -26,6 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  * for the page it would have shown): this comes after the session is saved.
  * When the request doesn't validate, the page goes through and league's
  * error shows at the provider, as it would without prompt=none.
+ *
+ * @internal
  */
 final readonly class AnswerSilentRequests
 {

@@ -16,6 +16,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * (PublicConnection), since DNS answers change.
  * The message names no address: a client making a stream sees it, and
  * mustn't learn what names resolve to inside the IdP's network.
+ *
+ * @internal
  */
 final readonly class PublicUrl implements ValidationRule
 {

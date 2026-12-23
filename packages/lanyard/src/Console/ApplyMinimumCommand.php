@@ -14,6 +14,7 @@ use Lanyard\Access\RaisedMinimums;
 use Lanyard\Assurance\DeclaredLevel;
 use Lanyard\Contracts\Assurance;
 
+/** @internal */
 #[Signature('lanyard:apply-minimum')]
 #[Description('Sign everyone out of every app now, keeping their IdP sessions, so each meets the provider\'s minimum level (lanyard.minimum_acr) at once, not at their next sign in')]
 final class ApplyMinimumCommand extends Command

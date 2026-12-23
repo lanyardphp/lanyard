@@ -40,6 +40,8 @@ use Psr\Clock\ClockInterface;
  * BearerToken checks it by, as ID and logout tokens are dated: league dates
  * the token it hands out by the system's, which a host's clock in tests
  * (travel(), a test clock) doesn't move.
+ *
+ * @internal
  */
 final readonly class AccessTokenRepository implements AccessTokenRepositoryInterface
 {

@@ -29,6 +29,8 @@ use stdClass;
  * row gone nothing else would. A path the sweep ended reaches nobody, since
  * the sweep signed out those it reached then; its callers leave out a row
  * they removed that had ended.
+ *
+ * @internal
  */
 final readonly class Removals
 {

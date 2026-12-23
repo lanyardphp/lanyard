@@ -35,6 +35,7 @@ final readonly class Proofs
     /** The cache key, with the user's class, that says a dropped proof was logged already. */
     private const string DROPPED_LOGGED = 'lanyard-laravel:proofs-dropped:';
 
+    /** @internal the container builds it */
     public function __construct(
         private LaravelSessions $sessions,
         private SessionManager $session,

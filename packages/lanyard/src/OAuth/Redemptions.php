@@ -24,6 +24,8 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * as a refresh is held to them: a minimum raised after the code was issued,
  * "apply now" or not, refuses it. A refusal revokes everything stored from
  * the code (Revocations) and answers invalid_grant.
+ *
+ * @internal
  */
 final readonly class Redemptions
 {

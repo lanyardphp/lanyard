@@ -27,6 +27,8 @@ use Psr\Clock\ClockInterface;
  * Each expires a time to live after it's stored by Laravel's clock, which
  * a refresh checks it by (Refreshes), as access tokens are dated
  * (AccessTokenRepository), never by league's date on the entity.
+ *
+ * @internal
  */
 final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 {

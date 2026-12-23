@@ -31,6 +31,8 @@ use Throwable;
  * (another key type, curve or use, or a key that names another algorithm)
  * is skipped (RFC 7517 section 5). A JWKS holding a symmetric (oct) key or
  * any private member is refused whole: a key a sender publishes is public.
+ *
+ * @internal
  */
 final readonly class SenderKeys
 {

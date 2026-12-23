@@ -15,6 +15,8 @@ use League\OAuth2\Server\Repositories\ScopeRepositoryInterface;
  * registered for, and a resource's scopes (Resources::SCOPES) only on a
  * token bound to it, never on a client's own token. The authorize request
  * binds them (AuthorizeController).
+ *
+ * @internal
  */
 final readonly class ScopeRepository implements ScopeRepositoryInterface
 {

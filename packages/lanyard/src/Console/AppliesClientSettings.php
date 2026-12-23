@@ -13,6 +13,8 @@ use Lanyard\Models\Client;
  * The settings lanyard:client-settings changes and lanyard:client takes too,
  * read from their options for Clients::applySettings(), each only when it's
  * given, so one left out keeps what's stored.
+ *
+ * @internal
  */
 trait AppliesClientSettings
 {

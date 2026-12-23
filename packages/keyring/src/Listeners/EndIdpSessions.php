@@ -27,6 +27,8 @@ use Lanyard\Sessions\IdpSessions;
  * database driver keyring:sweep announces the session again (announced_at),
  * and lanyard:sweep ends it either way. Keyring may announce a session more
  * than once; an IdP session that ended already is left as it is.
+ *
+ * @internal
  */
 final readonly class EndIdpSessions
 {

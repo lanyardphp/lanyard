@@ -27,6 +27,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - A frontend of the host's own, such as a single-page app on the same site, can show the consent, no-access, logout and error pages: with `interactions.frontend` set, Lanyard sends the browser there with a short-lived handle, and the app reads the page and sends the person's answer through two JSON routes. Lanyard's own pages stay the default. `Lanyard\Testing\ProtocolConformance` runs against such a host too, reading and answering each page through its handle.
 - A step-up the host can't make (`Assurance::stepUp()` throws the new `CannotStepUp`) sends the client `access_denied` instead of leaving the person on an error page at the provider.
 - `lanyard:keys:rotate --if-missing` makes the first signing keys only when there are none yet, so a deploy can run it every time without rotating them.
+- Classes that are how the packages work rather than what they offer (controllers, commands, middleware, responses, listeners, the OAuth server's grants, entities and repositories, the adapters' implementations and helpers) are marked `@internal` in all five packages, and so are the constructors the container calls; `UPGRADING.md` lists them. A test fails when a public class's public signature names an internal one.
 
 ### `lanyard/keyring`
 
@@ -41,6 +42,7 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 ### `lanyard/connect`
 
 - A password reset disconnects identities only for a user of the connector's user model and table: a reset on another user table's broker (an admins table, even of a subclass of the user model) no longer disconnects the identities, and ends the sessions, of the user with the same ID. With `users.subject_column`, it no longer fails on a table without the column.
+- Its controllers, command, user providers, password brokers and helpers, and the constructors the container calls, are marked `@internal` (`UPGRADING.md` lists them).
 
 ### `lanyard/starter-kit`
 

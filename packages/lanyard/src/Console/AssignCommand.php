@@ -18,6 +18,7 @@ use Lanyard\Models\Client;
     {--group= : A group, by its name (give this or --person)}
     {--person= : A person, by what they sign in with (give this or --group)}
     {--expires= : When the assignment ends: a moment ("2026-12-01T09:00:00Z") or a time from now ("+30 days"); left out, it lasts}')]
+/** @internal */
 #[Description('Add (or update), remove or list the groups and people who may use a client, one at a time (lanyard:client-settings --access replaces its groups at once)')]
 final class AssignCommand extends Command
 {

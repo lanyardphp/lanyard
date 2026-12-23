@@ -22,6 +22,7 @@ use Lanyard\Connect\SsoDomains;
 use Lanyard\Connect\SsoSessions;
 use Psr\Log\LoggerInterface;
 
+/** @internal */
 class SignInController
 {
     /** Errors that just mean "no provider session to sign in silently with". */

@@ -20,6 +20,8 @@ use Psr\Clock\ClockInterface;
  * once (decided()), after every check has run again: an approval remembers
  * the consent and the code goes; a denial sends the client access_denied at
  * its validated redirect URI. Only decision=approve approves.
+ *
+ * @internal
  */
 final readonly class ConsentController
 {

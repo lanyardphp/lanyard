@@ -6,6 +6,8 @@ namespace Lanyard\Console;
  * Text someone other than the operator chose (a person's reason or user ID,
  * a client's or metadata document's name, a receiver's error, a refusal
  * that names one), printed as it reads in an operator's terminal.
+ *
+ * @internal
  */
 trait PrintsStoredText
 {

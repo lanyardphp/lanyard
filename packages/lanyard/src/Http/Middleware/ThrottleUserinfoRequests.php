@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  * one, say) can't use up its client's limit, which every sign in to the
  * client needs. Listed before AuthenticateUserToken on the route, and
  * refuses in RFC 6750 3's format, with Retry-After.
+ *
+ * @internal
  */
 class ThrottleUserinfoRequests
 {

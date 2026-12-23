@@ -41,7 +41,11 @@ class SigningKey extends Model
         return ['state' => SigningKeyState::class, 'retired_at' => UtcDateTime::class];
     }
 
-    /** A new 2048-bit RSA key, not yet saved, to be the next one. */
+    /**
+     * A new 2048-bit RSA key, not yet saved, to be the next one.
+     *
+     * @internal SigningKeys calls it
+     */
     public static function generate(Secrets $secrets): self
     {
         $pair = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
@@ -61,7 +65,11 @@ class SigningKey extends Model
         return $key;
     }
 
-    /** @return non-empty-string PEM */
+    /**
+     * @return non-empty-string PEM
+     *
+     * @internal Lanyard's signing reads it
+     */
     public function privateKey(Secrets $secrets): string
     {
         $pem = $secrets->decrypt(Secrets::SIGNING_KEYS, $this->private_key);
@@ -73,7 +81,11 @@ class SigningKey extends Model
         return $pem;
     }
 
-    /** Encrypted again, with the current OIDC secret. */
+    /**
+     * Encrypted again, with the current OIDC secret.
+     *
+     * @internal SigningKeys calls it
+     */
     public function encryptAgain(Secrets $secrets): void
     {
         $this->forceFill(['private_key' => $secrets->encrypt(Secrets::SIGNING_KEYS, $this->privateKey($secrets))])->save();

@@ -38,6 +38,7 @@ final readonly class SsoSessions
     /** The claims kept in the session for the signed-in person. */
     public const array CLAIMS = ['sub', 'email', 'email_verified', 'name', 'acr', 'amr', 'sid', 'auth_time'];
 
+    /** @internal the container builds it */
     public function __construct(
         private ShadowUsers $users,
         private Providers $providers,

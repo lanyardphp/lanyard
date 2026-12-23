@@ -29,6 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  * is answered 429 too, not invalid_client: a client behind a shared
  * address would take that as its own failure.
  * Refused in RFC 6749 5.2's format, with Retry-After.
+ *
+ * @internal
  */
 class ThrottleTokenRequests
 {

@@ -31,6 +31,7 @@ final readonly class Groups
 {
     private const int LOCKING_ATTEMPTS = 3;
 
+    /** @internal the container builds it */
     public function __construct(private DatabaseManager $db, private Removals $removals, private Factory $validation, private Dispatcher $events, private Assurance $assurance, private RaisedMinimums $minimums, private AdminRoles $adminRoles) {}
 
     /**

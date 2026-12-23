@@ -18,6 +18,8 @@ use Lanyard\Signals\Effects;
  * the adapter no way to refuse a password outright. In the transaction that
  * accepts the signal, so a hold that fails takes the sign-out back and the
  * sender sends again.
+ *
+ * @internal
  */
 final readonly class RequirePasswordChange
 {

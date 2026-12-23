@@ -15,6 +15,7 @@ use Psr\Clock\ClockInterface;
 #[Signature('lanyard:purge
     {--expired : Delete codes and tokens that expired a while ago (the only kind it deletes)}
     {--hours=168 : How long after expiring they are kept}')]
+/** @internal */
 #[Description('Delete the codes and tokens that expired a while ago (scheduled hourly)')]
 final class PurgeCommand extends Command
 {

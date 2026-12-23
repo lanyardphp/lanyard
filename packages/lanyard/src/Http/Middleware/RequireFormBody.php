@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * so a 429 must never come back where the 400 is due, and a refused body
  * counts against nobody. The refusal is no-store, as the endpoints' other
  * answers are.
+ *
+ * @internal
  */
 final class RequireFormBody
 {

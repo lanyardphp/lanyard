@@ -15,6 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  * to an address without an account. Registers first (the invitation is
  * what lets that address register, Invitations), then carries on to the
  * client's invite link after signing in.
+ *
+ * @internal
  */
 final readonly class InvitationController
 {

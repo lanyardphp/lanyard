@@ -14,6 +14,8 @@ use League\OAuth2\Server\Entities\Traits\TokenEntityTrait;
  * token is the database ID plus a MAC of it under the OIDC secret (with that
  * secret's ID, so it survives a rotation), so the access tokens table alone
  * is not enough to forge one. Also the service that reads one back (idFrom()).
+ *
+ * @internal
  */
 final class OpaqueAccessToken implements AccessTokenEntityInterface
 {

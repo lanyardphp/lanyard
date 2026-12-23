@@ -76,6 +76,7 @@ class PushSecurityEvent implements ShouldQueue
      */
     public function __construct(public readonly int $deliveryId, public readonly DateTimeImmutable $retryUntil) {}
 
+    /** @internal the queue calls it */
     public function handle(SsfDeliveries $deliveries, Factory $http, Repository $config, HttpsRequirement $https, ClockInterface $clock, RateLimiter $limiter): void
     {
         $pending = $deliveries->pending($this->deliveryId);

@@ -14,6 +14,13 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
+use ReflectionIntersectionType;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionProperty;
+use ReflectionType;
+use ReflectionUnionType;
 use SplFileInfo;
 
 /**
@@ -208,6 +215,12 @@ class ArchitectureTest extends TestCase
             "{$as}:10 config()",
         ], $lookups);
         $this->assertSame(["{$as}:4 Illuminate\\Support\\Facades\\DB", "{$as}:10 config()"], array_values(array_filter($lookups, fn (string $lookup) => self::allowedBy($lookup) === null)));
+    }
+
+    #[Test]
+    public function no_public_signature_names_an_internal_class(): void
+    {
+        $this->assertSame([], self::internalClassesInPublicSignatures(self::classesIn('Lanyard\\Connect\\')));
     }
 
     /** @return array<int, string> as "file:line name" */
@@ -514,6 +527,127 @@ class ArchitectureTest extends TestCase
     private static function facadeAliases(): array
     {
         return array_keys(array_filter(Facade::defaultAliases()->all(), fn (string $class) => str_starts_with($class, 'Illuminate\\Support\\Facades\\')));
+    }
+
+    /**
+     * Each public method (the constructor too) and property of each class
+     * that isn't internal, and each parent or interface of one, that names an
+     * internal class: in its declared types, or in the types its docblock's
+     * param, return, throws or var tags give. A member marked internal is let
+     * through: a constructor only the container calls, say. Each package's
+     * ArchitectureTest has this check: change them together.
+     *
+     * @param  list<class-string>  $classes
+     * @return list<string> as "Class::member() names Internal"
+     */
+    private static function internalClassesInPublicSignatures(array $classes): array
+    {
+        $found = [];
+
+        foreach (array_map(fn (string $class) => new ReflectionClass($class), $classes) as $class) {
+            if (self::isInternal($class->getDocComment())) {
+                continue;
+            }
+
+            $named = [$class->name => [...($class->getParentClass() === false ? [] : [$class->getParentClass()->name]), ...$class->getInterfaceNames()]];
+
+            foreach ($class->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->class === $class->name && ! self::isInternal($method->getDocComment())) {
+                    $named["{$class->name}::{$method->name}()"] = [
+                        ...self::declaredClasses($method->getReturnType()),
+                        ...array_merge([], ...array_map(fn (ReflectionParameter $parameter) => self::declaredClasses($parameter->getType()), $method->getParameters())),
+                        ...self::docblockClasses($method->getDocComment(), 'param|return|throws', (string) $method->getFileName()),
+                    ];
+                }
+            }
+
+            foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+                if ($property->class === $class->name && ! self::isInternal($property->getDocComment())) {
+                    $named["{$class->name}::\${$property->name}"] = [...self::declaredClasses($property->getType()), ...self::docblockClasses($property->getDocComment(), 'var', (string) $class->getFileName())];
+                }
+            }
+
+            foreach ($named as $member => $names) {
+                foreach (array_unique($names) as $name) {
+                    if ((class_exists($name) || interface_exists($name) || trait_exists($name)) && self::isInternal((new ReflectionClass($name))->getDocComment())) {
+                        $found[] = "{$member} names {$name}";
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /** Whether the docblock has an @internal tag of its own (at a line's start). */
+    private static function isInternal(string|false $docblock): bool
+    {
+        return $docblock !== false && preg_match('/^\s*(?:\/\*\*|\*)\s*@internal\b/m', $docblock) === 1;
+    }
+
+    /** @return list<string> the classes a declared type names */
+    private static function declaredClasses(?ReflectionType $type): array
+    {
+        return match (true) {
+            $type instanceof ReflectionNamedType => $type->isBuiltin() ? [] : [$type->getName()],
+            $type instanceof ReflectionUnionType, $type instanceof ReflectionIntersectionType => array_merge([], ...array_map(self::declaredClasses(...), $type->getTypes())),
+            default => [],
+        };
+    }
+
+    /**
+     * The classes the type after each of these tags names (generics, shapes
+     * and unions included, never a shape's key, optional or not, or the
+     * description), resolved as PHP resolves a name in the file it's written
+     * in.
+     *
+     * @return list<string>
+     */
+    private static function docblockClasses(string|false $docblock, string $tags, string $file): array
+    {
+        if ($docblock === false) {
+            return [];
+        }
+
+        $text = (string) preg_replace('/^\s*\/?\*+\/?[ \t]?/m', '', $docblock);
+        preg_match_all('/@(?:'.$tags.')\s+((?:[^\s<({\[]+|(?<group>[<({\[](?:[^<>(){}\[\]]++|(?&group))*[>)}\]])|\s*[|&]\s*)+)/', $text, $types);
+        preg_match_all('/(?<![\w\\\\-])\\\\?[A-Za-z_][\w\\\\]*+(?!\??\s*:(?!:))/', (string) preg_replace('/\'[^\']*\'|"[^"]*"/', '', implode(' ', $types[1])), $names);
+
+        $tokens = array_values(array_filter(PhpToken::tokenize((string) file_get_contents($file)), fn (PhpToken $token) => ! $token->isIgnorable()));
+        $namespace = '';
+        $imports = [];
+
+        for ($i = 0; $i < count($tokens) && ! $tokens[$i]->is([T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM]); $i++) {
+            if ($tokens[$i]->is(T_NAMESPACE)) {
+                $namespace = $tokens[$i + 1]->text;
+            } elseif ($tokens[$i]->is(T_USE)) {
+                foreach (self::imports($tokens, $i) as [, $kind, $alias, $name]) {
+                    $imports += $kind === 'class' ? [$alias => $name] : [];
+                }
+            }
+        }
+
+        return array_map(fn (string $name) => self::resolve(new PhpToken(match (true) {
+            str_starts_with($name, '\\') => T_NAME_FULLY_QUALIFIED,
+            str_contains($name, '\\') => T_NAME_QUALIFIED,
+            default => T_STRING,
+        }, $name), $namespace, $imports), $names[0]);
+    }
+
+    /** @return list<class-string> each class, interface, trait and enum in src/, named by its path under the package's namespace */
+    private static function classesIn(string $namespace): array
+    {
+        $src = self::root().'/src/';
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src, RecursiveDirectoryIterator::SKIP_DOTS));
+        $classes = collect(iterator_to_array($files, false))
+            ->filter(fn (SplFileInfo $file) => $file->getExtension() === 'php')
+            ->map(fn (SplFileInfo $file) => $namespace.strtr(substr($file->getPathname(), strlen($src), -4), '/', '\\'))
+            ->sort()
+            ->values()
+            ->all();
+
+        /** @var list<class-string> $classes */
+        return $classes;
     }
 
     private static function root(): string

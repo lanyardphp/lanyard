@@ -15,6 +15,7 @@ use Lanyard\Access\Logins;
     {--by= : Who decides, by what they sign in with; never who asked (approve, deny)}
     {--expires= : When the access an approval gives ends: a moment ("2026-12-01T09:00:00Z") or a time from now ("+30 days"); left out, it lasts (approve)}
     {--reason= : Why it is denied, on one line of at most 500 characters (deny)}')]
+/** @internal */
 #[Description('List the access requests waiting for a decision, or approve or deny one')]
 final class AccessRequestsCommand extends Command
 {

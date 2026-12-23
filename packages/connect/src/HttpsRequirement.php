@@ -10,6 +10,8 @@ use Closure;
  * call, since a test can switch the environment (detectEnvironment()),
  * which config('app.env') wouldn't follow; ConnectServiceProvider gives it
  * the application's answer.
+ *
+ * @internal
  */
 final readonly class HttpsRequirement
 {

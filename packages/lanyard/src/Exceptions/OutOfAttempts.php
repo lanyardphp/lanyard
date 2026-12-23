@@ -5,7 +5,11 @@ namespace Lanyard\Exceptions;
 use RuntimeException;
 use Throwable;
 
-/** Every attempt at a back-channel logout delivery failed: the client never took its logout token. */
+/**
+ * Every attempt at a back-channel logout delivery failed: the client never took its logout token.
+ *
+ * @internal
+ */
 final class OutOfAttempts extends RuntimeException
 {
     public static function delivering(int $deliveryId, string $clientId, int $attempts, Throwable $lastFailure): self

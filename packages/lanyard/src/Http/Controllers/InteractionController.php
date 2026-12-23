@@ -27,6 +27,8 @@ use Psr\Clock\ClockInterface;
  * then finds the handle used (404).
  *
  * @phpstan-import-type Interaction from Interactions
+ *
+ * @internal
  */
 final readonly class InteractionController
 {

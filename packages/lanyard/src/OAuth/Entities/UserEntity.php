@@ -7,6 +7,7 @@ use League\OAuth2\Server\Entities\Traits\EntityTrait;
 use League\OAuth2\Server\Entities\UserEntityInterface;
 use LogicException;
 
+/** @internal */
 final class UserEntity implements UserEntityInterface
 {
     use EntityTrait;

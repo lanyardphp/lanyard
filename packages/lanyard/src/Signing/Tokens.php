@@ -28,6 +28,8 @@ use Throwable;
  * logout tokens and security event tokens (RS256 with the current signing
  * key, its kid in the header, a jti of their own: one per ID token, one per
  * logout or SSF delivery), and reading an id_token_hint back.
+ *
+ * @internal
  */
 class Tokens
 {

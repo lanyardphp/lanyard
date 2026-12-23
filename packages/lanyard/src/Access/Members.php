@@ -18,6 +18,7 @@ use Lanyard\Support\UtcDateTime;
  */
 final readonly class Members
 {
+    /** @internal the container builds it */
     public function __construct(
         private Groups $groups,
         private Removals $removals,

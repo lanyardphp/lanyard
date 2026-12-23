@@ -7,7 +7,11 @@ use Illuminate\Http\JsonResponse;
 use Lanyard\Models\SigningKey;
 use Lanyard\Signing\SigningKeys;
 
-/** GET {prefix}/jwks: the public keys ID and logout tokens are signed with, current, next and retired. */
+/**
+ * GET {prefix}/jwks: the public keys ID and logout tokens are signed with, current, next and retired.
+ *
+ * @internal
+ */
 final readonly class JwksController
 {
     /** How long a relying party may keep the key set it fetched. */

@@ -9,6 +9,8 @@ namespace Lanyard\Security;
  * address getaddrinfo, and so curl, reads it as (numericIpv4()), whatever
  * gethostbynamel() makes of it: recent glibc no longer resolves some of
  * those forms there. Swapped for fixed answers in tests.
+ *
+ * @internal
  */
 class HostResolver
 {

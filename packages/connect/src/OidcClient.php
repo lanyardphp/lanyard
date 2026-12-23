@@ -69,6 +69,7 @@ class OidcClient
 
     private const string UNREACHABLE = 'The identity provider can’t be reached.';
 
+    /** @internal OidcClients::for() builds it */
     public function __construct(
         public readonly Provider $provider,
         private readonly Caches $caches,

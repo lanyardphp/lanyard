@@ -26,6 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  * fetched for it either. The POST forms of both endpoints arrive here as
  * their GET. With a frontend of the host's own (Interactions), the page is
  * its error page.
+ *
+ * @internal
  */
 final readonly class ThrottleMetadataDocumentFetches
 {

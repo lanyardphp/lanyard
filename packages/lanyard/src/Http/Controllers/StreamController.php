@@ -32,6 +32,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * Any other stream is answered as one that doesn't exist (404). One stream
  * per client, so a second create is 409. Update and replace aren't offered
  * (405), as the CAEP interoperability profile leaves them out.
+ *
+ * @internal
  */
 final readonly class StreamController
 {

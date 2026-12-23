@@ -12,6 +12,8 @@ use Psr\Clock\ClockInterface;
  * and never past the token's exp, in the app's cache store (so it holds
  * across Octane's requests and between servers), keyed by the token's
  * SHA-256: the cache never holds a token. An inactive answer isn't kept.
+ *
+ * @internal
  */
 final readonly class AgentTokens
 {

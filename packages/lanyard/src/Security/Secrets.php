@@ -18,6 +18,8 @@ use SensitiveParameter;
  * MAC or ciphertext starts with the ID of the secret it was made with, and
  * any configured one is accepted. Each purpose gets a key of its own,
  * derived with HKDF, so a value made for one thing means nothing as another.
+ *
+ * @internal
  */
 final readonly class Secrets
 {

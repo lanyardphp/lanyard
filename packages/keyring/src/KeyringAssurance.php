@@ -29,6 +29,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * a silent request only the answer. Only readable during a browser request:
  * the authorize request reads it, and the code carries it to the token
  * endpoint.
+ *
+ * @internal
  */
 final readonly class KeyringAssurance implements Assurance
 {

@@ -37,6 +37,8 @@ use Throwable;
  * MAX_ANSWER_BYTES as sent (it may have buffered a little more by then):
  * such an answer counts by its status and headers alone, its body never
  * recorded.
+ *
+ * @internal
  */
 class SendLogoutToken implements ShouldQueue
 {

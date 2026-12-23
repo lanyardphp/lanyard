@@ -22,6 +22,8 @@ use Psr\Http\Message\ResponseInterface;
  * Under Http::fake() Laravel's sink stub fwrite()s a faked answer to the
  * sink, which isn't a resource: the TypeError is swallowed in a promise
  * nobody waits on, and the faked response comes back unaffected.
+ *
+ * @internal
  */
 final class CappedAnswer
 {

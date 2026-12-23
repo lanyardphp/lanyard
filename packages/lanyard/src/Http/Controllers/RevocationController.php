@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * token that isn't the client's, or isn't one at all, gets the same 200
  * and changes nothing, so the endpoint can't tell anyone whether a token
  * exists or whose it is: on purpose, against 2.1's unauthorized_client.
+ *
+ * @internal
  */
 final readonly class RevocationController
 {

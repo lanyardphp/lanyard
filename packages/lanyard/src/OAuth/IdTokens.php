@@ -23,6 +23,8 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * scopes granted (Subjects::grant()) and given the session's sid, while the
  * redemption has the client locked. A refresh with the openid scope gets
  * one too, for the sign in its chain began with.
+ *
+ * @internal
  */
 final readonly class IdTokens
 {

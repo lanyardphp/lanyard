@@ -8,6 +8,8 @@ use Illuminate\Contracts\Config\Repository;
  * The OpenID providers in config/lanyard-connect.php, each read when it's
  * asked for, so a changed config is never served stale. Outside local and
  * testing an issuer has to be https.
+ *
+ * @internal
  */
 final readonly class Providers
 {

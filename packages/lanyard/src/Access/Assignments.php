@@ -24,6 +24,7 @@ use Lanyard\Support\UtcDateTime;
  */
 final readonly class Assignments
 {
+    /** @internal the container builds it */
     public function __construct(
         private DatabaseManager $db,
         private Access $access,

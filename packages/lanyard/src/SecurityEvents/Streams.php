@@ -45,6 +45,7 @@ final readonly class Streams
         'ssf.manage' => 'Set up and remove its security event stream',
     ];
 
+    /** @internal the container builds it */
     public function __construct(
         private Factory $validation,
         private ClientRegistrations $registrations,

@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * route's middleware has checked the token (AuthenticateUserToken); a
  * person who may no longer use the client (Access) gets the same answer as
  * a revoked token, before anything has revoked it.
+ *
+ * @internal
  */
 final readonly class UserinfoController
 {

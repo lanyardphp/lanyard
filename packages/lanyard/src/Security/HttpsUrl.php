@@ -11,6 +11,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * and replayed on the way. A redirect back to the loopback IP literal a native app listens
  * on never leaves the device (RFC 8252 7.3); "localhost" isn't one of them
  * (RFC 8252 8.3: NOT RECOMMENDED, since a name can resolve elsewhere).
+ *
+ * @internal
  */
 final readonly class HttpsUrl implements ValidationRule
 {

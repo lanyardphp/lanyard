@@ -12,6 +12,7 @@ use Lanyard\Admin\AdminRoles;
 #[Signature('lanyard:break-glass
     {person : Who, by what they sign in with: someone already eligible to be an owner (lanyard:admin grant)}
     {--reason= : Why, at most 500 characters: kept in the audit log and the alert}')]
+/** @internal */
 #[Description('Make someone an owner for one hour, without the console\'s fresh verification, when no other owner can activate: it is written to the audit log and alerted in the log, and every admin page says so while it lasts')]
 final class BreakGlassCommand extends Command
 {

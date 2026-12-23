@@ -21,6 +21,8 @@ use Lanyard\Sessions\HostSession;
  * handle together. Keyring announces each session that ends
  * (Listeners\EndIdpSessions), and keyring:sweep the ones that timed out on
  * the database driver; isLive() is for the rest.
+ *
+ * @internal
  */
 final readonly class KeyringSessions implements HostSessions
 {

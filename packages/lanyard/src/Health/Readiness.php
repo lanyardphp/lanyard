@@ -27,6 +27,7 @@ final class Readiness
     /** Five missed sweeps (one a minute). */
     private const int LATE_AFTER_SECONDS = 300;
 
+    /** @internal the container builds it */
     public function __construct(
         private readonly DatabaseManager $db,
         private readonly Caches $caches,

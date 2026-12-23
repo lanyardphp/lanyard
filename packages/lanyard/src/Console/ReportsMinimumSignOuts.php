@@ -9,6 +9,8 @@ use Lanyard\Models\Stream;
  * Whom "apply now" for a raised minimum level signed out (RaisedMinimums), at
  * which app, and where only their tokens could go: for --apply-now
  * (AppliesMinimumNow) and lanyard:apply-minimum.
+ *
+ * @internal
  */
 trait ReportsMinimumSignOuts
 {

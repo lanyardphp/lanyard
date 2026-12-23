@@ -16,6 +16,8 @@ use Lanyard\People\UserProviderPeople;
  * LanyardServiceProvider listens with it to the guard's user model, whose
  * event comes for that class on any connection or table: only a record of
  * the guard's provider is one of its people (UserProviderPeople::isOwnModel()).
+ *
+ * @internal
  */
 final readonly class ForgetDeletedUsers
 {

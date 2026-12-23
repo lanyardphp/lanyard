@@ -14,6 +14,7 @@ use Lanyard\Access\Groups;
     {--display-name= : What people see, which update changes (default: the name)}
     {--min-acr= : The least level its members sign in to every app at, one of the levels this provider declares, or "none"; create and update set it, and left out it stays as it is}
     {--apply-now : With --min-acr: sign its members out of every app now, keeping their IdP sessions, so each meets the level at once, not at their next sign in}')]
+/** @internal */
 #[Description('Create (or update), rename, set the minimum level of, delete or list the groups that clients can be assigned to')]
 final class GroupCommand extends Command
 {

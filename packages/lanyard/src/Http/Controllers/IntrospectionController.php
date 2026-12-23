@@ -36,6 +36,8 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * counts against a limit of the client's own: anyone can send junk to its
  * resource, which it has to ask about, and that mustn't use up the limit
  * its agents' real tokens need.
+ *
+ * @internal
  */
 final readonly class IntrospectionController
 {

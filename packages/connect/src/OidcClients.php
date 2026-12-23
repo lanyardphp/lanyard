@@ -13,6 +13,7 @@ use Psr\Log\LoggerInterface;
 /** The OidcClient of each provider, and the sign ins this browser started with any of them. */
 final readonly class OidcClients
 {
+    /** @internal the container builds it */
     public function __construct(
         private Providers $providers,
         private Caches $caches,

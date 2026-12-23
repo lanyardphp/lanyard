@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * whatever the host recorded through Proofs (or a hook did). With nothing
  * recorded, a password sign in is aal1 with amr ["pwd"]. A step-up is the
  * declared level's route, which comes back to the authorize request.
+ *
+ * @internal
  */
 final readonly class LaravelAssurance implements Assurance
 {

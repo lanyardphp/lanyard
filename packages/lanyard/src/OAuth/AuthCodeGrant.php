@@ -21,6 +21,8 @@ use RuntimeException;
  * Its codes are encrypted with Lanyard's own secret, not APP_KEY: league
  * takes the user and scopes from the code, and an embedding host shares
  * APP_KEY with whatever else holds it.
+ *
+ * @internal
  */
 class AuthCodeGrant extends LeagueAuthCodeGrant
 {

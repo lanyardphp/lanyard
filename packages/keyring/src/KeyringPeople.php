@@ -13,6 +13,8 @@ use Lanyard\People\UserProviderPeople;
  * The guard's people, found by a login as Keyring finds them at sign in:
  * its username attribute, normalised its way; and let sign in as Keyring
  * lets them (Keyring::allowSignInWhen()).
+ *
+ * @internal
  */
 final class KeyringPeople extends UserProviderPeople
 {

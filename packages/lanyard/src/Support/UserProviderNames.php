@@ -9,6 +9,8 @@ use Illuminate\Contracts\Config\Repository;
  * finds it, read from config/auth.php: lanyard/keyring checks at boot that
  * its guard and Lanyard's share one, and lanyard/laravel whether a guard's
  * user is one of the session owner's provider.
+ *
+ * @internal
  */
 final class UserProviderNames
 {

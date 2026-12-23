@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * challenge with the Bearer scheme, its error code (3.1) repeated in a JSON
  * body. A request without any token gets a challenge without an error code,
  * with the realm its caller gives (the issuer).
+ *
+ * @internal
  */
 final class BearerChallenge
 {

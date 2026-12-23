@@ -35,6 +35,7 @@ class SigningKeys
      */
     private const int MINIMUM_RETENTION_HOURS = 3 + 24;
 
+    /** @internal the container builds it */
     public function __construct(
         private readonly DatabaseManager $db,
         private readonly ClockInterface $clock,

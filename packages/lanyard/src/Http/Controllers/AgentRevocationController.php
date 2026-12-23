@@ -19,6 +19,8 @@ use Lanyard\Agents\YourAgents;
  * not in the path); nothing in the form names whose. Whatever the answer,
  * the browser goes back to the host's agents page (lanyard.agents_path),
  * never to a URL the request gives.
+ *
+ * @internal
  */
 final readonly class AgentRevocationController
 {

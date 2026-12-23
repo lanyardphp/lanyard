@@ -32,6 +32,8 @@ use Psr\Clock\ClockInterface;
  * would fail with. Codes are encrypted with LANYARD_SECRETS (AuthCodeGrant),
  * refresh tokens are Lanyard's own (RefreshTokens), and nothing else may use
  * league's encryption key, so it is random: a use by mistake fails closed.
+ *
+ * @internal
  */
 final readonly class Servers
 {

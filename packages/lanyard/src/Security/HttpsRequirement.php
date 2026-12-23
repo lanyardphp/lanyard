@@ -10,6 +10,8 @@ use Closure;
  * but the local and testing environments. Asked on every call, since a test
  * can switch the environment (detectEnvironment()), which config('app.env')
  * wouldn't follow; LanyardServiceProvider gives it the application's answer.
+ *
+ * @internal
  */
 final readonly class HttpsRequirement
 {

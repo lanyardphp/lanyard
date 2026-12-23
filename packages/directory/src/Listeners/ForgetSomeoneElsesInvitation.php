@@ -23,6 +23,8 @@ use Lanyard\Http\Continuation;
  * with (under Octane the boot container): nothing here keeps request state,
  * and the browser's session is the store the session manager gives the
  * guard.
+ *
+ * @internal
  */
 final readonly class ForgetSomeoneElsesInvitation
 {

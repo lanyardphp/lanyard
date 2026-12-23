@@ -50,6 +50,8 @@ use Symfony\Component\HttpFoundation\Response;
  * for acr_values, max_age, prompt=login and the minimum levels
  * (requirement()). Then the person says yes when Consents says they
  * must (consent()), and the code goes.
+ *
+ * @internal
  */
 final readonly class AuthorizeController
 {

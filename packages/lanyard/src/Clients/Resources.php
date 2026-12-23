@@ -19,6 +19,8 @@ use Lanyard\Tables;
  * agent asks for a token bound to one (resource), good only there, and only
  * the client that owns it gets to know who the token is for. Matched
  * exactly; each is one client's.
+ *
+ * @internal
  */
 final readonly class Resources
 {
