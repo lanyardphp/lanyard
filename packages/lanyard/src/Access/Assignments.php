@@ -234,9 +234,17 @@ final readonly class Assignments
         return ClientAssignment::query()->with('group')->where('client_id', $client->id)->orderBy('id')->get();
     }
 
-    private function unassignPersonById(Client $client, string $userId, ?string $actorId): bool
+    /**
+     * The person, by their ID, is no longer assigned to the client, as
+     * unassignPerson() does; the details go into the unassigned change with
+     * the client's (an access review's review_id, say).
+     *
+     * @param  array<string, string|int|null>  $details
+     * @return bool whether they were assigned
+     */
+    public function unassignPersonById(Client $client, string $userId, ?string $actorId, array $details = []): bool
     {
-        return $this->db->transaction(function () use ($client, $userId, $actorId) {
+        return $this->db->transaction(function () use ($client, $userId, $actorId, $details) {
             Client::query()->lockedForUpdate($client->id)->get();
             $assignment = ClientAssignment::query()->firstWhere(['client_id' => $client->id, 'user_id' => $userId]);
 
@@ -250,7 +258,7 @@ final readonly class Assignments
                 $this->removals->afterRemoving($client, $userId);
             }
 
-            $this->changed(AccessChanged::UNASSIGNED, $userId, $actorId, ['client_id' => $client->id]);
+            $this->changed(AccessChanged::UNASSIGNED, $userId, $actorId, ['client_id' => $client->id, ...$details]);
 
             return true;
         });
