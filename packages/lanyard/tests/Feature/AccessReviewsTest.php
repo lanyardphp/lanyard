@@ -135,6 +135,19 @@ final class AccessReviewsTest extends TestCase
         ], $this->rows('review_started'));
     }
 
+    /** An assignment that expired gives no access, though the sweep hasn't ended it yet. */
+    public function test_an_apps_review_leaves_out_an_expired_assignment(): void
+    {
+        $ada = User::fixture('Ada');
+        app(Assignments::class)->assignPerson($this->payroll, $ada->email, null, null);
+        app(Assignments::class)->assignPerson($this->payroll, User::fixture('Expired')->email, '+1 minute', null);
+        $this->travel(2)->minutes();
+
+        $review = $this->reviews->start($this->payroll, $this->reviewer);
+
+        $this->assertSame([(string) $ada->getKey()], array_map(fn (AccessReviewItem $item) => $item->userId, $this->reviews->items($review)));
+    }
+
     public function test_a_deadline_given_has_to_be_in_the_future(): void
     {
         $this->assertSame('2026-12-08 09:00:00', $this->reviews->start($this->staff, null, CarbonImmutable::parse('2026-12-08 09:00:00', 'UTC'))->deadline->format('Y-m-d H:i:s'));
@@ -174,6 +187,22 @@ final class AccessReviewsTest extends TestCase
             [(string) $bob->getKey(), null, null],
             [(string) $cy->getKey(), '2026-12-01 09:00:00', $this->payroll->id],
         ], array_map(fn (AccessReviewItem $item) => [$item->userId, $item->lastSignInAt?->format('Y-m-d H:i:s'), $item->lastSignInClientId], $this->reviews->items($review)));
+    }
+
+    /** The group's assignment to the wiki expired before the start, though the sweep hasn't ended it: a sign in there doesn't count. */
+    public function test_a_group_reviews_last_sign_in_leaves_out_an_app_whose_assignment_to_the_group_expired(): void
+    {
+        $ada = $this->member('Ada');
+        app(Assignments::class)->assignGroup($this->payroll, 'staff', null, null);
+        app(Assignments::class)->assignGroup($this->wiki, 'staff', '+2 hours', null);
+        $this->signIn($ada, $this->payroll);
+        $this->travel(1)->hours();
+        $this->signIn($ada, $this->wiki);
+        $this->travel(2)->hours();
+
+        $item = $this->itemOf($this->reviews->start($this->staff, $this->reviewer)->id, $ada);
+
+        $this->assertSame(['2026-12-01 09:00:00', $this->payroll->id], [$item->lastSignInAt?->format('Y-m-d H:i:s'), $item->lastSignInClientId]);
     }
 
     public function test_an_item_is_decided_once(): void
@@ -259,6 +288,19 @@ final class AccessReviewsTest extends TestCase
         $this->assertSame([null, null], [$this->itemOf($review->id, $olu)->decision, $this->itemOf($review->id, $ada)->decision]);
         $this->assertCount(2, app(Members::class)->of('staff'));
         $this->assertSame([], $this->rows());
+    }
+
+    public function test_a_keep_may_carry_a_reason_and_a_blank_one_is_none(): void
+    {
+        $ada = $this->member('Ada');
+        $bob = $this->member('Bob');
+        $review = $this->reviews->start($this->staff, $this->reviewer);
+        DB::table('lanyard_audit_events')->delete();
+
+        $this->reviews->decide($this->itemOf($review->id, $ada)->id, ReviewDecision::Keep, ' Still runs payroll ', $this->reviewer);
+        $this->reviews->decide($this->itemOf($review->id, $bob)->id, ReviewDecision::Keep, '  ', $this->reviewer);
+
+        $this->assertSame(['Still runs payroll', null], array_column($this->rows('review_decided'), 6));
     }
 
     public function test_deleting_a_person_deletes_their_items(): void
