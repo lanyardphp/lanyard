@@ -13,9 +13,9 @@
         "@playwright/test": "^1.65.0",
         "@types/node": "^22.13.5",
         "jiti": "^2.7.0",
-        "vite-plus": "1.4.0"
+        "vite-plus": "1.5.1"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
     }
 }
