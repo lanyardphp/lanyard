@@ -18,8 +18,9 @@
 # list makes it), it then pushes, by URL
 # (push_url in bin/release/repos, never a configured remote, never a token in
 # the URL), to the repos named, or all of them: the splits and the example
-# app get main and their v<release_version> tag. The monorepo, developed on
-# GitHub, isn't one of them. It creates no repository.
+# app get main and their v<release_version> tag, in one atomic push each
+# (push_release in bin/release/repos). The monorepo, developed on GitHub,
+# isn't one of them. It creates no repository.
 #
 # Its own folder, release_out/publish, gets a .lanyard-publish marker, as does
 # each folder it makes there, and is replaced only when it carries one.
@@ -91,9 +92,9 @@ repo_dir() {
     esac
 }
 
-# Unless release_first is set, each split builds on its repo's main as last
+# Unless release_first=1, each split builds on its repo's main as last
 # released (bin/release/split): all of them are read first, before the export.
-if [[ -z ${release_first-} ]]; then
+if [[ ${release_first-} != 1 ]]; then
     for entry in "${splits[@]}"; do
         from=$(previous_url "${entry#*:}")
         git ls-remote -q --exit-code "$from" refs/heads/main >/dev/null ||
@@ -162,5 +163,5 @@ fi
 
 for repo in "${targets[@]}"; do
     step "push $repo"
-    git -C "$(repo_dir "$repo")" push "$(push_url "$repo")" refs/heads/main "refs/tags/$tag"
+    push_release "$(repo_dir "$repo")" "$(push_url "$repo")"
 done

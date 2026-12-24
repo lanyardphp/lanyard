@@ -39,7 +39,12 @@
 # the split repos. With one of them gone and no release_first, split builds
 # no main for it, and bin/release/publish (in the scratch clone, where a run
 # let through fails at the export it lacks) names the missing one before it
-# exports anything.
+# exports anything. A relative release_previous builds the same splits, and
+# release_first=0 is a later release, not the first. Then bin/release/repos's
+# push_release, publish's only push, to a bare repo: a parentless split, as a
+# later release built with release_first=1 makes, and a rerun of a release
+# already pushed each leave the repo as it was, tag included; the release
+# itself pushes main and tag.
 #
 # Then Pint over the repo (the packages and the relying party included), then
 # PHPStan in each package (installed on its own first, its siblings from
@@ -248,6 +253,15 @@ while IFS=: read -r folder repo; do
         exit 1
     fi
 done <<<"$split_entries"
+# A relative release_previous is read from where split was started.
+(cd "$release" && release_first='' release_previous=previous "$OLDPWD/bin/release/split" export relative >/dev/null) ||
+    { echo "bin/release/split didn't build on release_previous given relative to where it was started" >&2; exit 1; }
+while IFS=: read -r folder repo; do
+    if [[ $(release_git -C "$release/relative/$repo.git" rev-parse main) != "$(release_git -C "$release/splits/$repo.git" rev-parse main)" ]]; then
+        echo "bin/release/split, with release_previous relative, built $repo's main otherwise than with it absolute" >&2
+        exit 1
+    fi
+done <<<"$split_entries"
 repo=${split_entries##*:} # the last split's
 rm -rf "$release/previous/$repo.git"
 if release_first='' release_previous=$release/previous bin/release/split "$release/export" "$release/lacking" >/dev/null 2>&1 ||
@@ -258,6 +272,44 @@ fi
 said=$(release_first='' release_previous=$release/previous release_out=$release/out-lacking "$release/clone/bin/release/publish" 2>&1 >/dev/null) || true
 if ! grep -qF "no main at $release/previous/$repo.git" <<<"$said"; then
     printf 'bin/release/publish, with no main as last released for %s, said:\n%s\nnot: no main at %s\n' "$repo" "$said" "$release/previous/$repo.git" >&2
+    exit 1
+fi
+# Only release_first=1 is the first release: 0 is a later one.
+if release_first=0 release_previous=$release/previous bin/release/split "$release/export" "$release/lacking-0" >/dev/null 2>&1; then
+    echo "bin/release/split took release_first=0 for the first release, building $repo with no main as last released" >&2
+    exit 1
+fi
+said=$(release_first=0 release_previous=$release/previous release_out=$release/out-lacking-0 "$release/clone/bin/release/publish" 2>&1 >/dev/null) || true
+if ! grep -qF "no main at $release/previous/$repo.git" <<<"$said"; then
+    printf 'bin/release/publish, with release_first=0 and no main as last released for %s, said:\n%s\nnot: no main at %s\n' "$repo" "$said" "$release/previous/$repo.git" >&2
+    exit 1
+fi
+
+printf 'a release'"'"'s main and tag go in one push, which a refused main or tag refuses whole\n'
+pushed=$release/pushed.git # the split repo, as last released
+release_git clone -q --bare "$release/last-$repo" "$pushed"
+release_first=1 bin/release/split "$release/export" "$release/first" >/dev/null
+rerun=$release/rerun.git # the release pushed, built again on it
+release_git clone -q --bare "$release/splits/$repo.git" "$rerun"
+release_git -C "$rerun" update-ref refs/heads/main "$(release_git -C "$rerun" commit-tree -p main -m 'chore: release, again' 'main^{tree}')"
+release_git -C "$rerun" tag -f "$release_tag" main >/dev/null
+last=$(release_git -C "$release/last-$repo" rev-parse HEAD)
+released=$(release_git -C "$release/splits/$repo.git" rev-parse main)
+# <from>|<pushed or refused>|<main after>|<tag after>, in this order: a parentless
+# main is refused, the release goes, and a rerun's main, though a fast-forward,
+# goes with a tag that already exists.
+for case in "$release/first/$repo.git|refused|$last|none" "$release/splits/$repo.git|pushed|$released|$released" "$rerun|refused|$released|$released"; do
+    IFS='|' read -r from want main tagged <<<"$case"
+    got=refused
+    (. bin/release/repos && git() { command git -c core.hooksPath=/dev/null "$@"; } && push_release "$from" "$pushed") >/dev/null 2>&1 && got=pushed
+    got="$got $(release_git -C "$pushed" rev-parse main) $(release_git -C "$pushed" rev-parse -q --verify "refs/tags/$release_tag" || echo none)"
+    if [[ $got != "$want $main $tagged" ]]; then
+        printf 'push_release from %s, then main and %s:\n%s\nnot: %s\n' "$from" "$release_tag" "$got" "$want $main $tagged" >&2
+        exit 1
+    fi
+done
+if grep -vE '^[[:space:]]*#' bin/release/publish | grep -E '\bgit\b.*[[:space:]]push\b' >&2; then
+    echo "bin/release/publish pushes a repo other than through push_release (bin/release/repos)" >&2
     exit 1
 fi
 

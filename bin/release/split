@@ -3,7 +3,7 @@
 # <dir>/lanyard): for each package in bin/release/repos's splits, the export
 # gets a branch split/<folder> by git subtree split, and <dir>/<repo>.git, a
 # bare repo with no remote, takes it as main, tagged v<release_version>.
-# Unless release_first is set, main is a commit of that tree on the split
+# Unless release_first=1, main is a commit of that tree on the split
 # repo's main as last released (previous_url in bin/release/repos), so the
 # release fast-forwards it; one that can't be read stops the run.
 # Nothing leaves this machine: bin/release/publish --push pushes them, from
@@ -50,7 +50,7 @@ for entry in "${splits[@]}"; do
     fi
     git init -q --bare -b main "$bare"
     : >"$bare/.lanyard-split"
-    if [[ -n ${release_first-} ]]; then
+    if [[ ${release_first-} == 1 ]]; then
         git -C "$bare" fetch -q "$src" "split/$folder:main"
     else
         from=$(previous_url "$repo")
