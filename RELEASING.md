@@ -2,7 +2,7 @@
 
 The five packages are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release is built and tested locally, then pushed by hand. Nothing is published from GitHub Actions while the repositories are private: [`release.yml`](.github/workflows/release.yml) runs CI's full set and the conformance plans on `workflow_dispatch`, and has no publish job.
 
-`bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step.
+`bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step. Each split builds on the `main` its repository was last released with, which it reads first; the first release, before those repositories exist, sets `release_first=1` instead ("Later releases").
 
 ## The go list (0.1.0, private repositories)
 
@@ -39,7 +39,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    composer install && npm ci
    (cd tests/relying-party && composer install)
    bin/ci/all                            # every check, on the merged result
-   bin/release/publish                   # the release's dry run, on the merged result
+   release_first=1 bin/release/publish   # the release's dry run, on the merged result
    git push origin release/0.1.0
    gh pr merge release/0.1.0 --merge
    ```
@@ -64,7 +64,7 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    gh repo create lanyardphp/lanyard-directory --private
    gh repo create lanyardphp/lanyard-connect --private
    gh repo create lanyardphp/example-app --private
-   bin/release/publish --push lanyard-core lanyard-keyring lanyard-laravel lanyard-directory lanyard-connect example-app
+   release_first=1 bin/release/publish --push lanyard-core lanyard-keyring lanyard-laravel lanyard-directory lanyard-connect example-app
    ```
 
 7. **Robert** checks each repository has the tag:
@@ -76,6 +76,21 @@ Every outward step, in order. Each one is Robert's: he runs it, or tells a sessi
    ```
 
 `bin/release/publish --push` without names pushes all six repositories. It refuses to start anywhere but at the commit tagged `v0.1.0` on `origin/main`, and while the checkout has uncommitted changes: it pushes what's built from `HEAD`, but its tests run connect's install block as it is on disk. No token or secret is needed while nothing publishes from Actions. The split repositories and the example app carry no workflow. Development continues in the monorepo.
+
+## Later releases
+
+Each split repository's history goes on from one release to the next. `bin/release/split` makes each split's commit, the package's files as the release has them, on the `main` its repository was last released with, so pushing the release fast-forwards that `main`. `bin/release/publish` reads every one of them before it exports anything, and stops, naming the one it couldn't read, rather than build a split without it. Two variables, both read from the environment, change that:
+
+- `release_first=1` is for the first release, before the split repositories exist: each split is the package's files alone, in one commit; any other value is a later release. The go list above sets it; a later release never does: `bin/release/publish --push` pushes each repository's `main` and tag in one atomic push, which a `main` that isn't a fast-forward refuses whole, tag and all. So does a tag that already exists, as when a push that went through is run again.
+- `release_previous=<dir>` names a folder holding a copy of each split repository as `<repo>.git` (`lanyard-core.git` and the rest), read instead of GitHub, for a dry run against copies. Without it, each is read from its push URL in `bin/release/repos`, with `gh`'s credentials.
+
+So the second release runs the go list with its own version in `release_version` and `release_date`, and without `release_first`. The example app goes on from its last release too: `bin/release/example-app` commits on top of a clone of its repository when `apps/example-app` in `bin/release/publish`'s `release_out` folder holds one, and without one it starts the app again, which its push can't fast-forward. So before `bin/release/publish`, the dry run and the push alike, clone it there, without a remote, since publish refuses a repository that has one. A rerun takes a new clone (remove the folder first), since the last run left the release's tag in it:
+
+```bash
+release_out=~/.cache/lanyard-release   # bin/release/publish's release_out, unless bin/release/local sets another
+git clone -q https://github.com/lanyardphp/example-app.git "$release_out/apps/example-app"
+git -C "$release_out/apps/example-app" remote remove origin
+```
 
 ## When the repos go public
 

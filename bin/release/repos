@@ -20,6 +20,20 @@ release_version=0.1.0
 # Pushes go to this URL, never to a configured remote, and never with a token
 # in it: Git's credential helper (gh auth setup-git) supplies one at push time.
 push_url() { printf 'https://github.com/%s/%s.git\n' "$org" "$1"; }
+# A release's push (<repo dir> <url>): main and its tag in one atomic push, so
+# a main that isn't a fast-forward, or a tag that already exists, refuses both.
+push_release() { git -C "$1" push --atomic "$2" refs/heads/main "refs/tags/v$release_version"; }
+# Each split's commit goes on its repo's main as last released, so the release
+# fast-forwards it: read from release_previous/<repo>.git when release_previous
+# names a folder holding the split repos, else from push_url. release_first=1
+# (the first release, before the split repos exist) builds them without one.
+previous_url() {
+    if [[ -n ${release_previous-} ]]; then
+        printf '%s/%s.git\n' "${release_previous%/}" "$1"
+    else
+        push_url "$1"
+    fi
+}
 # The local Composer repository standing in for Packagist (bin/release/dist)
 # is reached by file URL, built only here: the scan flags the scheme anywhere
 # else, since a path on this machine has no place in a published file.

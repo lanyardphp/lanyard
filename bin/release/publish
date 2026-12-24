@@ -7,6 +7,9 @@
 # README's install and its tests, and bin/ci/release-e2e (the example app
 # signing in to a fresh Breeze app). bin/release/scan over all of it, and a
 # check that none of the repos has a remote, run first, after the build.
+# Unless release_first=1 (the first release), it first reads the main each
+# split repo was last released with, which the split builds on, and stops
+# when one can't be read (bin/release/repos's previous_url).
 #
 # Without --push it takes no outward step and prints the commands of
 # RELEASING.md's go list, read from it. With --push, which refuses to start
@@ -15,8 +18,9 @@
 # list makes it), it then pushes, by URL
 # (push_url in bin/release/repos, never a configured remote, never a token in
 # the URL), to the repos named, or all of them: the splits and the example
-# app get main and their v<release_version> tag. The monorepo, developed on
-# GitHub, isn't one of them. It creates no repository.
+# app get main and their v<release_version> tag, in one atomic push each
+# (push_release in bin/release/repos). The monorepo, developed on GitHub,
+# isn't one of them. It creates no repository.
 #
 # Its own folder, release_out/publish, gets a .lanyard-publish marker, as does
 # each folder it makes there, and is replaced only when it carries one.
@@ -88,6 +92,16 @@ repo_dir() {
     esac
 }
 
+# Unless release_first=1, each split builds on its repo's main as last
+# released (bin/release/split): all of them are read first, before the export.
+if [[ ${release_first-} != 1 ]]; then
+    for entry in "${splits[@]}"; do
+        from=$(previous_url "${entry#*:}")
+        git ls-remote -q --exit-code "$from" refs/heads/main >/dev/null ||
+            { echo "publish: no main at $from to build ${entry#*:} on; release_first=1 builds the first release, which has none" >&2; exit 69; }
+    done
+fi
+
 step 'export, example app, splits, dist'
 [[ -d $out/apps ]] || marked_dir "$out/apps"
 "$here/export" "$out/export"
@@ -149,5 +163,5 @@ fi
 
 for repo in "${targets[@]}"; do
     step "push $repo"
-    git -C "$(repo_dir "$repo")" push "$(push_url "$repo")" refs/heads/main "refs/tags/$tag"
+    push_release "$(repo_dir "$repo")" "$(push_url "$repo")"
 done
