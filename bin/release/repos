@@ -15,7 +15,7 @@ splits=(lanyard:lanyard-core keyring:lanyard-keyring laravel:lanyard-laravel dir
 example_app=example-app
 # Every package's version, in lockstep: the splits' tag is v<this>, the
 # dist's packages.json gives it.
-release_version=0.1.0
+release_version=1.0.0
 
 # Pushes go to this URL, never to a configured remote, and never with a token
 # in it: Git's credential helper (gh auth setup-git) supplies one at push time.

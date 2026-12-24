@@ -15,8 +15,8 @@ Lanyard is before 1.0: a minor version may break things, and the upgrade notes (
 Lanyard isn't on Packagist yet. Until it is, give Composer a repository that serves the packages before a README's `composer require`: a path repository to a clone of this repository, each package's version set to the clone's release.
 
 ```bash
-git clone --branch v0.1.0 https://github.com/lanyardphp/lanyard.git ../lanyard
-composer config repositories.lanyard '{"type": "path", "url": "../lanyard/packages/*", "options": {"versions": {"lanyard/lanyard": "0.1.0", "lanyard/keyring": "0.1.0", "lanyard/laravel": "0.1.0", "lanyard/directory": "0.1.0", "lanyard/connect": "0.1.0"}}}'
+git clone --branch v1.0.0 https://github.com/lanyardphp/lanyard.git ../lanyard
+composer config repositories.lanyard '{"type": "path", "url": "../lanyard/packages/*", "options": {"versions": {"lanyard/lanyard": "1.0.0", "lanyard/keyring": "1.0.0", "lanyard/laravel": "1.0.0", "lanyard/directory": "1.0.0", "lanyard/connect": "1.0.0"}}}'
 ```
 
 `bin/ci/breeze-app` adds the same repository (or, with `--dist`, a Composer repository of the release's zips) before it runs `lanyard/laravel`'s install block.

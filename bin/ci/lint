@@ -21,6 +21,10 @@
 # docs/public-api.md say, with that version, that a new minor version of
 # Keyring comes with a new minor version of the five packages.
 #
+# Then docs/install.md's "Before Packagist" block: the clone and the path
+# repository name the version in bin/release/repos (release_version), as
+# RELEASING.md's release commit sets them together.
+#
 # Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
 # request, with no if: or needs:, since vp check formats the whole repo and
 # tsc types the specs, the conformance bridges and the Playwright configs:
@@ -190,6 +194,15 @@ for file in packages/keyring/README.md docs/public-api.md; do
     echo "$file doesn't say: $keyring_minor" >&2
     exit 1
 done
+
+# shellcheck disable=SC2016 # expanded by the inner shell
+install_version=$(bash -c '. bin/release/repos && echo "$release_version"')
+printf "docs/install.md's Before Packagist block is at %s\n" "$install_version"
+install_block=$(grep -E '^(git clone --branch |composer config repositories\.lanyard )' docs/install.md || true)
+if [[ $(grep -c . <<<"$install_block") != 2 || $(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$install_block" | sort -u) != "$install_version" ]]; then
+    printf "docs/install.md: the clone and the path repository under Before Packagist name another version than bin/release/repos's release_version (%s):\n%s\n" "$install_version" "$install_block" >&2
+    exit 1
+fi
 
 printf 'CI runs the frontend check on every pull request\n'
 frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
