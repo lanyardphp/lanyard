@@ -4,7 +4,7 @@ The [Keyring](https://packagist.org/packages/keyring/keyring) adapter for [Lanya
 
 ## Install
 
-Lanyard is before 1.0: a minor version may break things, and `lanyard/lanyard`'s `UPGRADING.md` says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
+From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, and `lanyard/lanyard`'s `UPGRADING.md` says what each version asks of a host; `composer require` writes `^1.0`, which takes every 1.x. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.46.0 or later (Keyring's floor; the package itself requires the `illuminate/*` components it uses, not `laravel/framework`), `keyring/keyring` ^0.8.2 (either session registry driver; on `database`, with Keyring's migrations up to 0.8.2 run, as its UPGRADE.md says) and `lanyard/lanyard`, with Lanyard's own needs (its README): `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler.
 

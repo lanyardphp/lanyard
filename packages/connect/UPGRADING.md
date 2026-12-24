@@ -1,22 +1,22 @@
 # Upgrading
 
-Upgrade notes for `lanyard/connect`. Before 1.0 a minor version may break things; each one that does gets a section here, newest first.
+Upgrade notes for `lanyard/connect`. From 1.0.0 a minor or patch version keeps what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, and only a major version removes or breaks a part of it, once a minor version has deprecated it here. A version that asks something of an app gets a section here, newest first.
 
-## Migrations, from 0.1.0
+## Migrations
 
-From 0.1.0 the create migrations are frozen: a released migration never changes. A new table, column or index comes in a migration of its own, so `php artisan migrate` brings a database built on an earlier release up to date. An app that runs its own copies (`run_migrations` false) publishes again (`vendor:publish --tag=lanyard-connect-migrations`), which adds the new files and leaves its copies alone (README, Migrations).
+From the 0.1.0 line on, the create migrations are frozen: a released migration never changes. A new table, column or index comes in a migration of its own, so `php artisan migrate` brings a database built on an earlier release up to date. An app that runs its own copies (`run_migrations` false) publishes again (`vendor:publish --tag=lanyard-connect-migrations`), which adds the new files and leaves its copies alone (README, Migrations).
 
-## 0.2.0 (unreleased)
+## 1.0.0 (unreleased)
+
+The first release. Nothing was published before it, so these notes are for an app on `main` or the 0.1.0 line, which `main` carried from 2026-11-24: take each change below that your build doesn't have yet. A build from before that line changed its tables in place, so a database built from one is built again (`php artisan migrate:fresh`), and the changes under both headings below apply.
+
+### From `main` or the 0.1.0 line
 
 - **Internal classes**: a class or member marked `@internal` is how the connector works, not what it offers, and may change or go in any release. Use the classes the README names. Routes, the command and its options, config keys and stored values are unchanged; only the classes behind them are internal. Newly internal: the controllers (`Lanyard\Connect\Http\Controllers`), `Console\PruneCommand`, `AgentTokens`, `HttpsRequirement`, `Providers`, `ShadowUsers`, the user providers `SsoDomainsEloquentUserProvider` and `SsoDomainsDatabaseUserProvider` and the password brokers `SsoDomainsPasswordBroker` and `SsoDomainsPasswordBrokerManager` (check for Laravel's classes, as before), and the constructors of `AuthenticateAgent`, `OidcClients` and `SsoSessions` (get them from the container) and of `OidcClient` (`OidcClients::for()` gives you one).
 
-## 0.1.0
+### From a build before the 0.1.0 line
 
-The first release. Builds before it were never released and changed their tables in place, so a database built from one is built again: `php artisan migrate:fresh`.
-
-### From a pre-release build
-
-An app that ran a pre-release build, besides building the connector's tables again, meets these changes. Every app needs its providers on https; the rest reaches an app with more than one provider or a login of its own:
+An app that ran a build from before the 0.1.0 line, besides building the connector's tables again, meets these changes as well as those above. Every app needs its providers on https; the rest reaches an app with more than one provider or a login of its own:
 
 
 - **https and no redirects to the provider.** In every environment but `local` and `testing` (a `staging` too), a provider's issuer must be https: an http one throws `ConnectMisconfigured` on the first sign in, logout token or other call. So must every endpoint its discovery document and SSF configuration name, the `end_session_endpoint` included: any other endpoint that isn't https makes the provider unavailable (the sign-in page says so, naming the provider and the endpoint's URL without its user info, query or fragment), and an http `end_session_endpoint` signs people out here only, with a warning in the log. No call to the provider follows a redirect any more: a 3xx from discovery, its keys, its SSF configuration, a client token request or introspection makes the provider unavailable (as a 5xx does), and one from the code exchange, userinfo or the directory is refused as any answer but a 2xx is, so a provider that moved an endpoint has to publish the new URL. Every answer is asked for uncompressed (`Accept-Encoding: identity`), never inflated, and read at most 64 KB as sent (`OidcClient::MAX_BYTES`), whether or not its size is announced: a longer one makes the provider unreachable (with a warning in the log), and one compressed anyway isn't JSON as sent, so it's refused as a malformed answer. The directory's answers are read at most 2 MB (`OidcClient::API_MAX_BYTES`): a longer one throws a `ConnectionException` from `Directory`, with the same warning.

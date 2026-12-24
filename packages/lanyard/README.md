@@ -6,7 +6,7 @@ It runs on its own OAuth stack (league/oauth2-server, its own tables, keys, rout
 
 ## Install
 
-Lanyard is before 1.0: a minor version may break things, and [`UPGRADING.md`](UPGRADING.md) says how; `composer require` writes `^0.1`, which stays on 0.1. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
+From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, and [`UPGRADING.md`](UPGRADING.md) says what each version asks of a host; `composer require` writes `^1.0`, which takes every 1.x. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
 
 ```bash
 composer require lanyard/lanyard lanyard/laravel   # or lanyard/keyring: the core needs an adapter
