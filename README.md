@@ -4,7 +4,7 @@ Lanyard is an OpenID Connect identity provider for Laravel. Install it into the 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
-Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in the packages that have changed) say how. It isn't on Packagist yet; until it is, add a Composer repository that serves the packages before a README's `composer require`, as [the install docs](docs/install.md#before-packagist) say.
+From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you. It isn't on Packagist yet; until it is, add a Composer repository that serves the packages before a README's `composer require`, as [the install docs](docs/install.md#before-packagist) say.
 
 ## Packages
 

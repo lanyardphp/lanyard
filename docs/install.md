@@ -8,7 +8,7 @@ Three ways in, each below:
 
 Each package's README holds its install block; where CI runs a block as written, the README marks it with a "runs this block" comment, and this page links to it rather than repeating it.
 
-Lanyard is before 1.0: a minor version may break things, and the upgrade notes (`UPGRADING.md` in [`lanyard/lanyard`](../packages/lanyard/UPGRADING.md) and [`lanyard/connect`](../packages/connect/UPGRADING.md)) say how. The five packages are released together, at the same version. Requirements: PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13; each README lists the rest.
+From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](public-api.md) lists, and the upgrade notes (`UPGRADING.md` in [`lanyard/lanyard`](../packages/lanyard/UPGRADING.md) and [`lanyard/connect`](../packages/connect/UPGRADING.md)) say what each version asks of you. The five packages are released together, at the same version. Requirements: PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13; each README lists the rest.
 
 ## Before Packagist
 
