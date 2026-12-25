@@ -238,7 +238,8 @@ final readonly class Assignments
     /**
      * The person, by their ID, is no longer assigned to the client, as
      * unassignPerson() does; the details go into the unassigned change with
-     * the client's (an access review's review_id, say).
+     * the client's (an access review's review_id, say), whose client_id they
+     * never replace.
      *
      * @param  array<string, string|int|null>  $details
      * @return bool whether they were assigned
@@ -259,7 +260,7 @@ final readonly class Assignments
                 $this->removals->afterRemoving($client, $userId);
             }
 
-            $this->changed(AccessChanged::UNASSIGNED, $userId, $actorId, ['client_id' => $client->id, ...$details]);
+            $this->changed(AccessChanged::UNASSIGNED, $userId, $actorId, ['client_id' => $client->id] + $details);
 
             return true;
         });
