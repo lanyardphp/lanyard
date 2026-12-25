@@ -10,7 +10,7 @@ Requires PHP 8.5 or later (tested on 8.5 and 8.6) and Laravel 13 (13.32 or later
 
 ## Install
 
-From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, and [`UPGRADING.md`](UPGRADING.md) says what each version asks of an app; `composer require` writes `^1.0`, which takes every 1.x. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below.
+In 0.x a patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and [`UPGRADING.md`](UPGRADING.md) says what each version asks of an app; `composer require` writes the version it installs with a caret (`^0.2.0`), which takes that minor version's patch versions and never the next minor version. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below.
 
 <!-- bin/ci/release-e2e runs this block as written in a fresh Laravel app: keep it a complete install. -->
 ```bash

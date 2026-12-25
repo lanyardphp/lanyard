@@ -2,7 +2,7 @@
 
 A plain Laravel app that signs people in through an OpenID provider with [`lanyard/connect`](https://github.com/lanyardphp/lanyard/tree/main/packages/connect), beside a login of its own. Copy from it what your app needs.
 
-It stays on Lanyard 1.x, whose minor and patch versions keep working with what it uses, and connect's `UPGRADING.md` (in `vendor/lanyard/connect`) says what each version asks of an app.
+It requires `lanyard/connect` at the release it was last updated to, with a caret (`^0.2.0` for 0.2.0), which takes that minor version's patch versions alone: before 1.0.0 a minor version may break what it uses. Connect's `UPGRADING.md` (in `vendor/lanyard/connect`) says what each version asks of an app.
 
 ## What it shows
 

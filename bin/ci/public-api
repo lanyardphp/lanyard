@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes docs/public-api.md: what the five packages keep through 1.x, read
+# Writes docs/public-api.md: what the five packages offer in 0.x, read
 # from the packages themselves. bin/ci/lint runs it and fails when the
 # committed file differs, so a change to anything listed shows up in review.
 #
@@ -518,13 +518,13 @@ function render(string $dir, string $keyringConstraint): void
     $md = fn (string $text): string => str_replace('|', '\|', $text);
     $code = fn (string $text): string => '`'.$md($text).'`';
     $lines = [
-        '# The public API that 1.x keeps',
+        '# The public API in 0.x',
         '',
         '<!-- Written by bin/ci/public-api from the packages; bin/ci/lint fails when it is not current. -->',
         '',
         "`lanyard/keyring` requires `keyring/keyring` `{$keyringConstraint}`. A new minor version of Keyring comes with a new minor version of all five Lanyard packages.",
         '',
-        'This is what the five packages offer, and what code using them may count on through 1.x: a part of it is removed, or changed in a way that breaks such code, only as [RELEASING.md](../RELEASING.md#deprecations) says, marked `@deprecated` a release before and in `UPGRADING.md`. What it doesn\'t list may change in any release: classes and members marked `@internal`, private members, protected ones other than abstract methods and a trait\'s (which the class using it implements or calls), the members a class inherits from Laravel, and the views\' markup and messages.',
+        'This is what the five packages offer in 0.x, and what may still change before 1.0.0: a patch version keeps all of it, while a minor version may remove a part of it, or change it in a way that breaks code using it, as [RELEASING.md](../RELEASING.md#deprecations) says, always in `UPGRADING.md` and marked `@deprecated` a minor version before where it can be. What it doesn\'t list may change in any release: classes and members marked `@internal`, private members, protected ones other than abstract methods and a trait\'s (which the class using it implements or calls), the members a class inherits from Laravel, and the views\' markup and messages.',
         '',
         'Defaults and paths are those of each package\'s config file, with the issuer `https://idp.example`; tables are as SQLite has them after the package\'s migrations. A setting given beside a route is the one that adds it. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.',
     ];

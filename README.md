@@ -4,7 +4,7 @@ Lanyard is an OpenID Connect identity provider for Laravel. Install it into the 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
-From 1.0.0 a minor or patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you. It isn't on Packagist yet; until it is, add a Composer repository that serves the packages before a README's `composer require`, as [the install docs](docs/install.md#before-packagist) say.
+In 0.x a patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you. It isn't on Packagist yet; until it is, add a Composer repository that serves the packages before a README's `composer require`, as [the install docs](docs/install.md#before-packagist) say.
 
 ## Packages
 
@@ -42,7 +42,7 @@ composer require lanyard/connect                     # an app that signs in thro
 | `conformance/` | the OpenID conformance suite's plans, baselines and bridges, for the connector and the Breeze app with Lanyard |
 | `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call |
 | `bin/release/` | the release scripts and what they name |
-| `docs/` | [installing](docs/install.md), [connecting apps](docs/connecting-apps.md), [picking an adapter](docs/adapters.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md), [the public API that 1.x keeps](docs/public-api.md) and [dependency injection in the packages](docs/dependency-injection.md) |
+| `docs/` | [installing](docs/install.md), [connecting apps](docs/connecting-apps.md), [picking an adapter](docs/adapters.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md), [the public API](docs/public-api.md) and [dependency injection in the packages](docs/dependency-injection.md) |
 
 ## Development
 
