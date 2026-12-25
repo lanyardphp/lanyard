@@ -14,6 +14,12 @@
 # once, maybe before the apps have it in the JWKS they cache. A miss prints
 # the file.
 #
+# Then the steps that take the app down: wherever the docs say to run
+# php artisan down, it takes --with-secret (or --secret=), so whoever does
+# again what a restore undid reaches the console past maintenance mode, which
+# answers every request with a 503, instead of putting the app up while what
+# the restore gave back still works. A miss prints the file.
+#
 # Then the upgrade guide: packages/lanyard/UPGRADING.md names the version of
 # keyring/keyring that lanyard/keyring requires (`keyring/keyring` `^…`), so
 # moving to a new Keyring comes with the steps it takes: Keyring's UPGRADE.md
@@ -180,6 +186,15 @@ while IFS= read -r file; do
     rotation_steps=missing
 done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'config/*.php' 'packages/*/config/*.php')
 [[ $rotation_steps == ok ]] || exit 1
+
+printf 'the steps that take the app down give it a secret to get past maintenance mode\n'
+down_steps=ok
+while IFS= read -r hit; do
+    grep -qE -- '--(with-secret|secret=)' <<<"$hit" && continue
+    echo "${hit%%:*}: php artisan down with no --with-secret, so the console can't be reached without putting the app up first" >&2
+    down_steps=missing
+done < <(git grep -oE 'artisan down[^`]*' -- '*.md')
+[[ $down_steps == ok ]] || exit 1
 
 printf 'the upgrade guide names the keyring/keyring version lanyard/keyring requires\n'
 # shellcheck disable=SC2016 # PHP's variables, not the shell's
