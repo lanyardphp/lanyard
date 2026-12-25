@@ -172,7 +172,7 @@ function collectPackage(string $dir, string $out): void
 function importsDeclared(ClassLoader $loader, array $composer): void
 {
     $declared = array_keys($composer['require'] + ($composer['require-dev'] ?? []));
-    preg_match_all('/^\s*use ([\w\\\\]+);/m', (string) file_get_contents(__FILE__), $imports);
+    preg_match_all('/^\s*use ([\w\\\\]+)(?: as \w+)?;/m', (string) file_get_contents(__FILE__), $imports);
     foreach ($imports[1] as $class) {
         $loaded = class_exists($class, false) || interface_exists($class, false);
         if ($loaded && preg_match('#/vendor/composer/\.\./([a-z0-9][^/]*/[^/]+)/#', (string) $loader->findFile($class), $from) === 1 && ! in_array($from[1], $declared, true)) {
