@@ -24,6 +24,10 @@
 #   - the values it stores or sends (STORED below): audit actions and export
 #     columns, security-log types, the scopes it adds, and the discovery
 #     document where the package makes the app an identity provider.
+# A class this script imports and loads from a copy's vendor/ must come from
+# a package that copy's composer.json requires itself (require or
+# require-dev), or the run fails naming it: composer-require-checker in
+# bin/ci/lint reads the packages' code, not this script.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -62,6 +66,7 @@ namespace {
 namespace PublicApi {
 
 use Closure;
+use Composer\Autoload\ClassLoader;
 use ConfigRead;
 use FilesystemIterator;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
@@ -120,7 +125,7 @@ match ($command) {
 
 function collectPackage(string $dir, string $out): void
 {
-    require "{$dir}/vendor/autoload.php";
+    $loader = require "{$dir}/vendor/autoload.php";
 
     foreach (ENV as $name => $value) {
         putenv("{$name}={$value}");
@@ -153,7 +158,27 @@ function collectPackage(string $dir, string $out): void
         }
     }
 
+    importsDeclared($loader, $composer);
     file_put_contents($out, json_encode($package, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
+/**
+ * Each class this script imports and loaded from a package's vendor/ comes
+ * from a package that its composer.json requires itself (require or
+ * require-dev), not from one another requirement brings in.
+ *
+ * @param  array<string, mixed>  $composer
+ */
+function importsDeclared(ClassLoader $loader, array $composer): void
+{
+    $declared = array_keys($composer['require'] + ($composer['require-dev'] ?? []));
+    preg_match_all('/^\s*use ([\w\\\\]+);/m', (string) file_get_contents(__FILE__), $imports);
+    foreach ($imports[1] as $class) {
+        $loaded = class_exists($class, false) || interface_exists($class, false);
+        if ($loaded && preg_match('#/vendor/composer/\.\./([a-z0-9][^/]*/[^/]+)/#', (string) $loader->findFile($class), $from) === 1 && ! in_array($from[1], $declared, true)) {
+            throw new RuntimeException("{$composer['name']} uses {$from[1]} in bin/ci/public-api ({$class}) without requiring it: add it to its require-dev");
+        }
+    }
 }
 
 /** @param array<string, mixed> $config set before the providers boot */

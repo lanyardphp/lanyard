@@ -96,7 +96,9 @@
 #
 # Last, docs/public-api.md: bin/ci/public-api writes it again from the
 # packages as they are, and a difference from the committed file fails, so
-# a change to what 1.x keeps comes with the list that shows it.
+# a change to what 1.x keeps comes with the list that shows it. The
+# generator also fails on a class it imports from a package the package it
+# runs in doesn't require itself (Symfony's YAML parser, say).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
