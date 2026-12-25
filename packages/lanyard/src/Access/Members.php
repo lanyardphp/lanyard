@@ -119,7 +119,7 @@ final readonly class Members
     /**
      * The person, by their ID, leaves the group, as remove() does; the
      * details go into the member_removed change with the group's (an access
-     * review's review_id, say).
+     * review's review_id, say), whose group_id and group they never replace.
      *
      * @param  array<string, string|int|null>  $details
      * @return bool whether they were in it
@@ -150,6 +150,6 @@ final readonly class Members
     /** @param  array<string, string|int|null>  $details */
     private function changed(string $change, Group $group, string $userId, ?string $actorId, array $details = []): void
     {
-        $this->events->dispatch(new AccessChanged($change, $userId, $actorId, ['group_id' => $group->id, 'group' => $group->name, ...$details]));
+        $this->events->dispatch(new AccessChanged($change, $userId, $actorId, ['group_id' => $group->id, 'group' => $group->name] + $details));
     }
 }

@@ -70,6 +70,29 @@ final class AccessChangedTest extends TestCase
         }
     }
 
+    public function test_a_removal_by_id_adds_its_details_to_the_groups_or_clients_own_and_never_replaces_them(): void
+    {
+        $ada = User::fixture('Ada');
+        $adaId = (string) $ada->getKey();
+        $client = app(Clients::class)->register(app(ClientRegistrations::class)->make(name: 'app', redirectUris: ['https://app.example/callback']));
+        $other = app(Clients::class)->register(app(ClientRegistrations::class)->make(name: 'other', redirectUris: ['https://other.example/callback']));
+        app(Groups::class)->create('staff', null, null);
+        app(Groups::class)->create('ops', null, null);
+        $staff = Group::query()->where('name', 'staff')->sole();
+        $ops = Group::query()->where('name', 'ops')->sole()->id;
+        app(Members::class)->add('staff', $ada->email, null, null);
+        app(Assignments::class)->assignPerson($client, $ada->email, null, null);
+        Event::fake([AccessChanged::class]);
+
+        app(Members::class)->removeById($staff, $adaId, null, ['group_id' => $ops, 'group' => 'ops', 'review_id' => 7]);
+        app(Assignments::class)->unassignPersonById($client, $adaId, null, ['client_id' => $other->id, 'review_id' => 7]);
+
+        $this->assertEquals([
+            new AccessChanged(AccessChanged::MEMBER_REMOVED, $adaId, null, ['group_id' => $staff->id, 'group' => 'staff', 'review_id' => 7]),
+            new AccessChanged(AccessChanged::UNASSIGNED, $adaId, null, ['client_id' => $client->id, 'review_id' => 7]),
+        ], Event::dispatched(AccessChanged::class)->flatten()->all());
+    }
+
     public function test_a_change_that_changes_nothing_says_nothing(): void
     {
         $ada = User::fixture('Ada');
