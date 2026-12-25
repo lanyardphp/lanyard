@@ -17,14 +17,14 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    gh auth setup-git
    ```
 
-2. **Robert** sets the version and the day, in a fresh folder for everything the release makes. 1.0.0, the first release, comes before the split repositories exist, so it alone sets `release_first=1` ("Later releases"); a later release builds each split on its repository, and the example app on a clone of its own, made again before each run of `bin/release/publish`:
+2. **Robert** sets the version and the day, in a fresh folder for everything the release makes. 0.2.0, the first release, comes before the split repositories exist, so it alone sets `release_first=1` ("Later releases"); a later release builds each split on its repository, and the example app on a clone of its own, made again before each run of `bin/release/publish`:
 
    ```bash
-   version=1.0.0                 # the release, a patch, minor or major version as "Deprecations" says
+   version=0.2.0                 # the release, a patch, minor or major version as "Deprecations" says
    release_day=$(date -u +%F)    # the day it's released, in UTC
    mkdir "release-$version" && cd "release-$version"
    export release_out=$PWD/out   # where bin/release/publish builds it
-   if [[ $version == 1.0.0 ]]; then export release_first=1; else unset release_first; fi
+   if [[ $version == 0.2.0 ]]; then export release_first=1; else unset release_first; fi
    clone_example_app() {         # a later release's example app goes on from its repository
        [[ -n ${release_first-} ]] && return
        rm -rf "$release_out/apps/example-app"
@@ -69,7 +69,7 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    gh api repos/lanyardphp/lanyard/git/refs -f ref="refs/tags/v$version" -f sha="$sha"
    ```
 
-6. **Robert**, as a separate step, pushes the release to the five split repositories and the example app, each with its `v<version>` tag; for 1.0.0 he first creates them, and each gets the release as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v<version>`, in a clone of the tag, never from the release branch or its export, which would miss what `main` gained before the merge. With `--push` it refuses any other commit: `HEAD` must be the one `v<version>` tags, on `origin/main`:
+6. **Robert**, as a separate step, pushes the release to the five split repositories and the example app, each with its `v<version>` tag; for 0.2.0 he first creates them, and each gets the release as its first commit. `bin/release/publish` builds them from the checkout it runs in, so it runs from the merged `main` at `v<version>`, in a clone of the tag, never from the release branch or its export, which would miss what `main` gained before the merge. With `--push` it refuses any other commit: `HEAD` must be the one `v<version>` tags, on `origin/main`:
 
    ```bash
    cd ..
@@ -100,7 +100,7 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
 
 Each split repository's history goes on from one release to the next. `bin/release/split` makes each split's commit, the package's files as the release has them, on the `main` its repository was last released with, so pushing the release fast-forwards that `main`. `bin/release/publish` reads every one of them before it exports anything, and stops, naming the one it couldn't read, rather than build a split without it. Two variables, both read from the environment, change that:
 
-- `release_first=1` is for the first release, before the split repositories exist: each split is the package's files alone, in one commit; any other value is a later release. The go list sets it for 1.0.0 alone; a later release never does: `bin/release/publish --push` pushes each repository's `main` and tag in one atomic push, which a `main` that isn't a fast-forward refuses whole, tag and all. So does a tag that already exists, as when a push that went through is run again.
+- `release_first=1` is for the first release, before the split repositories exist: each split is the package's files alone, in one commit; any other value is a later release. The go list sets it for 0.2.0 alone; a later release never does: `bin/release/publish --push` pushes each repository's `main` and tag in one atomic push, which a `main` that isn't a fast-forward refuses whole, tag and all. So does a tag that already exists, as when a push that went through is run again.
 - `release_previous=<dir>` names a folder holding a copy of each split repository as `<repo>.git` (`lanyard-core.git` and the rest), read instead of GitHub, for a dry run against copies. Without it, each is read from its push URL in `bin/release/repos`, with `gh`'s credentials.
 
 The example app goes on from its last release too: `bin/release/example-app` commits on top of a clone of its repository when `apps/example-app` in `bin/release/publish`'s `release_out` folder holds one, and without one it starts the app again, which its push can't fast-forward. So before each run of `bin/release/publish` for a later release, the dry run and the push alike, the go list's `clone_example_app` clones it there: without a remote, since publish refuses a repository that has one, and afresh, since the last run left the release's tag in it.
