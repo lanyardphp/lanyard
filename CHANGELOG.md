@@ -2,7 +2,7 @@
 
 The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) are released together, at one version. This changelog covers them; the server's is lanyardphp/server's. The versions are semantic, as 0.x versions are: a patch version fixes and keeps what [`docs/public-api.md`](docs/public-api.md) lists, while a minor version adds and, before 1.0.0, may also remove or break a part of it, which its `UPGRADING.md` section says ([RELEASING.md](RELEASING.md#deprecations)). Security fixes go into the newest minor version ([SECURITY.md](SECURITY.md)). `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says what each version asks of a host or an app.
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
 0.2.0, the first release. 0.1.0 named an internal line, which `main` carried from 2026-11-24, and was never published, so 0.2.0 is the first version anyone can install: each package's first list is what it offers, and the list after it what changed since that line, which `UPGRADING.md` says how to take.
 

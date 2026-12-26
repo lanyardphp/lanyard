@@ -43,7 +43,7 @@ file_url() { printf 'file://%s\n' "$1"; }
 # same tree always gives the same commit, and splits made later match it.
 author_name='Robert Boes'
 author_email='2871897+RobertBoes@users.noreply.github.com'
-release_date='2026-11-24T12:00:00+0000'
+release_date='2026-12-26T12:00:00+0000'
 as_release_author() {
     GIT_AUTHOR_NAME=$author_name GIT_AUTHOR_EMAIL=$author_email GIT_AUTHOR_DATE=$release_date \
         GIT_COMMITTER_NAME=$author_name GIT_COMMITTER_EMAIL=$author_email GIT_COMMITTER_DATE=$release_date \

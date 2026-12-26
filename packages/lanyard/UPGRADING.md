@@ -9,7 +9,7 @@ From the 0.1.0 line on, the create migrations are frozen: a released migration n
 - 0.2.0: `2026_11_27_100000_create_lanyard_audit_events_table` (`audit_events`), `2026_11_27_200000_create_lanyard_admin_roles_table` (`admin_roles`), `2026_11_27_300000_add_revoked_at_to_lanyard_clients_table` (`clients.revoked_at`), `2026_12_23_100000_create_lanyard_access_reviews_table` (`access_reviews`), `2026_12_23_100001_create_lanyard_access_review_items_table` (`access_review_items`).
 - 0.2.0, `lanyard/keyring`: Keyring 0.8.2's three new migrations, which Keyring only publishes, so `php artisan migrate` doesn't find them until `php artisan keyring:install` has copied them (0.2.0, below).
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-26)
 
 The first release. 0.1.0 named an internal line, which `main` carried from 2026-11-24, and was never published, so these notes take a host to 0.2.0 from `main` or the 0.1.0 line: take each change below that your build doesn't have yet. A build from before that line changed its tables in place, so a database built from one is built again (`php artisan migrate:fresh`), and the changes under both headings below apply.
 

@@ -6,7 +6,7 @@ Upgrade notes for `lanyard/connect`. In 0.x a patch version keeps what [the publ
 
 From the 0.1.0 line on, the create migrations are frozen: a released migration never changes. A new table, column or index comes in a migration of its own, so `php artisan migrate` brings a database built on an earlier release up to date. An app that runs its own copies (`run_migrations` false) publishes again (`vendor:publish --tag=lanyard-connect-migrations`), which adds the new files and leaves its copies alone (README, Migrations).
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-26)
 
 The first release. 0.1.0 named an internal line, which `main` carried from 2026-11-24, and was never published, so these notes take an app to 0.2.0 from `main` or the 0.1.0 line: take each change below that your build doesn't have yet. A build from before that line changed its tables in place, so a database built from one is built again (`php artisan migrate:fresh`), and the changes under both headings below apply.
 
