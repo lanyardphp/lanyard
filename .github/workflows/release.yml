@@ -1,5 +1,4 @@
 # The release gate, by hand only: CI's full set and the conformance plans.
-# No publish job runs while the lanyardphp repos are private.
 name: Release
 
 on:

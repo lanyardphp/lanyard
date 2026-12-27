@@ -1,14 +1,14 @@
 # Releasing
 
-The five packages are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release is built and tested locally, then pushed by hand. Nothing is published from GitHub Actions while the repositories are private: [`release.yml`](.github/workflows/release.yml) runs CI's full set and the conformance plans on `workflow_dispatch`, and has no publish job.
+The five packages are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release is built and tested locally, then pushed by hand. Nothing is published from GitHub Actions: [`release.yml`](.github/workflows/release.yml) runs CI's full set and the conformance plans on `workflow_dispatch`, and has no publish job.
 
 `bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step. Each split builds on the `main` its repository was last released with, which it reads first; the first release, before those repositories exist, sets `release_first=1` instead ("Later releases").
 
-## The go list (private repositories)
+## The go list
 
 Every outward step, in order, for any version. Each one is Robert's: he runs it, or tells a session to. Nothing is created or pushed before that. The blocks run in one Bash shell, one after the other: the second sets the version and the day, and nothing else in them changes from one release to the next.
 
-`lanyardphp/lanyard`, the monorepo, is developed on GitHub, and others merge into its `main`, so the release reaches it as a pull request like any other change: the branch `release/<version>`, holding the release commit. `bin/release/publish` builds its export but never pushes it. Nothing ever pushes to `main` or force-pushes. The split repositories and the example app come after, built from the merged `main` at `v<version>`, as a separate step; they matter only once the repositories are public ("When the repos go public").
+`lanyardphp/lanyard`, the monorepo, is developed on GitHub, and others merge into its `main`, so the release reaches it as a pull request like any other change: the branch `release/<version>`, holding the release commit. `bin/release/publish` builds its export but never pushes it. Nothing ever pushes to `main` or force-pushes. The split repositories and the example app come after, built from the merged `main` at `v<version>`, as a separate step; Packagist serves the five packages from the split repositories, and its GitHub hook on each picks up the push.
 
 1. **Robert** lets Git push by URL with `gh`'s credentials, once per machine (the scripts push to the URLs in `bin/release/repos`, never to a configured remote, and never put a token in a URL):
 
@@ -33,14 +33,13 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    }
    ```
 
-3. **Robert** makes the release commit on `release/<version>`, cut from `main` in a fresh clone: `release_version` and `release_date` in `bin/release/repos` (the date every exported commit carries, noon UTC on the day), the version in `docs/install.md`'s "Before Packagist" block, and the release's heading, dated, in `CHANGELOG.md` (`## Unreleased`) and in each `UPGRADING.md` that has one (`## <version> (unreleased)`). Every check and the release's dry run (which `bin/ci/all` leaves out) run on it, then it goes to GitHub as a pull request:
+3. **Robert** makes the release commit on `release/<version>`, cut from `main` in a fresh clone: `release_version` and `release_date` in `bin/release/repos` (the date every exported commit carries, noon UTC on the day), and the release's heading, dated, in `CHANGELOG.md` (`## Unreleased`) and in each `UPGRADING.md` that has one (`## <version> (unreleased)`). Every check and the release's dry run (which `bin/ci/all` leaves out) run on it, then it goes to GitHub as a pull request:
 
    ```bash
    gh repo clone lanyardphp/lanyard lanyard-release
    cd lanyard-release
    git switch -c "release/$version"
    perl -pi -e "s/^release_version=.*/release_version=$version/; s/^release_date=.*/release_date='${release_day}T12:00:00+0000'/" bin/release/repos
-   perl -pi -e "s/\d+\.\d+\.\d+/$version/g if /^(git clone --branch v|composer config repositories\.lanyard )/" docs/install.md
    perl -pi -e "s/^## Unreleased\$/## $version ($release_day)/" CHANGELOG.md
    perl -pi -e "s/^## \Q$version\E \(unreleased\)\$/## $version ($release_day)/" packages/*/UPGRADING.md
    git diff                      # the version, the date and the headings, nothing else
@@ -101,58 +100,17 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
 Each split repository's history goes on from one release to the next. `bin/release/split` makes each split's commit, the package's files as the release has them, on the `main` its repository was last released with, so pushing the release fast-forwards that `main`. `bin/release/publish` reads every one of them before it exports anything, and stops, naming the one it couldn't read, rather than build a split without it. Two variables, both read from the environment, change that:
 
 - `release_first=1` is for the first release, before the split repositories exist: each split is the package's files alone, in one commit; any other value is a later release. The go list sets it for 0.2.0 alone; a later release never does: `bin/release/publish --push` pushes each repository's `main` and tag in one atomic push, which a `main` that isn't a fast-forward refuses whole, tag and all. So does a tag that already exists, as when a push that went through is run again.
-- `release_previous=<dir>` names a folder holding a copy of each split repository as `<repo>.git` (`lanyard-core.git` and the rest), read instead of GitHub, for a dry run against copies. Without it, each is read from its push URL in `bin/release/repos`, with `gh`'s credentials.
+- `release_previous=<dir>` names a folder holding a copy of each split repository as `<repo>.git` (`lanyard-core.git` and the rest), read instead of GitHub, for a dry run against copies. Without it, each is read from its push URL in `bin/release/repos`.
 
 The example app goes on from its last release too: `bin/release/example-app` commits on top of a clone of its repository when `apps/example-app` in `bin/release/publish`'s `release_out` folder holds one, and without one it starts the app again, which its push can't fast-forward. So before each run of `bin/release/publish` for a later release, the dry run and the push alike, the go list's `clone_example_app` clones it there: without a remote, since publish refuses a repository that has one, and afresh, since the last run left the release's tag in it.
 
-## When the repos go public
+## Publishing from Actions
 
-Robert's call, later, once a version is stable and tested. Each step is his, in this order.
+Not set up yet: it takes a fine-grained token with read and write access to the contents of the five split repositories, stored on the monorepo, and a publish job in `release.yml` that pushes the splits when a `v*` tag is pushed:
 
-1. Make the seven repositories public:
-
-   ```bash
-   for repo in lanyard lanyard-core lanyard-keyring lanyard-laravel lanyard-directory lanyard-connect example-app; do
-       gh repo edit "lanyardphp/$repo" --visibility public --accept-visibility-change-consequences
-   done
-   ```
-
-2. Turn on GitHub's private vulnerability reporting on the monorepo, which [`SECURITY.md`](SECURITY.md) points at, and turn the conformance workflows back on, the monorepo's and the server's (they stay off while the repositories are private):
-
-   ```bash
-   gh api -X PUT repos/lanyardphp/lanyard/private-vulnerability-reporting
-   gh workflow enable conformance.yml -R lanyardphp/lanyard
-   gh workflow enable conformance.yml -R lanyardphp/server
-   ```
-
-3. Submit the packages to Packagist from Robert's account, with his main API token from his Packagist profile in the environment (`PACKAGIST_USERNAME`, `PACKAGIST_TOKEN`, never in a file). `lanyard/lanyard` goes first, since it claims the `lanyard` vendor; then the other four. The example app stays a GitHub repository only.
-
-   ```bash
-   for repo in lanyard-core lanyard-keyring lanyard-laravel lanyard-directory lanyard-connect; do
-       curl -fsS -X POST -H 'Content-Type: application/json' \
-           -H "Authorization: Bearer $PACKAGIST_USERNAME:$PACKAGIST_TOKEN" \
-           https://packagist.org/api/create-package \
-           -d "{\"repository\":\"https://github.com/lanyardphp/$repo\"}"
-   done
-   ```
-
-4. Keep Packagist current with its GitHub hook on the five submitted repositories (or sign in to Packagist with GitHub and grant it the `lanyardphp` organisation, which sets the hooks up itself):
-
-   ```bash
-   for repo in lanyard-core lanyard-keyring lanyard-laravel lanyard-directory lanyard-connect; do
-       gh api "repos/lanyardphp/$repo/hooks" -f name=web -F active=true -f 'events[]=push' \
-           -f "config[url]=https://packagist.org/api/github?username=$PACKAGIST_USERNAME" \
-           -f 'config[content_type]=json' -f "config[secret]=$PACKAGIST_TOKEN"
-   done
-   ```
-
-5. Drop the "not on Packagist yet" sentences from the five package READMEs and the root README, and `docs/install.md`'s "Before Packagist" section, in a pull request.
-
-6. Publish from Actions: a fine-grained token with read and write access to the contents of the five split repositories, stored on the monorepo, and a publish job in `release.yml` that pushes the splits when a `v*` tag is pushed:
-
-   ```bash
-   gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard   # paste the token when asked
-   ```
+```bash
+gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard   # paste the token when asked
+```
 
 ## Deprecations
 
