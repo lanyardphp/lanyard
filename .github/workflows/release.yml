@@ -1,4 +1,11 @@
-# The release gate, by hand only: CI's full set and the conformance plans.
+# The release gate, dispatched by hand or by Release Please
+# (release-please.yml) at the tag it makes: CI's full set, the conformance
+# plans and bin/release/publish's dry run (build), at any ref, such as a
+# release pull request's branch before it's merged. At a vX.Y.Z tag, once
+# all three pass, the push job builds the release again on a runner of its
+# own, which runs none of the tests' third-party code, and pushes the splits
+# and the example app (RELEASE_PUSH_TOKEN), but only when it built the very
+# commits the build job tested (release_tested).
 name: Release
 
 on:
@@ -7,8 +14,115 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # -o pipefail as well as -e.
+    shell: bash
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
   conformance:
     uses: ./.github/workflows/conformance.yml
+
+  # bin/release/publish without --push, as the go list runs it: the export,
+  # the splits, the dist and the example app, scanned, then the splits'
+  # suites, the example app's install and tests, and release-e2e.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      built: ${{ steps.publish.outputs.built }}
+    # The ports and throwaway credentials bin/ci/with-database expects.
+    services:
+      pgsql:
+        image: postgres:18
+        ports:
+          - 15432:5432
+        env:
+          POSTGRES_DB: lanyard_ci
+          POSTGRES_USER: lanyard_ci
+          POSTGRES_PASSWORD: lanyard_ci
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready --host=127.0.0.1 --username=lanyard_ci --dbname=lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+      mysql:
+        image: mysql:8.4
+        ports:
+          - 13306:3306
+        env:
+          MYSQL_DATABASE: lanyard_ci
+          MYSQL_USER: lanyard_ci
+          MYSQL_PASSWORD: lanyard_ci
+          MYSQL_ROOT_PASSWORD: lanyard_ci
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysql --host=127.0.0.1 --user=lanyard_ci --password=lanyard_ci --execute='select 1' lanyard_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium
+          coverage: none
+          tools: composer:v2
+      # The Node of the compose environment's image (tests/e2e/compose/Dockerfile).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.3
+      - run: composer install --no-interaction --no-progress
+      - run: npm ci --no-audit --no-fund
+      - run: composer install --no-interaction --no-progress
+        working-directory: tests/relying-party
+      # Outside the checkout, so the go list's clone of the example app
+      # (clone_example_app) leaves it clean.
+      - id: publish
+        env:
+          release_out: ${{ runner.temp }}/release
+        run: |
+          git clone -q https://github.com/lanyardphp/example-app.git "$release_out/apps/example-app"
+          git -C "$release_out/apps/example-app" remote remove origin
+          bin/release/publish
+          echo "built=$(tr '\n' ' ' <"$release_out/publish/built")" >>"$GITHUB_OUTPUT"
+
+  # Only the build: git, PHP for the export's lock-file hash, and no
+  # installed dependency, so nothing else on this runner sees the token.
+  push:
+    if: github.ref_type == 'tag'
+    needs: [ci, conformance, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tag and origin/main, which bin/release/publish --push checks.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+      # gh is git's credential helper, with the token from the environment:
+      # never in a URL or a remote.
+      - env:
+          release_out: ${{ runner.temp }}/release
+          release_tested: ${{ needs.build.outputs.built }}
+          GH_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
+        run: |
+          if [[ -z $GH_TOKEN ]]; then
+            echo "::error::RELEASE_PUSH_TOKEN is missing: a fine-grained token for lanyardphp with Contents read and write on the six repos bin/release/repos pushes to (RELEASING.md, From Actions)"
+            exit 1
+          fi
+          git clone -q https://github.com/lanyardphp/example-app.git "$release_out/apps/example-app"
+          git -C "$release_out/apps/example-app" remote remove origin
+          gh auth setup-git --hostname github.com
+          bin/release/publish --push

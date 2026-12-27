@@ -22,6 +22,11 @@
 # (push_release in bin/release/repos). The monorepo, developed on GitHub,
 # isn't one of them. It creates no repository.
 #
+# The commits it built, repo by repo, go into release_out/publish/built.
+# With --push and release_tested holding such a list (release.yml's push
+# job, on a runner of its own, after its build job ran the tests), it pushes
+# only when it built the same commits, and doesn't run the tests again.
+#
 # Its own folder, release_out/publish, gets a .lanyard-publish marker, as does
 # each folder it makes there, and is replaced only when it carries one.
 set -euo pipefail
@@ -123,34 +128,51 @@ for repo in "${all[@]}"; do
 done
 echo none
 
-step 'each split alone, from the dist'
-"$here/test-splits" "$splits_dir" "$dist"
+step 'built'
+for repo in "${all[@]}"; do
+    printf '%s=%s\n' "$repo" "$(git -C "$(repo_dir "$repo")" rev-parse "refs/tags/$tag^{commit}")"
+done >"$work/built"
+cat "$work/built"
 
-# Composer finds Lanyard only in the dist, through a throwaway COMPOSER_HOME
-# (no file of an app changes for it), with the normal cache.
-marked_dir "$work/composer-home"
-jq -n --arg url "$(file_url "$dist")" --arg cache "$(composer config --global cache-dir)" \
-    '{config: {"cache-dir": $cache}, repositories: [{type: "composer", url: $url}]}' >"$work/composer-home/config.json"
-export COMPOSER_HOME=$work/composer-home
+if [[ -n $push && -n ${release_tested-} ]]; then
+    step 'tested already'
+    # Compared entry by entry, however release_tested separates them.
+    entries() { tr -s '[:space:]' '\n' | grep -v '^$' || true; }
+    if [[ $(entries <"$work/built") != "$(entries <<<"$release_tested")" ]]; then
+        printf 'publish: release_tested names other commits than these; nothing pushed:\n%s\n' "$release_tested" >&2
+        exit 1
+    fi
+    echo "the commits release_tested names"
+else
+    step 'each split alone, from the dist'
+    "$here/test-splits" "$splits_dir" "$dist"
 
-step 'the example app: cloned from its repo, its README install, its tests'
-git init -q -b main "$work/example-app"
-: >"$work/example-app/.git/$marker"
-(
-    cd "$work/example-app"
-    git fetch -q "$example" tag "$tag"
-    git -c advice.detachedHead=false checkout -q "$tag"
-    rm -f .git/FETCH_HEAD
-    # The README's first block as written, less the clone and cd done above.
-    block=$(awk '/^```bash$/ { n++; on = 1; next } /^```$/ { on = 0 } on && n == 1' README.md |
-        sed -e '/^git clone /d' -e "/^cd $example_app\$/d")
-    bash -euxo pipefail -c "$block"
-    php artisan test
-)
-unset COMPOSER_HOME
+    # Composer finds Lanyard only in the dist, through a throwaway COMPOSER_HOME
+    # (no file of an app changes for it), with the normal cache.
+    marked_dir "$work/composer-home"
+    jq -n --arg url "$(file_url "$dist")" --arg cache "$(composer config --global cache-dir)" \
+        '{config: {"cache-dir": $cache}, repositories: [{type: "composer", url: $url}]}' >"$work/composer-home/config.json"
+    export COMPOSER_HOME=$work/composer-home
 
-step 'the example app against a Breeze app, in compose'
-"$idp/bin/ci/release-e2e" "$dist" "$example"
+    step 'the example app: cloned from its repo, its README install, its tests'
+    git init -q -b main "$work/example-app"
+    : >"$work/example-app/.git/$marker"
+    (
+        cd "$work/example-app"
+        git fetch -q "$example" tag "$tag"
+        git -c advice.detachedHead=false checkout -q "$tag"
+        rm -f .git/FETCH_HEAD
+        # The README's first block as written, less the clone and cd done above.
+        block=$(awk '/^```bash$/ { n++; on = 1; next } /^```$/ { on = 0 } on && n == 1' README.md |
+            sed -e '/^git clone /d' -e "/^cd $example_app\$/d")
+        bash -euxo pipefail -c "$block"
+        php artisan test
+    )
+    unset COMPOSER_HOME
+
+    step 'the example app against a Breeze app, in compose'
+    "$idp/bin/ci/release-e2e" "$dist" "$example"
+fi
 
 if [[ -z $push ]]; then
     step "Not pushed. RELEASING.md's go list, every outward step:"

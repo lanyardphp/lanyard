@@ -1,6 +1,6 @@
 # Releasing
 
-The five packages are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release is built and tested locally, then pushed by hand. Nothing is published from GitHub Actions: [`release.yml`](.github/workflows/release.yml) runs CI's full set and the conformance plans on `workflow_dispatch`, and has no publish job.
+The five packages are released together, at one version: `release_version` in [`bin/release/repos`](bin/release/repos), which also names every repository and its push URL. A release comes from GitHub Actions ("From Actions"): release-please's pull request, which Robert merges, then [`release.yml`](.github/workflows/release.yml), which tests the release and pushes it. The go list is the same release by hand.
 
 `bin/release/publish` without `--push` is the dry run: it builds the export of this repository, the five split repositories and the example app with their `v<release_version>` tags, scans them for private content, tests them as a stranger gets them, and prints the commands of the go list below, read from this file. It takes no outward step. Each split builds on the `main` its repository was last released with, which it reads first; the first release, before those repositories exist, sets `release_first=1` instead ("Later releases").
 
@@ -33,15 +33,13 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    }
    ```
 
-3. **Robert** makes the release commit on `release/<version>`, cut from `main` in a fresh clone: `release_version` and `release_date` in `bin/release/repos` (the date every exported commit carries, noon UTC on the day), and the release's heading, dated, in `CHANGELOG.md` (`## Unreleased`) and in each `UPGRADING.md` that has one (`## <version> (unreleased)`). Every check and the release's dry run (which `bin/ci/all` leaves out) run on it, then it goes to GitHub as a pull request:
+3. **Robert** makes the release commit on `release/<version>`, cut from `main` in a fresh clone: the version in `.release-please-manifest.json`, `release_version` and `release_date` in `bin/release/repos` (the date every exported commit carries, noon UTC on the day), and the release's heading, dated, in `CHANGELOG.md` (`## Unreleased`) and in each `UPGRADING.md` that has one (`## <version> (unreleased)`), all made by `bin/release/headings`. Every check and the release's dry run (which `bin/ci/all` leaves out) run on it, then it goes to GitHub as a pull request:
 
    ```bash
    gh repo clone lanyardphp/lanyard lanyard-release
    cd lanyard-release
    git switch -c "release/$version"
-   perl -pi -e "s/^release_version=.*/release_version=$version/; s/^release_date=.*/release_date='${release_day}T12:00:00+0000'/" bin/release/repos
-   perl -pi -e "s/^## Unreleased\$/## $version ($release_day)/" CHANGELOG.md
-   perl -pi -e "s/^## \Q$version\E \(unreleased\)\$/## $version ($release_day)/" packages/*/UPGRADING.md
+   bin/release/headings "$version"
    git diff                      # the version, the date and the headings, nothing else
    git commit -qam "chore: release $version"
    composer install && npm ci
@@ -93,7 +91,7 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    done
    ```
 
-`bin/release/publish --push` without names pushes all six repositories. It refuses to start anywhere but at the commit tagged `v<release_version>` on `origin/main`, and while the checkout has uncommitted changes: it pushes what's built from `HEAD`, but its tests run connect's install block as it is on disk. No token or secret is needed while nothing publishes from Actions. The split repositories and the example app carry no workflow. Development continues in the monorepo, where the next change to a package opens a new `## Unreleased` in `CHANGELOG.md`.
+`bin/release/publish --push` without names pushes all six repositories. It refuses to start anywhere but at the commit tagged `v<release_version>` on `origin/main`, and while the checkout has uncommitted changes: it pushes what's built from `HEAD`, but its tests run connect's install block as it is on disk. By hand, it takes no token or secret: Git pushes with `gh`'s credentials. The split repositories and the example app carry no workflow. Development continues in the monorepo, where the next change to a package opens a new `## Unreleased` in `CHANGELOG.md`.
 
 ## Later releases
 
@@ -104,12 +102,37 @@ Each split repository's history goes on from one release to the next. `bin/relea
 
 The example app goes on from its last release too: `bin/release/example-app` commits on top of a clone of its repository when `apps/example-app` in `bin/release/publish`'s `release_out` folder holds one, and without one it starts the app again, which its push can't fast-forward. So before each run of `bin/release/publish` for a later release, the dry run and the push alike, the go list's `clone_example_app` clones it there: without a remote, since publish refuses a repository that has one, and afresh, since the last run left the release's tag in it.
 
-## Publishing from Actions
+## From Actions
 
-Not set up yet: it takes a fine-grained token with read and write access to the contents of the five split repositories, stored on the monorepo, and a publish job in `release.yml` that pushes the splits when a `v*` tag is pushed:
+[`release-please.yml`](.github/workflows/release-please.yml) runs on every push to `main`. While `CHANGELOG.md` has `## Unreleased`, it keeps a pull request open, `chore: release <version>`, from the branch `release-please--branches--main`. release-please writes the version into `.release-please-manifest.json`, from the Conventional Commits merged since the last release ([`release-please-config.json`](release-please-config.json)): a `fix:` makes a patch version, a `feat:` a minor one, and before 1.0.0 so does a breaking change, as "Deprecations" says; a commit with a `Release-As: <version>` footer sets it. `bin/release/headings` then makes the rest of the go list's release commit on the branch, dated the day it runs. Each merge to `main` builds the pull request again, from `main`, so prose goes into `## Unreleased` on `main`, never on the branch. Run by hand on the day of a release, Release Please dates it again:
 
 ```bash
-gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard   # paste the token when asked
+gh workflow run release-please.yml -R lanyardphp/lanyard
+```
+
+1. **Robert** runs the release gate on the pull request's branch: CI's full set, the conformance plans and `bin/release/publish`'s dry run. Once it passes, he merges, with his bypass, since the pull request is his token's and its commits are unsigned:
+
+   ```bash
+   gh workflow run release.yml -R lanyardphp/lanyard --ref release-please--branches--main
+   gh pr merge release-please--branches--main -R lanyardphp/lanyard --merge --admin
+   ```
+
+2. Release Please tags the merge commit `v<version>`, makes its GitHub Release, and dispatches `release.yml` at the tag: the gate again, then, in a job of its own, `bin/release/publish --push`, which pushes only the commits the dry run tested. A failed run runs again with `gh workflow run release.yml -R lanyardphp/lanyard --ref v<version>`. A push that went through stays, and a rerun refuses it, tag and all ("Later releases"): a run that pushed some of the six repositories is finished by hand, in a clone of the tag, with `bin/release/publish --push <the others>` (go list step 6).
+
+The gate calls `conformance.yml`, which stayed off while the repositories were private: `gh workflow enable conformance.yml -R lanyardphp/lanyard` turns it on.
+
+Release Please and the push each take a fine-grained token of Robert's, for the resource owner `lanyardphp`, stored as a secret on the monorepo. A run without its secret fails at once, naming it. Each token has what its job needs, and nothing more:
+
+| Secret | Repositories | Permissions (read and write) |
+| --- | --- | --- |
+| `RELEASE_PLEASE_TOKEN` | `lanyard` | Contents, Pull requests, Workflows |
+| `RELEASE_PUSH_TOKEN` | `lanyard-core`, `lanyard-keyring`, `lanyard-laravel`, `lanyard-directory`, `lanyard-connect`, `example-app` | Contents |
+
+`RELEASE_PLEASE_TOKEN` makes the pull request, its branch, the tag and the GitHub Release; it isn't `GITHUB_TOKEN`, since what that makes starts no workflow, so the pull request would get no CI. Workflows, because release-please moves its branch onto the latest `main`, which may have changed a workflow since, and GitHub refuses that to a token without it.
+
+```bash
+gh secret set RELEASE_PLEASE_TOKEN -R lanyardphp/lanyard   # paste the token when asked
+gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard
 ```
 
 ## Deprecations

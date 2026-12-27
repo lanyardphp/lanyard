@@ -1,0 +1,91 @@
+# Releases from main (RELEASING.md, From Actions). While CHANGELOG.md has
+# "## Unreleased", release-please keeps a pull request open, "chore: release
+# X.Y.Z": the version follows the Conventional Commits since the last release
+# (release-please-config.json; a "Release-As: X.Y.Z" footer sets it), and
+# bin/release/headings then dates the release's headings on its branch, as
+# the go list's release commit does. Merging it tags the merge commit vX.Y.Z,
+# with a GitHub Release, and dispatches release.yml at the tag, which tests
+# the release and pushes the splits. Run by hand (workflow_dispatch) on the
+# day of a release, it dates the pull request again.
+# release-please and the dating run with RELEASE_PLEASE_TOKEN, a fine-grained
+# token: what GITHUB_TOKEN makes starts no workflow, so the pull request
+# would get no CI, and GITHUB_TOKEN can't open one here.
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # -o pipefail as well as -e.
+    shell: bash
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # GITHUB_TOKEN dispatches release.yml at the tag.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: unreleased
+        name: An unreleased section in CHANGELOG.md
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [[ -z $TOKEN ]]; then
+            echo "::error::RELEASE_PLEASE_TOKEN is missing: a fine-grained token for lanyardphp/lanyard with Contents, Pull requests and Workflows read and write (RELEASING.md, From Actions)"
+            exit 1
+          fi
+          if grep -qx '## Unreleased' CHANGELOG.md; then
+            echo open=true >>"$GITHUB_OUTPUT"
+          fi
+      # Without "## Unreleased" it only tags a release pull request just
+      # merged, and opens none.
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          skip-github-pull-request: ${{ steps.unreleased.outputs.open != 'true' }}
+      - name: The release pull request's headings, dated
+        if: steps.unreleased.outputs.open == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          BRANCH: release-please--branches--main
+        run: |
+          if [[ $(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq length) == 0 ]]; then
+            echo 'No release pull request open.'
+            exit 0
+          fi
+          gh auth setup-git --hostname github.com
+          git fetch -q origin "$BRANCH"
+          git switch -q --detach FETCH_HEAD
+          bin/release/headings
+          if git diff --quiet; then
+            echo 'Dated already.'
+            exit 0
+          fi
+          # shellcheck source=bin/release/repos
+          . bin/release/repos
+          as_release_author git -c commit.gpgsign=false commit -qam 'chore: date the release'
+          git push -q origin "HEAD:refs/heads/$BRANCH"
+      - name: release.yml at the new tag
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"
