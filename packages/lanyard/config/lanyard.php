@@ -132,8 +132,11 @@ return [
 
     // Admin roles (Lanyard\Admin\AdminRoles), held just in time: the
     // longest an eligible person may activate one for, in minutes (4 hours).
+    // Standing roles instead make a grant active until it's revoked, with
+    // nothing to activate (README, Admin roles, says what that gives up).
     'admin' => [
         'max_activation' => 240,
+        'standing_roles' => (bool) env('LANYARD_ADMIN_STANDING_ROLES', false),
     ],
 
     // Security event tokens pushed by registered signal senders

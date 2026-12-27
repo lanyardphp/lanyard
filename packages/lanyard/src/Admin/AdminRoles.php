@@ -19,13 +19,17 @@ use Psr\Log\LoggerInterface;
 use stdClass;
 
 /**
- * Admin roles, held just in time. An owner (or an operator, through
- * lanyard:admin) makes someone eligible for a role over everything, one
- * group or one app; nobody holds a role standing. The eligible person
- * activates it for a while with a reason, and it ends at active_until: the
- * first read after that ends it (allows(), active(), of()), as does
- * lanyard:sweep, and whichever comes first writes the "ended" row, once.
- * They or an owner may end it early.
+ * Admin roles, held just in time unless lanyard.admin.standing_roles is on.
+ * An owner (or an operator, through lanyard:admin) makes someone eligible
+ * for a role over everything, one group or one app. Just in time, nobody
+ * holds a role standing: the eligible person activates it for a while with
+ * a reason, and it ends at active_until: the first read after that ends it
+ * (allows(), active(), of()), as does lanyard:sweep, and whichever comes
+ * first writes the "ended" row, once. They or an owner may end it early.
+ * With standing roles, a grant is active until it's revoked, and
+ * activate() and breakGlass() refuse. An activation from before the switch
+ * still ends at its time, as above, with one "expired" row, and the role
+ * stays active.
  *
  * allows() is the one check of what an admin may do (Ability's map). The
  * rest of the governance API records who acted without checking: the
@@ -123,10 +127,14 @@ final readonly class AdminRoles
      * lanyard.admin.max_activation), with a reason. One active already gets
      * the new end and reason. The console asks for a fresh verification first.
      *
-     * @throws ValidationException without a reason, past the longest activation, for a role they aren't eligible for, or someone who may not sign in
+     * @throws ValidationException with standing roles, without a reason, past the longest activation, for a role they aren't eligible for, or someone who may not sign in
      */
     public function activate(string $userId, Role $role, RoleScope $scope, int $minutes, string $reason): AdminRole
     {
+        if ($this->standing()) {
+            throw ValidationException::withMessages(['role' => 'Admin roles are standing here (lanyard.admin.standing_roles), so there is nothing to activate (role).']);
+        }
+
         $reason = self::reason($reason);
         $longest = (int) $this->config->get('lanyard.admin.max_activation', self::MAX_ACTIVATION_MINUTES);
 
@@ -149,10 +157,14 @@ final readonly class AdminRoles
      * an owner, without the console's fresh verification (shell access is the
      * admin role already). Writes its own row, and alerts the log.
      *
-     * @throws ValidationException without a reason, for someone not eligible to be an owner, or someone who may not sign in
+     * @throws ValidationException with standing roles, without a reason, for someone not eligible to be an owner, or someone who may not sign in
      */
     public function breakGlass(string $userId, string $reason): AdminRole
     {
+        if ($this->standing()) {
+            throw ValidationException::withMessages(['person' => 'Admin roles are standing here (lanyard.admin.standing_roles), so someone eligible to be an owner is one already (person).']);
+        }
+
         $reason = self::reason($reason);
         $this->checkMaySignIn($userId);
 
@@ -176,7 +188,7 @@ final readonly class AdminRoles
      * End an activation before its time.
      *
      * @param  string|null  $actorId  who ended it: the person, an owner, or null for an operator or the host's code
-     * @return bool whether this ended it (false: it wasn't active)
+     * @return bool whether this ended it (false: there was no activation to end)
      */
     public function end(string $userId, Role $role, RoleScope $scope, ?string $actorId): bool
     {
@@ -315,7 +327,9 @@ final readonly class AdminRoles
     /** @return list<AdminRole> */
     private function read(Builder $query): array
     {
-        return array_values($query->orderBy('id')->get()->map(fn (stdClass $row) => AdminRole::fromRow($this->current($row)))->all());
+        $standing = $this->standing();
+
+        return array_values($query->orderBy('id')->get()->map(fn (stdClass $row) => AdminRole::fromRow($this->current($row), $standing))->all());
     }
 
     /** @param  list<AdminRole>  $active */
@@ -397,6 +411,11 @@ final readonly class AdminRoles
     private function now(): DateTimeImmutable
     {
         return UtcDateTime::now($this->clock);
+    }
+
+    private function standing(): bool
+    {
+        return (bool) $this->config->get('lanyard.admin.standing_roles', false);
     }
 
     /** A time as the audit row gives it: ISO 8601 in UTC, to the second. */

@@ -26,8 +26,9 @@ use UnexpectedValueException;
 /**
  * Admin roles held just in time (Lanyard\Admin\AdminRoles): eligibility
  * granted, an activation with a reason that ends at its time, the one map
- * of what each role may do over what, and break-glass. Each change is one
- * audit row.
+ * of what each role may do over what, and break-glass; and held standing
+ * (lanyard.admin.standing_roles), a grant active until it's revoked. Each
+ * change is one audit row.
  */
 final class AdminRolesTest extends TestCase
 {
@@ -477,6 +478,63 @@ final class AdminRolesTest extends TestCase
             [null, 'break_glass_activated', $this->ada, null, null, ['role' => 'owner', 'active_until' => '2026-11-27T11:00:00Z'], self::REASON],
             [null, 'admin_role_ended', $this->ada, null, null, ['role' => 'owner', 'active_until' => '2026-11-27T11:00:00Z', 'ended' => 'expired'], null],
         ], $this->rows());
+    }
+
+    public function test_standing_roles_make_a_grant_an_active_role_until_it_is_revoked_with_nothing_to_activate(): void
+    {
+        $log = Log::spy();
+        $this->roles->end($this->owner, Role::Owner, RoleScope::everything(), $this->owner);
+        DB::table(self::TABLE)->delete();
+        config(['lanyard.admin.standing_roles' => true]);
+        $roles = app(AdminRoles::class);
+        $plain = (string) User::fixture('Lin')->getAuthIdentifier();
+
+        $roles->grant($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), $this->owner);
+
+        $this->assertSame([[true, true, null]], array_map(fn (AdminRole $role) => [$role->standing, $role->isActive(), $role->activeUntil], $roles->of($this->ada)));
+        $this->assertTrue($roles->allows($this->ada, Ability::ManageMembers, RoleScope::group($this->staff), $plain));
+        $this->assertFalse($roles->allows($this->ada, Ability::ManageMembers, RoleScope::group($this->engineering)));
+        $this->assertFalse($roles->allows($this->ada, Ability::ManageMembers, RoleScope::group($this->staff), $this->owner));
+        $this->assertTrue($roles->allows($this->owner, Ability::ResetFactors, onPerson: $this->ada));
+        $this->assertRefused(fn () => $roles->activate($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), 15, self::REASON), 'role');
+        $this->assertRefused(fn () => $roles->breakGlass($this->owner, self::REASON), 'person');
+        $this->assertFalse($roles->end($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), $this->owner));
+
+        $this->assertTrue($roles->revoke($this->ada, Role::AccessAdmin, RoleScope::group($this->staff), $this->owner));
+        $this->assertFalse($roles->allows($this->ada, Ability::ReadConsole));
+        $this->assertSame([
+            [$this->owner, 'admin_role_granted', $this->ada, null, $this->staff, ['role' => 'access-admin'], null],
+            [$this->owner, 'admin_role_revoked', $this->ada, null, $this->staff, ['role' => 'access-admin'], null],
+        ], $this->rows());
+        $log->shouldNotHaveReceived('alert');
+    }
+
+    public function test_switching_to_standing_roles_lets_a_running_activation_end_at_its_time_and_switching_back_leaves_grants_eligible(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $this->roles->grant($this->ada, Role::AccessAdmin, RoleScope::everything(), $this->owner);
+        DB::table(self::TABLE)->delete();
+        $this->travelTo(CarbonImmutable::parse('2026-11-27 11:00:00', 'UTC'));
+
+        $this->assertSame(0, $this->runCommand('lanyard:sweep')[0]);
+        $this->assertTrue($this->roles->allows($this->owner, Ability::GrantRoles));
+        $this->assertTrue($this->roles->allows($this->ada, Ability::ReadConsole));
+        $this->assertSame([
+            [null, 'admin_role_ended', $this->owner, null, null, ['role' => 'owner', 'active_until' => '2026-11-27T11:00:00Z', 'ended' => 'expired'], null],
+        ], $this->rows());
+
+        config(['lanyard.admin.standing_roles' => false]);
+        $this->assertFalse($this->roles->allows($this->ada, Ability::ReadConsole));
+        $this->assertFalse($this->roles->allows($this->owner, Ability::ReadConsole));
+    }
+
+    public function test_a_published_admin_config_without_standing_roles_stays_just_in_time(): void
+    {
+        config(['lanyard.admin' => ['max_activation' => 240]]);
+        $this->roles->grant($this->ada, Role::AccessAdmin, RoleScope::everything(), $this->owner);
+
+        $this->assertFalse($this->roles->of($this->ada)[0]->isActive());
+        $this->assertFalse($this->roles->allows($this->ada, Ability::ReadConsole));
     }
 
     /** @param  callable(): mixed  $call */
