@@ -4,7 +4,7 @@ The [Keyring](https://packagist.org/packages/keyring/keyring) adapter for [Lanya
 
 ## Install
 
-In 0.x a patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and `lanyard/lanyard`'s `UPGRADING.md` says what each version asks of a host; `composer require` writes the version it installs with a caret (`^0.2.0`), which takes that minor version's patch versions and never the next minor version. The five packages are released together, at the same version. Not on Packagist yet: until it is, add the repository [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#before-packagist) give before the `composer require` below. MIT licensed.
+In 0.x a patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and `lanyard/lanyard`'s `UPGRADING.md` says what each version asks of a host; `composer require` writes the version it installs with a caret (`^0.2.0`), which takes that minor version's patch versions and never the next minor version. The five packages are released together, at the same version. MIT licensed.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.46.0 or later (Keyring's floor; the package itself requires the `illuminate/*` components it uses, not `laravel/framework`), `keyring/keyring` ^0.8.2 (either session registry driver; on `database`, with Keyring's migrations up to 0.8.2 run, as its UPGRADE.md says) and `lanyard/lanyard`, with Lanyard's own needs (its README): `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler.
 
@@ -66,7 +66,7 @@ None of its own: its settings are the keys above. Lanyard's own (`LANYARD_SECRET
 
 ## Upgrading from the keyring 0.2 adapter
 
-Lanyard now knows a Keyring session by its handle, not its registry ID, so an IdP session stored before the upgrade matches no announcement, and the first `lanyard:sweep` ends it while its Keyring session is still live: everyone signed in to an app before the upgrade is signed out of every app within a minute of it (each app gets a back-channel logout token), and signs in again on their next visit. Nothing re-keys the old rows, as Lanyard isn't published yet; deploy it when that's acceptable.
+Lanyard now knows a Keyring session by its handle, not its registry ID, so an IdP session stored before the upgrade matches no announcement, and the first `lanyard:sweep` ends it while its Keyring session is still live: everyone signed in to an app before the upgrade is signed out of every app within a minute of it (each app gets a back-channel logout token), and signs in again on their next visit. Nothing re-keys the old rows, as no released version of Lanyard stored them; deploy it when that's acceptable.
 
 ## Developing
 

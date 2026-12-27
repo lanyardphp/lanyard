@@ -1,6 +1,6 @@
 # lanyard/connect against Keycloak and authentik (tests/e2e/connector-*.spec.ts),
-# by hand only while the lanyardphp repos are private. The job only prepares
-# the runner and calls bin/ci/providers, as bin/ci/all does locally.
+# by hand only. The job only prepares the runner and calls bin/ci/providers, as
+# bin/ci/all does locally.
 name: Providers
 
 on:
