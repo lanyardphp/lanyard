@@ -39,9 +39,9 @@ Every outward step, in order, for any version. Each one is Robert's: he runs it,
    gh repo clone lanyardphp/lanyard lanyard-release
    cd lanyard-release
    git switch -c "release/$version"
-   bin/release/headings "$version"
-   git diff                      # the version, the date and the headings, nothing else
-   git commit -qam "chore: release $version"
+   bin/release/headings "$version" "$release_day" &&
+       git diff &&               # the version, the date and the headings, nothing else
+       git commit -qam "chore: release $version"
    composer install && npm ci
    (cd tests/relying-party && composer install)
    bin/ci/all                    # every check, on the release commit
@@ -104,35 +104,41 @@ The example app goes on from its last release too: `bin/release/example-app` com
 
 ## From Actions
 
-[`release-please.yml`](.github/workflows/release-please.yml) runs on every push to `main`. While `CHANGELOG.md` has `## Unreleased`, it keeps a pull request open, `chore: release <version>`, from the branch `release-please--branches--main`. release-please writes the version into `.release-please-manifest.json`, from the Conventional Commits merged since the last release ([`release-please-config.json`](release-please-config.json)): a `fix:` makes a patch version, a `feat:` a minor one, and before 1.0.0 so does a breaking change, as "Deprecations" says; a commit with a `Release-As: <version>` footer sets it. `bin/release/headings` then makes the rest of the go list's release commit on the branch, dated the day it runs. Each merge to `main` builds the pull request again, from `main`, so prose goes into `## Unreleased` on `main`, never on the branch. Run by hand on the day of a release, Release Please dates it again:
+[`release-please.yml`](.github/workflows/release-please.yml) runs on every push to `main`. While `CHANGELOG.md` has `## Unreleased`, it keeps a pull request open, `chore: release <version>`, from the branch `release-please--branches--main`; without it, no release pull request opens, whatever was merged. release-please writes the version into `.release-please-manifest.json`, from the Conventional Commits merged since the last release ([`release-please-config.json`](release-please-config.json)): a `feat:` makes a minor version, and before 1.0.0 so does a breaking change, as "Deprecations" says; anything else makes a patch version. A `Release-As: <version>` footer sets it: on the newest commit that carries one, such as a merge commit's description, written in GitHub's merge dialog. Since a merge commit's first line is GitHub's, `Merge pull request …`, release-please reads a pull request's title from the line after it, which it doesn't read as breaking for a `!`: a breaking pull request counts through its own commits (`feat!:` or a `BREAKING CHANGE:` footer), or by a `Release-As`, as does a move to a new minor version of Keyring ("Deprecations"). An `UPGRADING.md` heading naming the version ahead, `## <version> (unreleased)`, makes `bin/release/headings` refuse a release of any other version.
 
-```bash
-gh workflow run release-please.yml -R lanyardphp/lanyard
-```
+`bin/release/headings` then makes the rest of the go list's release commit on the branch, dated the day it runs, and `bin/ci/lint` fails on a release branch it hasn't dated. Each merge to `main` builds the pull request again, from `main`, so prose goes into `## Unreleased` on `main`, never on the branch. Run by hand on the day of a release, Release Please dates it again.
 
-1. **Robert** runs the release gate on the pull request's branch: CI's full set, the conformance plans and `bin/release/publish`'s dry run. Once it passes, he merges, with his bypass, since the pull request is his token's and its commits are unsigned:
+1. **Robert** runs the release gate on the pull request's branch: CI's full set, the conformance plans and `bin/release/publish`'s dry run. Once it passes on the head it ran on, he merges that head, with his bypass, since the pull request is his token's and its commits are unsigned. The block waits for each run before the next step:
 
    ```bash
-   gh workflow run release.yml -R lanyardphp/lanyard --ref release-please--branches--main
-   gh pr merge release-please--branches--main -R lanyardphp/lanyard --merge --admin
+   gh workflow run release-please.yml -R lanyardphp/lanyard    # dates it today
+   sleep 10
+   gh run watch "$(gh run list -R lanyardphp/lanyard -w release-please.yml -L 1 --json databaseId --jq '.[0].databaseId')" -R lanyardphp/lanyard --exit-status &&
+       head=$(gh pr view release-please--branches--main -R lanyardphp/lanyard --json headRefOid --jq .headRefOid) &&
+       gh workflow run release.yml -R lanyardphp/lanyard --ref release-please--branches--main &&
+       sleep 10 &&
+       gh run watch "$(gh run list -R lanyardphp/lanyard -w release.yml -e workflow_dispatch -c "$head" -L 1 --json databaseId --jq '.[0].databaseId')" -R lanyardphp/lanyard --exit-status &&
+       gh pr merge release-please--branches--main -R lanyardphp/lanyard --merge --admin --match-head-commit "$head"
    ```
 
-2. Release Please tags the merge commit `v<version>`, makes its GitHub Release, and dispatches `release.yml` at the tag: the gate again, then, in a job of its own, `bin/release/publish --push`, which pushes only the commits the dry run tested. A failed run runs again with `gh workflow run release.yml -R lanyardphp/lanyard --ref v<version>`. A push that went through stays, and a rerun refuses it, tag and all ("Later releases"): a run that pushed some of the six repositories is finished by hand, in a clone of the tag, with `bin/release/publish --push <the others>` (go list step 6).
+2. Release Please tags the merge commit `v<version>`, makes its GitHub Release, and dispatches `release.yml` at the tag: the gate again, then, in a job of its own, `bin/release/publish --push`, which pushes only the commits the dry run tested. A red gate pushes nothing. A failed job runs again from the run's page or with `gh run rerun <run> --failed -R lanyardphp/lanyard`, which keeps what the jobs that passed made, the dry run's list of commits included; `gh workflow run release.yml -R lanyardphp/lanyard --ref v<version>` runs it all again. A push that went through stays, and a rerun refuses it, tag and all ("Later releases"): a run that pushed some of the six repositories is finished by hand, in a clone of the tag, with `bin/release/publish --push <the others>` (go list step 6).
 
-The gate calls `conformance.yml`, which stayed off while the repositories were private: `gh workflow enable conformance.yml -R lanyardphp/lanyard` turns it on.
+The gate calls `conformance.yml` whether it's on or off; `gh workflow enable conformance.yml -R lanyardphp/lanyard` also runs it on pull requests again.
 
-Release Please and the push each take a fine-grained token of Robert's, for the resource owner `lanyardphp`, stored as a secret on the monorepo. A run without its secret fails at once, naming it. Each token has what its job needs, and nothing more:
+Release Please and the push each take a fine-grained token of Robert's, for the resource owner `lanyardphp`. Each token has what its job needs, and nothing more:
 
 | Secret | Repositories | Permissions (read and write) |
 | --- | --- | --- |
 | `RELEASE_PLEASE_TOKEN` | `lanyard` | Contents, Pull requests, Workflows |
 | `RELEASE_PUSH_TOKEN` | `lanyard-core`, `lanyard-keyring`, `lanyard-laravel`, `lanyard-directory`, `lanyard-connect`, `example-app` | Contents |
 
-`RELEASE_PLEASE_TOKEN` makes the pull request, its branch, the tag and the GitHub Release; it isn't `GITHUB_TOKEN`, since what that makes starts no workflow, so the pull request would get no CI. Workflows, because release-please moves its branch onto the latest `main`, which may have changed a workflow since, and GitHub refuses that to a token without it.
+`RELEASE_PLEASE_TOKEN` makes the pull request, its branch, the tag and the GitHub Release; it isn't `GITHUB_TOKEN`, since what that makes starts no workflow, so the pull request would get no CI. Workflows, because release-please moves its branch onto the latest `main`, and tags it, after a merge that may have changed a workflow, and GitHub refuses that to a token without it.
+
+Both are secrets of the `release` environment, which the two jobs that use them name, set before the first run: without its secret, Release Please fails at once, and the push job after the gate, naming it. The environment's deployment branches and tags are `main` and `v*`, and a tag ruleset lets Robert alone create, move or delete `v*` tags: anyone who may push a branch could otherwise reach the tokens from a workflow of their own. Fine-grained tokens expire, within a year at most for the organisation; a new one goes in with the same `gh secret set`.
 
 ```bash
-gh secret set RELEASE_PLEASE_TOKEN -R lanyardphp/lanyard   # paste the token when asked
-gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard
+gh secret set RELEASE_PLEASE_TOKEN -R lanyardphp/lanyard --env release   # paste the token when asked
+gh secret set RELEASE_PUSH_TOKEN -R lanyardphp/lanyard --env release
 ```
 
 ## Deprecations

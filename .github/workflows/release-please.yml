@@ -8,8 +8,9 @@
 # the release and pushes the splits. Run by hand (workflow_dispatch) on the
 # day of a release, it dates the pull request again.
 # release-please and the dating run with RELEASE_PLEASE_TOKEN, a fine-grained
-# token: what GITHUB_TOKEN makes starts no workflow, so the pull request
-# would get no CI, and GITHUB_TOKEN can't open one here.
+# token in the release environment: what GITHUB_TOKEN makes starts no
+# workflow, so the pull request would get no CI, and GITHUB_TOKEN can't open
+# one here.
 name: Release Please
 
 on:
@@ -34,6 +35,7 @@ jobs:
   release-please:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release
     permissions:
       contents: read
       # GITHUB_TOKEN dispatches release.yml at the tag.

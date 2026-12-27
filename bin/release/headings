@@ -1,34 +1,42 @@
 #!/usr/bin/env bash
 # The release commit's version, date and headings, as RELEASING.md's go list
-# makes them: release_version and release_date (noon UTC today) in
-# bin/release/repos, and today's date on CHANGELOG.md's "## Unreleased" and
-# on each packages/*/UPGRADING.md's "## <version> (unreleased)". The version
-# is the one in .release-please-manifest.json, where release-please's pull
-# request puts it; given as an argument, it's written there first, as by
-# hand. Run again on a later day, it dates the release's headings again.
-# It fails when CHANGELOG.md has no section for the release, and while an
-# UPGRADING.md names another version as unreleased.
+# makes them: release_version and release_date (noon UTC on the day) in
+# bin/release/repos, and the day's date on CHANGELOG.md's "## Unreleased"
+# and on each packages/*/UPGRADING.md's "## <version> (unreleased)". The
+# version is the one in .release-please-manifest.json, where release-please's
+# pull request puts it; given as the first argument, it's written there too,
+# as by hand. The day is today in UTC, or the second argument. Run again on a
+# later day, it dates the release's headings again.
+# It changes nothing when the version is tagged already (released), when
+# CHANGELOG.md has no section for it, or while an UPGRADING.md names another
+# version as unreleased.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 manifest=.release-please-manifest.json
-if [[ $# -gt 0 ]]; then
-    [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "headings: $1 isn't a version (X.Y.Z)" >&2; exit 64; }
-    jq --indent 4 --arg version "$1" '.["."] = $version' "$manifest" >"$manifest.new"
-    mv "$manifest.new" "$manifest"
+version=${1:-$(jq -er '.["."]' "$manifest")}
+day=${2:-$(date -u +%F)}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "headings: $version isn't a version (X.Y.Z)" >&2; exit 64; }
+[[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "headings: $day isn't a day (YYYY-MM-DD)" >&2; exit 64; }
+
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null ||
+    git ls-remote -q --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+    echo "headings: v$version is released already" >&2
+    exit 1
 fi
-version=$(jq -er '.["."]' "$manifest")
-day=$(date -u +%F)
-
-perl -pi -e "s/^release_version=.*/release_version=$version/; s/^release_date=.*/release_date='${day}T12:00:00+0000'/" bin/release/repos
-heading="s/^## (Unreleased|\\Q$version\\E \\((unreleased|\\d{4}-\\d\\d-\\d\\d)\\))\$/## $version ($day)/"
-perl -pi -e "$heading" CHANGELOG.md packages/*/UPGRADING.md
-
-if ! grep -qxF "## $version ($day)" CHANGELOG.md; then
+section="^## (Unreleased|\\Q$version\\E \\((unreleased|\\d{4}-\\d\\d-\\d\\d)\\))\$"
+if ! perl -ne "\$found = 1 if /$section/; END { exit !\$found }" CHANGELOG.md; then
     echo "headings: CHANGELOG.md has no \"## Unreleased\" (or \"## $version (<date>)\") to date as the release's section" >&2
     exit 1
 fi
-if grep -n '^## .* (unreleased)$' packages/*/UPGRADING.md >&2; then
+if grep -n '^## .* (unreleased)$' packages/*/UPGRADING.md | grep -vF ":## $version (unreleased)" >&2; then
     echo "headings: the release is $version, but the UPGRADING.md lines above name another version as unreleased" >&2
     exit 1
 fi
+
+if [[ $# -gt 0 ]]; then
+    jq --indent 4 --arg version "$version" '.["."] = $version' "$manifest" >"$manifest.new"
+    mv "$manifest.new" "$manifest"
+fi
+perl -pi -e "s/^release_version=.*/release_version=$version/; s/^release_date=.*/release_date='${day}T12:00:00+0000'/" bin/release/repos
+perl -pi -e "s/$section/## $version ($day)/" CHANGELOG.md packages/*/UPGRADING.md

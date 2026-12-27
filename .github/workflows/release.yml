@@ -1,11 +1,12 @@
-# The release gate, dispatched by hand or by Release Please
-# (release-please.yml) at the tag it makes: CI's full set, the conformance
-# plans and bin/release/publish's dry run (build), at any ref, such as a
-# release pull request's branch before it's merged. At a vX.Y.Z tag, once
-# all three pass, the push job builds the release again on a runner of its
-# own, which runs none of the tests' third-party code, and pushes the splits
-# and the example app (RELEASE_PUSH_TOKEN), but only when it built the very
-# commits the build job tested (release_tested).
+# The release gate, dispatched by hand at a release pull request's branch,
+# or by Release Please (release-please.yml) at the tag it makes: CI's full
+# set, the conformance plans and bin/release/publish's dry run (build), which
+# needs a release_version not released yet, as a release's branch and tag
+# have. At a vX.Y.Z tag, once all three pass, the push job builds the
+# release again on a runner of its own, which runs none of the tests'
+# third-party code, and pushes the splits and the example app
+# (RELEASE_PUSH_TOKEN, in the release environment), but only when it built
+# the very commits the build job tested (release_tested).
 name: Release
 
 on:
@@ -100,6 +101,7 @@ jobs:
     needs: [ci, conformance, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

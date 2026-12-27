@@ -30,6 +30,10 @@
 # Then RELEASING.md's go list sets release_first=1 for the first release
 # alone: CHANGELOG.md's oldest released version, or release_version
 # (bin/release/repos) while none is released yet.
+# And .release-please-manifest.json names release_version, which
+# CHANGELOG.md has a dated section for: release-please's pull request bumps
+# the manifest, and bin/release/headings the rest, so a release pull request
+# it hasn't dated yet fails here.
 #
 # Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
 # request, with no if: or needs:, since vp check formats the whole repo and
@@ -220,6 +224,12 @@ printf "RELEASING.md's go list sets release_first=1 for the first release, %s, a
 # shellcheck disable=SC2016 # the go list's shell variables, not this one's
 if ! grep -qxF '   if [[ $version == '"$first_release"' ]]; then export release_first=1; else unset release_first; fi' RELEASING.md; then
     echo "RELEASING.md: the go list doesn't set release_first=1 for $first_release alone, the first release (CHANGELOG.md's oldest released version, or release_version while none is)" >&2
+    exit 1
+fi
+manifest_version=$(jq -er '.["."]' .release-please-manifest.json)
+printf "the release, %s in .release-please-manifest.json, is release_version, with its section in CHANGELOG.md\n" "$manifest_version"
+if [[ $manifest_version != "$release_version" ]] || ! grep -qE "^## ${release_version//./\\.} \\(" CHANGELOG.md; then
+    echo ".release-please-manifest.json names $manifest_version, bin/release/repos $release_version, and CHANGELOG.md needs \"## $release_version (<date>)\": bin/release/headings dates a release (RELEASING.md)" >&2
     exit 1
 fi
 
