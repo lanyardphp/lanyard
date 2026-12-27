@@ -229,7 +229,7 @@ fi
 manifest_version=$(jq -er '.["."]' .release-please-manifest.json)
 printf "the release, %s in .release-please-manifest.json, is release_version, with its section in CHANGELOG.md\n" "$manifest_version"
 if [[ $manifest_version != "$release_version" ]] || ! grep -qE "^## ${release_version//./\\.} \\(" CHANGELOG.md; then
-    echo ".release-please-manifest.json names $manifest_version, bin/release/repos $release_version, and CHANGELOG.md needs \"## $release_version (<date>)\": bin/release/headings dates a release (RELEASING.md)" >&2
+    echo ".release-please-manifest.json names $manifest_version, bin/release/repos $release_version, and CHANGELOG.md needs \"## $manifest_version (<date>)\": bin/release/headings dates a release (RELEASING.md)" >&2
     exit 1
 fi
 
