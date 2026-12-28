@@ -36,7 +36,10 @@
 # tsc types the specs, the conformance bridges and the Playwright configs:
 # more than bin/ci/touched could map from the changed paths. And its ci-ok
 # job, the check main requires, needs every other job in the workflow: a job
-# it didn't need could fail and the pull request still merge.
+# it didn't need could fail and the pull request still merge. It runs
+# if: always() and exits 1 when one of them failed or was cancelled: without
+# always(), a job skipped on a pull request would skip it, and a skipped check
+# counts as passing.
 #
 # Then bin/release/publish --push, which builds the split repositories from
 # the checkout it runs in, refuses any HEAD but the commit tagged
@@ -231,12 +234,19 @@ if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; the
     echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
     exit 1
 fi
-printf "CI's ci-ok job needs every other job\n"
+printf "CI's ci-ok job needs every other job, runs always() and fails when one of them failed or was cancelled\n"
 ci_jobs=$(awk '/^[^ #]/ { on = $1 == "jobs:" } on && /^  [^ #]/ && $1 != "ci-ok:" { sub(/:$/, "", $1); print $1 }' .github/workflows/ci.yml | sort | paste -sd ' ' -)
 ci_ok_needs=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:" && /^    needs:/' .github/workflows/ci.yml |
     sed -E 's/^ *needs: *\[(.*)\] *$/\1/' | tr ',' '\n' | tr -d ' ' | sort | paste -sd ' ' -)
 if [[ $ci_ok_needs != "$ci_jobs" ]]; then
     echo ".github/workflows/ci.yml: ci-ok needs [$ci_ok_needs], not every other job [$ci_jobs]; a job it doesn't need can fail without failing the check main requires" >&2
+    exit 1
+fi
+ci_ok_job=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:"' .github/workflows/ci.yml)
+ci_ok_step="      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1"
+if ! grep -qxF '    if: always()' <<<"$ci_ok_job" || [[ $ci_ok_job != *"$ci_ok_step"* ]]; then
+    echo ".github/workflows/ci.yml: ci-ok doesn't run if: always(), or its step doesn't exit 1 when a job it needs failed or was cancelled; without always() a skipped job it needs skips it, and a skipped check counts as passing" >&2
     exit 1
 fi
 
