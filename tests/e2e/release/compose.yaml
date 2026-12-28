@@ -56,7 +56,7 @@ services:
     # The version of @playwright/test in package-lock.json, run from the
     # checkout's node_modules.
     playwright:
-        image: mcr.microsoft.com/playwright:v1.65.0-noble
+        image: mcr.microsoft.com/playwright:v1.66.1-noble
         profiles: [tools]
         init: true
         shm_size: 1gb

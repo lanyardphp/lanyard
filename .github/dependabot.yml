@@ -34,6 +34,11 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 5
+    ignore:
+      # @types/node follows the Node the code runs on (24: CI's setup-node),
+      # never a major above it. Raise this with the runtime.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
     groups:
       npm:
         patterns:
