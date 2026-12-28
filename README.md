@@ -4,6 +4,8 @@ Lanyard is an OpenID Connect identity provider for Laravel. Install it into the 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
+Every package, `lanyard/connect` included, requires PHP 8.5 or later and Laravel 13; each package's README gives the exact versions. An app on an older stack signs in to Lanyard with any other OpenID client.
+
 In 0.x a patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you.
 
 ## Packages
@@ -40,7 +42,7 @@ composer require lanyard/connect                     # an app that signs in thro
 | `tests/relying-party/` | a Laravel app on `lanyard/connect`, which the browser and conformance suites sign in with, here and in lanyardphp/server; never published |
 | `tests/e2e/` | the browser suites (Playwright, in docker compose): the connector against Keycloak and authentik, and the release as a stranger installs it |
 | `conformance/` | the OpenID conformance suite's plans, baselines and bridges, for the connector and the Breeze app with Lanyard |
-| `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call |
+| `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call; ci.yml's ci-ok has none and fails when another job failed or was cancelled |
 | `bin/release/` | the release scripts and what they name |
 | `docs/` | [installing](docs/install.md), [connecting apps](docs/connecting-apps.md), [picking an adapter](docs/adapters.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md), [the public API](docs/public-api.md) and [dependency injection in the packages](docs/dependency-injection.md) |
 

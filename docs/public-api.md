@@ -308,8 +308,9 @@ final readonly class AdminRole
     public readonly int $id;
     public readonly \Lanyard\Admin\Role $role;
     public readonly \Lanyard\Admin\RoleScope $scope;
+    public readonly bool $standing;
     public readonly string $userId;
-    public function __construct(int $id, string $userId, \Lanyard\Admin\Role $role, \Lanyard\Admin\RoleScope $scope, ?string $grantedBy, ?\DateTimeImmutable $activatedAt, ?\DateTimeImmutable $activeUntil, ?string $activeReason, bool $breakGlass);
+    public function __construct(int $id, string $userId, \Lanyard\Admin\Role $role, \Lanyard\Admin\RoleScope $scope, ?string $grantedBy, ?\DateTimeImmutable $activatedAt, ?\DateTimeImmutable $activeUntil, ?string $activeReason, bool $breakGlass, bool $standing = false);
     public function isActive(): bool;
 }
 
@@ -1402,6 +1403,7 @@ trait ProtocolConformance
 | `lanyard.refresh_tokens.ttl` | `1209600` | `LANYARD_REFRESH_TOKEN_TTL` |
 | `lanyard.audit.keep_for` | `365` |  |
 | `lanyard.admin.max_activation` | `240` |  |
+| `lanyard.admin.standing_roles` | `false` | `LANYARD_ADMIN_STANDING_ROLES` |
 | `lanyard.signals.max_age` | `86400` | `LANYARD_SIGNALS_MAX_AGE` |
 | `lanyard.rate_limits.token_per_minute` | `600` |  |
 | `lanyard.rate_limits.userinfo_per_minute` | `600` |  |

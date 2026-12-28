@@ -10,3 +10,31 @@ updates:
       github-actions:
         patterns:
           - "*"
+  # Pint at the root, and the relying party, whose path repository
+  # (packages/connect) is in this repo: one pull request a week for both.
+  # Not packages/*: libraries without a lock, which CI resolves afresh on
+  # every run; directory, keyring and laravel also require their siblings at
+  # self.version, which needs the root version and the siblings that
+  # bin/ci/with-siblings gives them.
+  - package-ecosystem: "composer"
+    directories: ["/", "/tests/relying-party"]
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 5
+    groups:
+      composer:
+        patterns:
+          - "*"
+  # Not tests/relying-party: the skeleton's package.json, without a lock,
+  # which no view or job installs.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 5
+    groups:
+      npm:
+        patterns:
+          - "*"

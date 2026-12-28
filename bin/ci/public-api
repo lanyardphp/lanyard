@@ -14,7 +14,8 @@
 #     (the @param and @return types could join them when one needs holding);
 #   - its config file's keys with their defaults, read with an env() that
 #     gives each variable's default, and the variables each key reads: a key
-#     reads a variable when setting it ('§', '7' or '') changes the key;
+#     reads a variable when setting it ('§', '7', '' or true, what Laravel's
+#     env() gives for "true") changes the key;
 #   - the routes its own code answers (by the file the controller or closure
 #     is in), with the default config and again with each setting that adds
 #     routes (SWITCHES below);
@@ -47,7 +48,7 @@ namespace {
     /** While a config file is read: the variables set, by name; the rest give their default. */
     final class ConfigRead
     {
-        /** @var array<string, string>|null */
+        /** @var array<string, string|true>|null */
         public static ?array $env = null;
     }
 
@@ -351,7 +352,7 @@ function configFile(string $dir): ?array
     preg_match_all("/\\benv\\(\\s*'([A-Z][A-Z0-9_]*)'/", file_get_contents($file), $reads);
     foreach (array_unique($reads[1]) as $variable) {
         $set = [];
-        foreach (['§', '7', ''] as $value) {
+        foreach (['§', '7', '', true] as $value) {
             foreach ($read([$variable => $value]) as $key => $read_value) {
                 if ($read_value !== ($defaults[$key] ?? null)) {
                     $set[$key] = true;

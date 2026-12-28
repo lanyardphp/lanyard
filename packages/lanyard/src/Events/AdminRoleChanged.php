@@ -29,7 +29,7 @@ final readonly class AdminRoleChanged
      * @param  int|null  $groupId  the group the role is scoped to, or null; both null: it covers everything
      * @param  string|null  $actorId  who made the change: the person, for their own activation; whoever ended one early; null for an operator, the host's code, the shell's break-glass or an activation whose time ran out
      * @param  string|null  $reason  the reason given for an activation or a break-glass
-     * @param  array<string, string|int|null>  $details  active_until (ISO 8601, UTC) and minutes for an activation; active_until and ended ("expired" or "early") for an end; active_until for a revoked role that was active
+     * @param  array<string, string|int|null>  $details  active_until (ISO 8601, UTC) and minutes for an activation; active_until and ended ("expired" or "early") for an end; active_until for a revocation that ended a running activation
      */
     public function __construct(
         public string $change,

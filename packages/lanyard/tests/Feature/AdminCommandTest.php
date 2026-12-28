@@ -20,7 +20,8 @@ use Lanyard\Tests\TestCase;
 /**
  * lanyard:admin grants, revokes and lists admin eligibility from the shell
  * (the first owner's), and lanyard:break-glass makes an eligible owner one
- * for an hour, both through Lanyard\Admin\AdminRoles, with a null actor.
+ * for an hour (refused when roles are standing), both through
+ * Lanyard\Admin\AdminRoles, with a null actor.
  */
 final class AdminCommandTest extends TestCase
 {
@@ -167,6 +168,19 @@ final class AdminCommandTest extends TestCase
         $this->assertSame([1, ['ERROR  Nobody signs in as "nobody@example.test" (person).']], $this->runCommand('lanyard:break-glass', ['person' => 'nobody@example.test', '--reason' => 'Every other owner is away']));
 
         $this->assertSame([], app(AdminRoles::class)->active((string) $grace->getAuthIdentifier()));
+        $this->assertSame([], $this->rows());
+    }
+
+    public function test_with_standing_roles_the_list_says_standing_and_break_glass_is_refused(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $id = (string) $this->ada->getAuthIdentifier();
+        app(AdminRoles::class)->grant($id, Role::Owner, RoleScope::everything(), null);
+        DB::table(self::TABLE)->delete();
+
+        $this->assertSame(["| {$id} | owner | everything | standing | an operator |"], $this->tableRows($this->runCommand('lanyard:admin', ['action' => 'list'])[1]));
+        $this->assertSame([1, ['ERROR  Admin roles are standing here (lanyard.admin.standing_roles), so someone eligible to be an owner is one already (person).']], $this->runCommand('lanyard:break-glass', ['person' => $this->ada->email, '--reason' => 'Every other owner is away']));
+
         $this->assertSame([], $this->rows());
     }
 

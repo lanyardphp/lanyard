@@ -14,8 +14,12 @@ It uses Keyring's public API only: none of what Keyring 0.8.2 marks `@internal`,
 
 ```bash
 composer require lanyard/lanyard lanyard/keyring
+echo "LANYARD_SECRETS=1:$(openssl rand -base64 32)" >> .env   # Lanyard's own secret, never APP_KEY
 php artisan migrate
+php artisan lanyard:keys:rotate                                # the first signing keys
 ```
+
+Then a group and a client for each app, as [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#embed-lanyard-into-an-existing-app) say.
 
 Nothing else to wire: the service provider binds `HostSessions`, `Assurance` and `People` (unless `config/lanyard.php` names classes of your own), and `SignInGate`, which answers who may hold an admin role as `Keyring::allowSignInWhen()` answers who may sign in, and does everything [WHAT-KEYRING-ADDS.md](WHAT-KEYRING-ADDS.md) describes. Keyring's guard (`keyring.guard`), its password broker (`keyring.passwords.broker`) and `lanyard.guard` must use one user provider, since Keyring's events name people by ID: otherwise every request and command fails at boot with a `LogicException` naming the mismatch.
 
