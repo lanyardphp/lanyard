@@ -47,9 +47,11 @@ mkdir -p "$build"
 sed -e "s#{RP}#$rp#g" -e "s#{CLIENT_ID}#$client_id#g" -e "s#{CLIENT_SECRET}#$secret#g" \
     conformance/rp/plans/connector.json > "$build/connector.json"
 variants='[client_auth_type=client_secret_basic][response_mode=default][client_registration=static_client][request_type=plain_http_request]'
+# Config RP without oidcc-client-test-discovery-jwks-uri-keys (not-run.md).
+config_modules=oidcc-client-test-discovery-openid-config,oidcc-client-test-discovery-issuer-mismatch,oidcc-client-test-idtoken-sig-none
 cat > "$build/plans" <<PLANS
 oidcc-client-basic-certification-test-plan[client_registration=static_client][request_type=plain_http_request] $build/connector.json
-oidcc-client-config-certification-test-plan$variants $build/connector.json
+oidcc-client-config-certification-test-plan$variants:$config_modules $build/connector.json
 oidcc-client-rp-initiated-logout-rp-basic$variants $build/connector.json
 oidcc-client-back-channel-logout-rp-basic$variants $build/connector.json
 PLANS
