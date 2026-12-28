@@ -4,6 +4,8 @@ Lanyard is an OpenID Connect identity provider for Laravel. Install it into the 
 
 It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
+Every package, `lanyard/connect` included, requires PHP 8.5 or later and Laravel 13; each package's README gives the exact versions. An app on an older stack signs in to Lanyard with any other OpenID client.
+
 In 0.x a patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you.
 
 ## Packages

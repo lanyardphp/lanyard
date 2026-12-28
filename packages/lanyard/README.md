@@ -9,9 +9,13 @@ It runs on its own OAuth stack (league/oauth2-server, its own tables, keys, rout
 In 0.x a patch version keeps working with code that uses what [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and [`UPGRADING.md`](UPGRADING.md) says what each version asks of a host; `composer require` writes the version it installs with a caret (`^0.2.0`), which takes that minor version's patch versions and never the next minor version. The five packages are released together, at the same version. MIT licensed.
 
 ```bash
-composer require lanyard/lanyard lanyard/laravel   # or lanyard/keyring: the core needs an adapter
+composer require lanyard/lanyard lanyard/laravel               # or lanyard/keyring: the core needs an adapter
+echo "LANYARD_SECRETS=1:$(openssl rand -base64 32)" >> .env   # Lanyard's own secret, never APP_KEY
 php artisan migrate
+php artisan lanyard:keys:rotate                                # the first signing keys
 ```
+
+Then a group and a client for each app, as [the install docs](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md#embed-lanyard-into-an-existing-app) say.
 
 Requires PHP 8.5 or later (tested on 8.5 and 8.6), Laravel 13.9 or later (13.32 or later on PHP 8.6, as Laravel itself needs there; the package requires the `illuminate/*` components it uses at 13.9, not `laravel/framework`, but at runtime it needs Laravel's own HTTP kernel, whose middleware groups it adds to, as every Laravel app has), libcurl 7.80 or later (for the back-channel connection check below), an adapter for the host's sign-in sessions, `LANYARD_SECRETS`, a queue worker unless the queue is `sync`, and the scheduler (`schedule:run` every minute).
 
