@@ -4,9 +4,10 @@
 # workflow, runs those and the rest: the PHP suites on PostgreSQL and MySQL
 # and on 8.6 (8.5 is the minimum), the packages with --prefer-lowest and the
 # Breeze app.
-# Each job only prepares the runner and calls a script in bin/ci/; bin/ci/all
-# runs every job locally. The relying party is tests/relying-party/; the
-# identity provider's jobs run in lanyardphp/server.
+# Each job but the last, ci-ok, only prepares the runner and calls a script in
+# bin/ci/; bin/ci/all runs those locally, and its exit status stands in for
+# ci-ok. The relying party is tests/relying-party/; the identity provider's
+# jobs run in lanyardphp/server.
 name: CI
 
 on:
@@ -287,3 +288,17 @@ jobs:
         with:
           node-version: 24.22.3
       - run: bin/ci/breeze-tests ${{ matrix.database }}
+
+  # The check main requires: one name, where a matrix job's names change with
+  # what it runs. It fails if a job above failed or was cancelled and passes
+  # when each passed or was skipped. always(), not !cancelled(): on a
+  # cancelled run ci-ok would be skipped, and a skipped check counts as
+  # passing. bin/ci/lint checks its needs, its if: and its step.
+  ci-ok:
+    if: always()
+    needs: [lint, frontend, touched, sqlite, rp, packages, breeze]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
