@@ -44,6 +44,9 @@ final readonly class Servers
 
     private const string ACCESS_TOKEN_TTL = 'PT1H';
 
+    /** Set on the request once the missing signing key is reported. */
+    private const string NO_KEY_REPORTED = 'lanyard.no_signing_key_reported';
+
     public function __construct(
         private Clients $clients,
         private Scopes $scopes,
@@ -68,7 +71,7 @@ final readonly class Servers
             new ClientRepository($this->clients, $request),
             new AccessTokenRepository($request, $this->secrets, $this->codes, $this->clock, new DateInterval(self::ACCESS_TOKEN_TTL), $this->revocations, $this->refreshTokens, $this->db),
             new ScopeRepository($this->scopes, $this->clients),
-            new CryptKey($this->currentPublicKey(), keyPermissionsCheck: false),
+            new CryptKey($this->currentPublicKey($request), keyPermissionsCheck: false),
             bin2hex(random_bytes(32)),
             new IdTokenResponse($request, $this->codes, $this->idTokens, $this->events, $this->redemptions, $this->refreshTokens),
         );
@@ -90,15 +93,20 @@ final readonly class Servers
      * one, and thrown as server_error, which the token endpoint answers as
      * RFC 6749 5.2 says and the authorization endpoint shows on its error
      * page (without the server, no redirect URI is known to be the client's).
+     * It is reported once a request, though a prompt=none request builds the
+     * server twice (AnswerSilentRequests).
      *
      * @throws OAuthServerException
      */
-    private function currentPublicKey(): string
+    private function currentPublicKey(Request $request): string
     {
         try {
             return $this->keys->current()->public_key;
         } catch (NoCurrentSigningKey $exception) {
-            $this->handler->report($exception);
+            if (! $request->attributes->has(self::NO_KEY_REPORTED)) {
+                $request->attributes->set(self::NO_KEY_REPORTED, true);
+                $this->handler->report($exception);
+            }
 
             throw OAuthServerException::serverError('there is no signing key yet', $exception);
         }
