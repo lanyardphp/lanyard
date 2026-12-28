@@ -21,8 +21,6 @@ final readonly class TokenController
 {
     public function __invoke(Request $request, Servers $servers): Response
     {
-        $server = $servers->authorization($request);
-
-        return Psr7::toResponse(Psr7::orOAuthError(fn () => $server->respondToAccessTokenRequest(Psr7::request($request), Psr7::response())));
+        return Psr7::toResponse(Psr7::orOAuthError(fn () => $servers->authorization($request)->respondToAccessTokenRequest(Psr7::request($request), Psr7::response())));
     }
 }

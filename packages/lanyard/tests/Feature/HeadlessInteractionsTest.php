@@ -5,6 +5,7 @@ namespace Lanyard\Tests\Feature;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Sleep;
@@ -19,11 +20,14 @@ use Lanyard\Consent\Consents;
 use Lanyard\Exceptions\UnsafeInteractionsFrontend;
 use Lanyard\LanyardServiceProvider;
 use Lanyard\Models\Client;
+use Lanyard\Models\SigningKey;
+use Lanyard\Signing\NoCurrentSigningKey;
 use Lanyard\Support\Base64Url;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -172,6 +176,25 @@ final class HeadlessInteractionsTest extends TestCase
             'kind' => 'error',
             'status' => 429,
             'reason' => 'Too many sign-in requests from your network for apps this site has to look up first. Try again in 60 seconds.',
+        ]);
+    }
+
+    /** @param  array<string, string>  $parameters */
+    #[TestWith([[]])]
+    #[TestWith([['prompt' => 'none']])]
+    public function test_without_a_signing_key_the_authorize_error_goes_to_the_frontend(array $parameters): void
+    {
+        SigningKey::query()->delete();
+        Exceptions::fake();
+
+        $handle = $this->handleFrom($this->get($this->authorizeUrl($parameters)), 'error');
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(NoCurrentSigningKey::class);
+
+        $this->show('error', $handle)->assertOk()->assertExactJson([
+            'kind' => 'error',
+            'status' => 500,
+            'reason' => 'This site can\'t sign you in to apps yet: it has no signing key.',
         ]);
     }
 
