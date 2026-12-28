@@ -11,9 +11,10 @@ updates:
         patterns:
           - "*"
   # Pint at the root, and the relying party, whose path repository
-  # (packages/connect) is in this repo. Not packages/*: libraries without a
-  # lock, which CI resolves afresh on every run, and whose self.version
-  # requirements need the root version and the siblings that
+  # (packages/connect) is in this repo: one pull request a week for both.
+  # Not packages/*: libraries without a lock, which CI resolves afresh on
+  # every run; directory, keyring and laravel also require their siblings at
+  # self.version, which needs the root version and the siblings that
   # bin/ci/with-siblings gives them.
   - package-ecosystem: "composer"
     directories: ["/", "/tests/relying-party"]
