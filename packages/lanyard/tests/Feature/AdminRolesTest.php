@@ -528,6 +528,18 @@ final class AdminRolesTest extends TestCase
         $this->assertFalse($this->roles->allows($this->owner, Ability::ReadConsole));
     }
 
+    public function test_with_standing_roles_end_still_ends_an_activation_from_before_the_switch_early(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+
+        $this->assertTrue($this->roles->end($this->owner, Role::Owner, RoleScope::everything(), $this->owner));
+        $this->assertFalse($this->roles->end($this->owner, Role::Owner, RoleScope::everything(), $this->owner));
+        $this->assertTrue($this->roles->allows($this->owner, Ability::GrantRoles));
+        $this->assertSame([
+            [$this->owner, 'admin_role_ended', $this->owner, null, null, ['role' => 'owner', 'active_until' => '2026-11-27T11:00:00Z', 'ended' => 'early'], null],
+        ], $this->rows());
+    }
+
     public function test_a_published_admin_config_without_standing_roles_stays_just_in_time(): void
     {
         config(['lanyard.admin' => ['max_activation' => 240]]);
