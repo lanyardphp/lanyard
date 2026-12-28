@@ -1228,6 +1228,10 @@ final readonly class Senders
 ```php
 namespace Lanyard\Signing;
 
+final class NoCurrentSigningKey extends \RuntimeException
+{
+}
+
 final class RotationTooSoon extends \RuntimeException
 {
     public readonly \Carbon\CarbonImmutable $nextPublishedAt;

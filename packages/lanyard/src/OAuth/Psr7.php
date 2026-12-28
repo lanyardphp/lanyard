@@ -41,9 +41,10 @@ final class Psr7
     }
 
     /**
-     * League's answer, or its error as league renders it (RFC 6749 5.2 at
-     * the token endpoint; at the authorization endpoint a redirect once the
-     * redirect URI is known to be the client's, shown here before that).
+     * League's answer, or its error as league renders it, no-store (RFC 6749
+     * 5.2 at the token endpoint; at the authorization endpoint a redirect
+     * once the redirect URI is known to be the client's, shown here before
+     * that).
      *
      * @template T
      *
@@ -57,7 +58,7 @@ final class Psr7
         try {
             return $call();
         } catch (OAuthServerException $exception) {
-            throw new HttpResponseException(self::toResponse($exception->generateHttpResponse(self::response())));
+            throw new HttpResponseException(self::toResponse($exception->generateHttpResponse(self::response()->withHeader('Cache-Control', 'no-store'))));
         }
     }
 }

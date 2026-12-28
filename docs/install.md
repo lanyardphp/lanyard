@@ -21,7 +21,16 @@ The core, `lanyard/lanyard`, plus the adapter for how your app signs people in:
 
 [Picking an adapter](adapters.md) says what each one gives Lanyard, and what an adapter of your own takes, for an app that signs in some other way.
 
-Then, either way: `LANYARD_SECRETS` in `.env` (Lanyard's own secret, never `APP_KEY`), `php artisan migrate`, the first signing keys (`php artisan lanyard:keys:rotate`, or `--if-missing` in a deploy that runs every time), a group and a client for each app (`lanyard:group`, `lanyard:client`: [connecting apps](connecting-apps.md)), a queue worker unless the queue is `sync`, and the scheduler. [`lanyard/lanyard`'s README](../packages/lanyard/README.md) is the reference: configuration and its environment variables, the tables it adds, clients, access governance, refresh tokens, agents and security events. `composer require lanyard/directory` adds the opt-in directory API ([its README](../packages/directory/README.md)).
+Then, either way:
+
+1. `LANYARD_SECRETS` in `.env` (Lanyard's own secret, never `APP_KEY`).
+2. `php artisan migrate`.
+3. The first signing keys (`php artisan lanyard:keys:rotate`, or `--if-missing` in a deploy that runs every time).
+4. A group and a client for each app (`lanyard:group`, `lanyard:client`: [connecting apps](connecting-apps.md)).
+5. A queue worker, unless the queue is `sync`.
+6. The scheduler.
+
+[`lanyard/lanyard`'s README](../packages/lanyard/README.md) is the reference: configuration and its environment variables, the tables it adds, clients, access governance, refresh tokens, agents and security events. `composer require lanyard/directory` adds the opt-in directory API ([its README](../packages/directory/README.md)).
 
 **The risk of embedding.** The IdP then runs in your app's process, with its session cookie, database, queue, `.env` and deploys, so a bug in your app can reach the IdP, and through it every app that signs in there:
 

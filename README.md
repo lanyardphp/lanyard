@@ -1,12 +1,16 @@
 # Lanyard
 
-Lanyard is an OpenID Connect identity provider for Laravel. Install it into the Laravel app your people already sign in to, and that app becomes the single sign-on provider for your other apps: authorization code with PKCE, ID tokens, userinfo, RP-initiated and back-channel logout, step-up (`acr_values`, `max_age`, `prompt=login`), a different subject for each app by default, and groups that decide who may use which app. Opt-in on top: refresh tokens and public clients, Shared Signals (CAEP events out to your apps, and in from senders you register), and tokens for agents calling your apps' MCP servers. Your apps sign in with any OpenID client, or with `lanyard/connect`.
-
-It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
+Lanyard is an OpenID Connect identity provider for Laravel. Install it into the Laravel app your people already sign in to, and that app becomes the single sign-on provider for your other apps. [The quickstart](docs/quickstart.md) takes you from nothing to one working sign-in on your own machine.
 
 Every package, `lanyard/connect` included, requires PHP 8.5 or later and Laravel 13; each package's README gives the exact versions. An app on an older stack signs in to Lanyard with any other OpenID client.
 
-In 0.x a patch version keeps working with code that uses what [the public API](docs/public-api.md) lists, while a minor version may still break it before 1.0.0, and the upgrade notes (`UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect`) say what each version asks of you.
+Three ways in: [embed it into an existing app](docs/install.md#embed-lanyard-into-an-existing-app), run [the server](https://github.com/lanyardphp/server) as a standalone identity provider, or [connect an app](docs/install.md#connect-an-app), which signs in with any OpenID client or with `lanyard/connect`.
+
+## What it does
+
+It gives your apps authorization code with PKCE, ID tokens, userinfo, RP-initiated and back-channel logout, step-up (`acr_values`, `max_age`, `prompt=login`), a different subject for each app by default, and groups that decide who may use which app. Opt-in on top: refresh tokens and public clients, Shared Signals (CAEP events out to your apps, and in from senders you register), and tokens for agents calling your apps' MCP servers.
+
+It runs on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host app's Laravel Passport keeps working beside it.
 
 ## Packages
 
@@ -18,7 +22,7 @@ In 0.x a patch version keeps working with code that uses what [the public API](d
 | `lanyard/directory` | [`packages/directory`](packages/directory) | an opt-in directory API: apps look up the people who signed in to them, and invite people by email |
 | `lanyard/connect` | [`packages/connect`](packages/connect) | the app side, for any OpenID provider: sign in, back-channel logout, step-up and security events, beside the app's own login if it has one |
 
-Each package is MIT licensed and has its own README and test suite. They're released together, at the same version.
+Each package is MIT licensed and has its own README and test suite. They're released together, at the same version, and [the install docs](docs/install.md) say what a 0.x version promises and where the upgrade notes are.
 
 ## Three ways in
 
@@ -44,7 +48,7 @@ composer require lanyard/connect                     # an app that signs in thro
 | `conformance/` | the OpenID conformance suite's plans, baselines and bridges, for the connector and the Breeze app with Lanyard |
 | `bin/ci/`, `.github/workflows/` | CI: one script per job, which the workflows call; ci.yml's ci-ok has none and fails when another job failed or was cancelled |
 | `bin/release/` | the release scripts and what they name |
-| `docs/` | [installing](docs/install.md), [connecting apps](docs/connecting-apps.md), [picking an adapter](docs/adapters.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md), [the public API](docs/public-api.md) and [dependency injection in the packages](docs/dependency-injection.md) |
+| `docs/` | [the quickstart](docs/quickstart.md), [installing](docs/install.md), [connecting apps](docs/connecting-apps.md), [picking an adapter](docs/adapters.md), [how it works](docs/how-it-works.md), [the threat model](docs/threat-model.md), [testing](docs/testing.md), [host operations](docs/host-operations.md), [the public API](docs/public-api.md) and [dependency injection in the packages](docs/dependency-injection.md) |
 
 ## Development
 

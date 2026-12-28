@@ -14,7 +14,6 @@ use Lanyard\Models\SigningKey;
 use Lanyard\Security\Secrets;
 use Lanyard\Support\UtcDateTime;
 use Psr\Clock\ClockInterface;
-use RuntimeException;
 
 /**
  * Lanyard's own signing keys, for ID and logout tokens. Never Passport's
@@ -44,10 +43,11 @@ class SigningKeys
         private readonly Dispatcher $events,
     ) {}
 
+    /** @throws NoCurrentSigningKey before the first rotation */
     public function current(): SigningKey
     {
         return SigningKey::query()->where('state', SigningKeyState::Current)->first()
-            ?? throw new RuntimeException('There is no current signing key: run php artisan lanyard:keys:rotate.');
+            ?? throw new NoCurrentSigningKey('There is no current signing key: run php artisan lanyard:keys:rotate.');
     }
 
     /**
