@@ -7,13 +7,13 @@
         "types:check": "tsc --noEmit"
     },
     "dependencies": {
-        "typescript": "^5.7.2"
+        "typescript": "^7.1.2"
     },
     "devDependencies": {
-        "@playwright/test": "^1.65.0",
-        "@types/node": "^22.13.5",
+        "@playwright/test": "^1.66.1",
+        "@types/node": "^26.6.12",
         "jiti": "^2.7.0",
-        "vite-plus": "1.5.1"
+        "vite-plus": "1.11.1"
     },
     "overrides": {
         "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
