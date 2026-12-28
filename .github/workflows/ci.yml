@@ -287,3 +287,17 @@ jobs:
         with:
           node-version: 24.22.3
       - run: bin/ci/breeze-tests ${{ matrix.database }}
+
+  # The check main requires: one name, where a matrix job's names change with
+  # what it runs. It fails if a job above failed or was cancelled and passes
+  # when each passed or was skipped. always(), not !cancelled(): on a
+  # cancelled run ci-ok would be skipped, and a skipped check counts as
+  # passing. bin/ci/lint checks that it needs every other job.
+  ci-ok:
+    if: always()
+    needs: [lint, frontend, touched, sqlite, rp, packages, breeze]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

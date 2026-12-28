@@ -34,7 +34,9 @@
 # Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
 # request, with no if: or needs:, since vp check formats the whole repo and
 # tsc types the specs, the conformance bridges and the Playwright configs:
-# more than bin/ci/touched could map from the changed paths.
+# more than bin/ci/touched could map from the changed paths. And its ci-ok
+# job, the check main requires, needs every other job in the workflow: a job
+# it didn't need could fail and the pull request still merge.
 #
 # Then bin/release/publish --push, which builds the split repositories from
 # the checkout it runs in, refuses any HEAD but the commit tagged
@@ -227,6 +229,14 @@ printf 'CI runs the frontend check on every pull request\n'
 frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
 if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
     echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
+    exit 1
+fi
+printf "CI's ci-ok job needs every other job\n"
+ci_jobs=$(awk '/^[^ #]/ { on = $1 == "jobs:" } on && /^  [^ #]/ && $1 != "ci-ok:" { sub(/:$/, "", $1); print $1 }' .github/workflows/ci.yml | sort | paste -sd ' ' -)
+ci_ok_needs=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:" && /^    needs:/' .github/workflows/ci.yml |
+    sed -E 's/^ *needs: *\[(.*)\] *$/\1/' | tr ',' '\n' | tr -d ' ' | sort | paste -sd ' ' -)
+if [[ $ci_ok_needs != "$ci_jobs" ]]; then
+    echo ".github/workflows/ci.yml: ci-ok needs [$ci_ok_needs], not every other job [$ci_jobs]; a job it doesn't need can fail without failing the check main requires" >&2
     exit 1
 fi
 
