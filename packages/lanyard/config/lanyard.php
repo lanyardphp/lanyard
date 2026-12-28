@@ -134,9 +134,11 @@ return [
     // longest an eligible person may activate one for, in minutes (4 hours).
     // Standing roles instead make a grant active until it's revoked, with
     // nothing to activate (README, Admin roles, says what that gives up).
+    // Only true turns that on, so a value meant as off (off, no) leaves
+    // roles just in time.
     'admin' => [
         'max_activation' => 240,
-        'standing_roles' => (bool) env('LANYARD_ADMIN_STANDING_ROLES', false),
+        'standing_roles' => env('LANYARD_ADMIN_STANDING_ROLES', false) === true,
     ],
 
     // Security event tokens pushed by registered signal senders

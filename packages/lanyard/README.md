@@ -60,7 +60,7 @@ The adapter reports what happens to its sessions to `Lanyard\Sessions\IdpSession
 | `LANYARD_AGENTS_PATH` | `agents_path`: the host's page that lists a person's agents; revoking one there comes back to it | `/agents` |
 | `LANYARD_RETIRED_KEY_RETENTION_HOURS` | `signing_keys.retired_retention_hours`: how long a retired signing key stays in the JWKS, never less than the longest delivery window plus 24 hours | 168 (a week) |
 | `LANYARD_REFRESH_TOKEN_TTL` | `refresh_tokens.ttl`, in seconds ("Refresh tokens and revocation") | 1209600 (14 days) |
-| `LANYARD_ADMIN_STANDING_ROLES` | `admin.standing_roles`: admin roles held standing, a grant active until it's revoked ("Admin roles"). Set it to `true`: any value but `false`, `0`, `null` or an empty one turns it on, `off` and `no` too | `false` |
+| `LANYARD_ADMIN_STANDING_ROLES` | `admin.standing_roles`: admin roles held standing, a grant active until it's revoked ("Admin roles"). Only `true` turns it on: any other value, `off`, `no` and `1` too, leaves roles just in time | `false` |
 | `LANYARD_SIGNALS_MAX_AGE` | `signals.max_age`, in seconds: how long after its `iat` a pushed security event token is accepted, and its `jti` kept against replay ("Receiving signals") | 86400 (24 hours) |
 | `LANYARD_QUEUE_CONNECTION` | `queue.connection` for back-channel logout and SSF push jobs ("Back-channel logout delivery" before giving them one of their own) | the host's default |
 | `LANYARD_QUEUE` | `queue.name` for the same jobs | the host's default |

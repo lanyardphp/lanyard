@@ -21,6 +21,7 @@ use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\RunsCommands;
 use Lanyard\Tests\SignsIn;
 use Lanyard\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
 /**
@@ -547,6 +548,30 @@ final class AdminRolesTest extends TestCase
 
         $this->assertFalse($this->roles->of($this->ada)[0]->isActive());
         $this->assertFalse($this->roles->allows($this->ada, Ability::ReadConsole));
+    }
+
+    /**
+     * Standing roles make every grant power, so only true turns them on: a
+     * value meant as off, or any other, leaves roles just in time.
+     */
+    #[TestWith(['true', true])]
+    #[TestWith(['(true)', true])]
+    #[TestWith(['false', false])]
+    #[TestWith(['off', false])]
+    #[TestWith(['no', false])]
+    #[TestWith(['0', false])]
+    #[TestWith(['1', false])]
+    #[TestWith(['', false])]
+    public function test_only_true_turns_standing_roles_on(string $env, bool $standing): void
+    {
+        $saved = $_SERVER;
+        $_SERVER['LANYARD_ADMIN_STANDING_ROLES'] = $env;
+
+        try {
+            $this->assertSame($standing, (require __DIR__.'/../../config/lanyard.php')['admin']['standing_roles']);
+        } finally {
+            $_SERVER = $saved;
+        }
     }
 
     /** @param  callable(): mixed  $call */
