@@ -19,6 +19,8 @@ php artisan vendor:publish --tag=lanyard-connect-config   # optional: the defaul
 php artisan migrate                                         # sso_sessions and sso_identities (named otherwise in lanyard-connect.tables)
 ```
 
+Each person who signs in gets a user created empty ([shadow users](#shadow-users)), so every other column of the users table has to take null or have a default. A fresh Laravel app's users migration makes `name`, `email` and `password` required, and its first sign-in fails until they're nullable.
+
 For one provider, set the [environment variables](#environment-variables) below. Register these with the provider:
 
 | What | URL |
