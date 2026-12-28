@@ -4,9 +4,10 @@
 # workflow, runs those and the rest: the PHP suites on PostgreSQL and MySQL
 # and on 8.6 (8.5 is the minimum), the packages with --prefer-lowest and the
 # Breeze app.
-# Each job only prepares the runner and calls a script in bin/ci/; bin/ci/all
-# runs every job locally. The relying party is tests/relying-party/; the
-# identity provider's jobs run in lanyardphp/server.
+# Each job but the last, ci-ok, only prepares the runner and calls a script in
+# bin/ci/; bin/ci/all runs those locally, and its exit status stands in for
+# ci-ok. The relying party is tests/relying-party/; the identity provider's
+# jobs run in lanyardphp/server.
 name: CI
 
 on:
