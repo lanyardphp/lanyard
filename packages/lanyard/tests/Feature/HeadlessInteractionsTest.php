@@ -19,6 +19,7 @@ use Lanyard\Consent\Consents;
 use Lanyard\Exceptions\UnsafeInteractionsFrontend;
 use Lanyard\LanyardServiceProvider;
 use Lanyard\Models\Client;
+use Lanyard\Models\SigningKey;
 use Lanyard\Support\Base64Url;
 use Lanyard\Tests\Fixtures\User;
 use Lanyard\Tests\SignsIn;
@@ -172,6 +173,19 @@ final class HeadlessInteractionsTest extends TestCase
             'kind' => 'error',
             'status' => 429,
             'reason' => 'Too many sign-in requests from your network for apps this site has to look up first. Try again in 60 seconds.',
+        ]);
+    }
+
+    public function test_without_a_signing_key_the_authorize_error_goes_to_the_frontend(): void
+    {
+        SigningKey::query()->delete();
+
+        $handle = $this->handleFrom($this->get($this->authorizeUrl()), 'error');
+
+        $this->show('error', $handle)->assertOk()->assertExactJson([
+            'kind' => 'error',
+            'status' => 500,
+            'reason' => 'This site can\'t sign you in to apps yet: it has no signing key.',
         ]);
     }
 

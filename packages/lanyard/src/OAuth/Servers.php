@@ -3,6 +3,7 @@
 namespace Lanyard\OAuth;
 
 use DateInterval;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
@@ -14,9 +15,11 @@ use Lanyard\OAuth\Repositories\RefreshTokenRepository;
 use Lanyard\OAuth\Repositories\ScopeRepository;
 use Lanyard\Scopes;
 use Lanyard\Security\Secrets;
+use Lanyard\Signing\NoCurrentSigningKey;
 use Lanyard\Signing\SigningKeys;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\CryptKey;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Grant\ClientCredentialsGrant;
 use Psr\Clock\ClockInterface;
 
@@ -55,15 +58,17 @@ final readonly class Servers
         private RefreshTokens $refreshTokens,
         private Refreshes $refreshes,
         private DatabaseManager $db,
+        private ExceptionHandler $handler,
     ) {}
 
+    /** @throws OAuthServerException server_error while there is no signing key */
     public function authorization(Request $request): AuthorizationServer
     {
         $server = new AuthorizationServer(
             new ClientRepository($this->clients, $request),
             new AccessTokenRepository($request, $this->secrets, $this->codes, $this->clock, new DateInterval(self::ACCESS_TOKEN_TTL), $this->revocations, $this->refreshTokens, $this->db),
             new ScopeRepository($this->scopes, $this->clients),
-            new CryptKey($this->keys->current()->public_key, keyPermissionsCheck: false),
+            new CryptKey($this->currentPublicKey(), keyPermissionsCheck: false),
             bin2hex(random_bytes(32)),
             new IdTokenResponse($request, $this->codes, $this->idTokens, $this->events, $this->redemptions, $this->refreshTokens),
         );
@@ -77,5 +82,25 @@ final readonly class Servers
         $server->enableGrantType(new RefreshTokenGrant($refreshTokenRepository, $request, $this->refreshes), new DateInterval(self::ACCESS_TOKEN_TTL));
 
         return $server;
+    }
+
+    /**
+     * The current key's public half. Before the first rotation there is
+     * none: that is reported, so the host's log names the command that makes
+     * one, and thrown as server_error, which the token endpoint answers as
+     * RFC 6749 5.2 says and the authorization endpoint shows on its error
+     * page (without the server, no redirect URI is known to be the client's).
+     *
+     * @throws OAuthServerException
+     */
+    private function currentPublicKey(): string
+    {
+        try {
+            return $this->keys->current()->public_key;
+        } catch (NoCurrentSigningKey $exception) {
+            $this->handler->report($exception);
+
+            throw OAuthServerException::serverError('there is no signing key yet', $exception);
+        }
     }
 }

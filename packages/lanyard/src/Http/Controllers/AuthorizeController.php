@@ -7,6 +7,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Routing\ResponseFactory;
+use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Lanyard\Access\Access;
@@ -24,6 +25,7 @@ use Lanyard\Contracts\Assurance;
 use Lanyard\Contracts\HostSessions;
 use Lanyard\Contracts\People;
 use Lanyard\Exceptions\CannotStepUp;
+use Lanyard\Http\Interactions;
 use Lanyard\Http\Responses\ConsentPage;
 use Lanyard\Http\Responses\FullPageVisit;
 use Lanyard\Http\Responses\NoAccessPage;
@@ -34,6 +36,7 @@ use Lanyard\OAuth\Repositories\AuthCodeRepository;
 use Lanyard\OAuth\Servers;
 use Lanyard\Sessions\IdpSessions;
 use Lanyard\Subjects\Subjects;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -97,6 +100,8 @@ final readonly class AuthorizeController
         private ResponseFactory $responses,
         private Consents $consents,
         private ConsentPage $consentPage,
+        private Interactions $interactions,
+        private UrlGenerator $urls,
     ) {}
 
     public function __invoke(Request $request, Servers $servers, HostSessions $hostSessions, IdpSessions $idpSessions, NoAccessPage $noAccessPage, LoggerInterface $log): Response
@@ -109,8 +114,14 @@ final readonly class AuthorizeController
         }
 
         // Until the redirect URI is known to be the client's, errors are
-        // shown here, not sent there.
-        $server = $servers->authorization($request);
+        // shown here, not sent there. Without a signing key there is no
+        // server to check it (Servers::authorization()).
+        try {
+            $server = $servers->authorization($request);
+        } catch (OAuthServerException) {
+            return $this->noSigningKey($request);
+        }
+
         $authRequest = Psr7::orOAuthError(fn () => $server->validateAuthorizationRequest(Psr7::request($request)));
 
         if (! $request->filled('redirect_uri')) {
@@ -248,6 +259,22 @@ final readonly class AuthorizeController
         }
 
         return $page->show($request, $client, $userId, $this->authorizationResponse->errorUrl($authRequest, 'access_denied', self::NO_ACCESS));
+    }
+
+    /** The error page (lanyard.views.error, or the frontend's: Interactions), 500. */
+    private function noSigningKey(Request $request): Response
+    {
+        $reason = 'This site can\'t sign you in to apps yet: it has no signing key.';
+
+        if ($this->interactions->haveAFrontend()) {
+            return $this->interactions->hand($request, Interactions::ERROR, ['reason' => $reason], status: 500);
+        }
+
+        return $this->responses->view($this->config->get('lanyard.views.error'), [
+            'appName' => $this->config->get('app.name'),
+            'homeUrl' => $this->urls->to('/'),
+            'reason' => $reason,
+        ], 500);
     }
 
     /**
