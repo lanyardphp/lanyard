@@ -22,7 +22,7 @@ use Lanyard\Clients\Clients;
     {--group= : Narrow an access admin to this group, by its name}
     {--client= : Narrow an app admin or an access admin to this client, by its ID}')]
 /** @internal */
-#[Description('Grant, revoke or list who may take an admin role in the console, over everything or one group or client: they activate it there for a while, with a reason')]
+#[Description('Grant, revoke or list who may take an admin role in the console, over everything or one group or client: they activate it there for a while, with a reason, unless roles are standing (lanyard.admin.standing_roles)')]
 final class AdminCommand extends Command
 {
     use ReportsRefusals;
@@ -83,7 +83,7 @@ final class AdminCommand extends Command
             self::printable($role->userId),
             $role->role->value,
             self::printable($this->describe($role->scope, $groupNames)),
-            $role->activeUntil === null ? '' : $role->activeUntil->format('Y-m-d\TH:i:s\Z').($role->breakGlass ? ' (break-glass)' : ''),
+            $role->activeUntil === null ? ($role->standing ? 'standing' : '') : $role->activeUntil->format('Y-m-d\TH:i:s\Z').($role->breakGlass ? ' (break-glass)' : ''),
             $role->grantedBy === null ? 'an operator' : self::printable($role->grantedBy),
         ], $all));
 
