@@ -108,6 +108,16 @@ Lanyard as it stands: the packages (`lanyard/lanyard`, the OpenID Connect core o
         - Addresses are only right behind a proxy when `TRUSTED_PROXIES` names it, every hop of it: `*` trusts every hop, so the visitor's own first `X-Forwarded-For` entry becomes their address behind a proxy that appends to the header, and every per-address limit stops counting.
         - The server refuses to boot with a catch-all (`*`, `**`, or a range of prefix length 0, however its number is written) unless `APP_ENV` is `local`, though not ranges that only add up to every address (`0.0.0.0/1,128.0.0.0/1`); `REMOTE_ADDR` (the peer that connected) is right behind exactly one proxy that the app can't be reached around.
         - With `TRUSTED_PROXIES` unset on Laravel Cloud, Forge or Vapor, Laravel's `TrustProxies` applies `*` itself, which the server doesn't detect: name the proxy there.
+- **Accounts without a second factor**
+    - **Mitigation:** The server holds everyone to adding a second factor (a passkey, a security key or an authenticator app) before anything else: Keyring's `keyring.enrolled` on every page sends them to Security settings until they have one.
+        - With `LANYARD_OPTIONAL_SECOND_FACTOR=true` (the server's [environment.md](https://github.com/lanyardphp/server/blob/main/docs/environment.md#optional-second-factor)), that hold keeps only those who may take an admin role, just in time or standing, whatever they chose before. Everyone else is offered one there and may skip it, once for the account, and carries on where they were going: the page Keyring saved, with Keyring's own checks (the same person, within the hour, on the IdP's origin) and never a `prompt=none` request.
+        - Someone who has a second factor is asked for it at every sign in (`Requirement::aal2()->ifEnrolled()`).
+        - Whatever asks for more still sends someone without one to add it: the console's own `keyring:aal2`, a client's minimum level, `acr_values`, and a route's own `keyring.enrolled` level. Apps hear what the sign in reached (`acr` `aal1`).
+    - **Residual:** with the setting on,
+        - an account without a second factor is as safe as its password and its mailbox, since whoever reads the mail can reset the password, and through single sign-on so is every app it reaches that asks no more;
+        - Keyring's risk step-up has no second factor to ask for, so an unusual sign in that scores below a refusal (90) gets in with the password alone;
+        - OWASP ASVS asks for a second factor of everyone at Level 2 (6.3.3): Keyring's 15-character minimum for a password used alone (NIST SP 800-63B) is what stands in its place;
+        - the switch isn't in the audit log, and a skip is only a column on the server's `users` (`second_factor_skipped_at`), not a row in Keyring's security log.
 - **Demo credentials in production**
     - **Mitigation:** The demo accounts and the conformance suite's (`conformance/accounts.json`; published passwords and TOTP secrets) are only seeded and shown with `APP_ENV` `local`, `testing` or `e2e`; the demo's clients are registered by `bin/sso-demo` alone.
     - **Residual:** `conformance/setup.sh` refuses only `production`; its clients are useless without the secret it makes per run, and its accounts are only seeded where the demo's are.
