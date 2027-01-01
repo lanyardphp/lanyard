@@ -53,7 +53,7 @@ On Keyring's `cache` session registry driver, single logout is best effort. A ca
 
 `config/lanyard-keyring.php` (`php artisan vendor:publish --tag=lanyard-keyring-config`):
 
-- `responses` (true): the adapter swaps Keyring's `StatusResponse` with `Keyring::respondWith()`, so adding a sign-in method or choosing a new password carries on to an invitation opened before registering. If your app swaps it itself, set it to false and extend `Lanyard\Keyring\Responses\StatusResponse` in yours.
+- `responses` (true): the adapter swaps Keyring's `StatusResponse` with `Keyring::respondWith()`, so adding a sign-in method or choosing a new password carries on to an invitation opened before registering, and so does a host's own `second-factor-skipped` status (`Keyring::response(StatusResponse::class, status: 'second-factor-skipped', data: [...])`), for a host that lets someone go on without a second factor. If your app swaps it itself, set it to false and extend `Lanyard\Keyring\Responses\StatusResponse` in yours.
 - `sweep` (true): Keyring's `keyring:sweep` every minute on the `database` registry driver, unless your config sets `keyring.sessions.sweep_every` (below). False leaves Keyring's setting as your config has it (`null`: off).
 
 Three of Keyring's settings, and one of its services:
