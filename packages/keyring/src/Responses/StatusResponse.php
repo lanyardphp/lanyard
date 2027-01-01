@@ -15,11 +15,16 @@ use Lanyard\Http\Continuation;
  * - once a sign-in method is added, as "continue" in the data rather than
  *   a redirect, so the page still shows the recovery codes that come with a
  *   first second factor;
+ * - once the host lets someone go on without adding one
+ *   ("second-factor-skipped", its own answer where a second factor is
+ *   optional), as "continue" in the data too;
  * - once a new password is chosen, as the redirect.
  */
 class StatusResponse extends KeyringStatusResponse
 {
-    private const array CARRYING_ON_AFTER = ['authenticator-added', 'password-updated'];
+    private const array CARRYING_ON_AFTER = ['authenticator-added', 'second-factor-skipped', 'password-updated'];
+
+    private const array CARRYING_ON_IN_THE_DATA = ['authenticator-added', 'second-factor-skipped'];
 
     public function toResponse($request)
     {
@@ -33,7 +38,7 @@ class StatusResponse extends KeyringStatusResponse
             return parent::toResponse($request);
         }
 
-        $carryingOn = $this->status === 'authenticator-added'
+        $carryingOn = in_array($this->status, self::CARRYING_ON_IN_THE_DATA, true)
             ? new KeyringStatusResponse($this->status, [...$this->data, 'continue' => $continue], $this->redirect)
             : new KeyringStatusResponse($this->status, $this->data, $continue);
 

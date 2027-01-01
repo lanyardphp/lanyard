@@ -5,8 +5,10 @@ namespace Lanyard\Keyring\Tests\Feature;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Keyring\Contracts\Responses\StatusResponse;
 use Keyring\Contracts\SessionRegistry;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
@@ -16,6 +18,7 @@ use Keyring\Factors\Totp;
 use Keyring\Factors\WebAuthn;
 use Keyring\Features;
 use Keyring\Notifications\VerificationCode;
+use Lanyard\Http\Continuation;
 use Lanyard\Keyring\Tests\Fixtures\SetsKeyringsListsItself;
 use Lanyard\Keyring\Tests\Fixtures\UpdatePassword;
 use Lanyard\Keyring\Tests\Fixtures\User;
@@ -136,6 +139,26 @@ final class ResponsesTest extends TestCase
             'password' => 'a-new-long-passphrase',
             'password_confirmation' => 'a-new-long-passphrase',
         ])->assertOk()->assertJsonPath('status', 'password-updated')->assertJsonMissingPath('redirect');
+    }
+
+    /**
+     * A host that lets someone go on without a second factor answers
+     * "second-factor-skipped" with Keyring's detour as "continue": an
+     * invitation Lanyard kept for the guest wins over it, once, as it does
+     * once a method is added.
+     */
+    public function test_going_on_without_a_second_factor_carries_on_to_an_invitation_kept_for_the_guest(): void
+    {
+        $session = $this->app['session']->driver();
+        $invitation = Request::create('http://localhost/oidc/invitations/continue?signature=x');
+        $invitation->setLaravelSession($session);
+        Continuation::remember($invitation);
+        $skip = Request::create('/settings/security/skip-second-factor', 'POST', server: ['HTTP_ACCEPT' => 'application/json']);
+        $skip->setLaravelSession($session);
+        $answer = fn () => TestResponse::fromBaseResponse(Keyring::response(StatusResponse::class, status: 'second-factor-skipped', data: ['continue' => 'http://localhost/dashboard'])->toResponse($skip));
+
+        $this->assertSame($invitation->fullUrl(), $answer()->json('continue'));
+        $this->assertSame('http://localhost/dashboard', $answer()->json('continue'));
     }
 
     public function test_a_dead_session_carries_on_with_the_authorize_request_as_a_guest(): void

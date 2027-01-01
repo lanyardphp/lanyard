@@ -9,6 +9,10 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 - Before the first `lanyard:keys:rotate`, the token endpoint answers `server_error` (500, JSON as RFC 6749 5.2 says, whatever the client accepts) and the authorization endpoint shows its error page (or the frontend's), never sending the browser on to a redirect URI nothing has checked. Both used to answer with the host's page for an uncaught exception. The missing key is still reported, as the new `Lanyard\Signing\NoCurrentSigningKey`, which `SigningKeys::current()` now throws (a `RuntimeException`, as before). League's errors at the token, revocation and authorization endpoints are `no-store`, as the endpoints' other answers are.
 - Admin roles can be held standing: with `admin.standing_roles` on (`LANYARD_ADMIN_STANDING_ROLES=true`), a grant is active until it's revoked, with nothing to activate, and `activate()` and `lanyard:break-glass` refuse. It's off by default, so roles stay just in time. `AdminRole::$standing` says which a role is, and `lanyard:admin list` shows a standing role as `standing`. The README's "Admin roles" says what standing roles give up.
 
+### `lanyard/keyring`
+
+- The adapter's `StatusResponse` carries on after a `second-factor-skipped` status as it does after `authenticator-added`: an invitation Lanyard kept for the guest goes out as `continue` in the data, in place of the one the host gave, once. It's the status lanyardphp/server answers with where a second factor is optional and someone skips it, so an invitation opened before registering is still where they land.
+
 ## 0.2.0 (2026-12-26)
 
 0.2.0, the first release. 0.1.0 named an internal line, which `main` carried from 2026-11-24, and was never published, so 0.2.0 is the first version anyone can install: each package's first list is what it offers, and the list after it what changed since that line, which `UPGRADING.md` says how to take.
